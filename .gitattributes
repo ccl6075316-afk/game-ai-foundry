@@ -38,3 +38,6 @@
 /projects/aquascape-*/** -text whitespace=cr-at-eol
 /projects/aquarium-hall-materials-*/** -text whitespace=cr-at-eol
 /resources/runtime/godot/finalized-fish/** -text whitespace=cr-at-eol
+
+# Low-poly review source bytes are bound by experimental validation reports.
+/resources/runtime/godot/lowpoly-review/** -text whitespace=cr-at-eol
