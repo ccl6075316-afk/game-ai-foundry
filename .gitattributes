@@ -37,3 +37,4 @@
 /resources/runtime/godot/aquascape/** -text whitespace=cr-at-eol
 /projects/aquascape-*/** -text whitespace=cr-at-eol
 /projects/aquarium-hall-materials-*/** -text whitespace=cr-at-eol
+/resources/runtime/godot/finalized-fish/** -text whitespace=cr-at-eol
