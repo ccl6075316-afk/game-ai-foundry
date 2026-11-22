@@ -202,3 +202,5 @@ cli/fish_budget.py -text
 /resources/fish-database/catalogs/hookem-fishing-xiaomi-4-3-20261114/** -text whitespace=cr-at-eol
 /resources/fish-database/catalogs/national-fishing-2-2-6-7-20261114/** -text whitespace=cr-at-eol
 /resources/fish-database/evidence/fishing-model-comparison-20261114/audit.json -text whitespace=cr-at-eol
+
+# Loggerhead turtle and Skye manta model assets.
