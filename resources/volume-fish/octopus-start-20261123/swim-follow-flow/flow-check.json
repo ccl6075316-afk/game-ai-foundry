@@ -1,0 +1,448 @@
+{
+  "method": "Pixel centers between opposite silhouette edges, at observed arm stations 10..29 of 32. 720-square, fixed unregistered camera. 24 fps samples 55..100. Occluded or merged edges excluded across all compared takes. Surface material identities across views are inferred.",
+  "source_sha256": "5cdf7131033e979ac24f0ab54de247b512b649ef5df939063a5cded05561836b",
+  "source_sample_frames": [
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100
+  ],
+  "source_fps": 24,
+  "captures": [
+    "6bae06d323a8e6862f52b73d0c2f78b9d9c1da7fb63c2a7f5939e6bab6c94551",
+    "402b0b26b1629dce58b47e429c3bc009ddea0aaf44570ad782fc8867f80c39bb"
+  ],
+  "metrics": {
+    "reference": {
+      "visible_shaft_angle_error_degrees": {
+        "n": 1221,
+        "median": 0.0,
+        "p90": 0.0,
+        "mean": 0.0
+      },
+      "angular_velocity_error_degrees_per_frame": {
+        "n": 1128,
+        "median": 0.0,
+        "p90": 0.0,
+        "mean": 0.0
+      },
+      "angular_acceleration_degrees_per_frame2": {
+        "n": 1042,
+        "median": 0.69,
+        "p90": 2.722,
+        "mean": 1.255
+      },
+      "bend_shape_error_degrees": {
+        "n": 671,
+        "median": 0.0,
+        "p90": 0.0,
+        "mean": 0.0
+      },
+      "bend_change_error_degrees_per_frame": {
+        "n": 596,
+        "median": 0.0,
+        "p90": 0.0,
+        "mean": 0.0
+      }
+    },
+    "previous": {
+      "visible_shaft_angle_error_degrees": {
+        "n": 1221,
+        "median": 1.57,
+        "p90": 5.296,
+        "mean": 2.349
+      },
+      "angular_velocity_error_degrees_per_frame": {
+        "n": 1128,
+        "median": 0.521,
+        "p90": 2.39,
+        "mean": 1.128
+      },
+      "angular_acceleration_degrees_per_frame2": {
+        "n": 1042,
+        "median": 0.577,
+        "p90": 2.596,
+        "mean": 1.198
+      },
+      "bend_shape_error_degrees": {
+        "n": 671,
+        "median": 1.795,
+        "p90": 7.179,
+        "mean": 2.868
+      },
+      "bend_change_error_degrees_per_frame": {
+        "n": 596,
+        "median": 0.67,
+        "p90": 3.859,
+        "mean": 1.531
+      }
+    },
+    "new": {
+      "visible_shaft_angle_error_degrees": {
+        "n": 1221,
+        "median": 0.76,
+        "p90": 2.897,
+        "mean": 1.286
+      },
+      "angular_velocity_error_degrees_per_frame": {
+        "n": 1128,
+        "median": 0.518,
+        "p90": 1.802,
+        "mean": 0.995
+      },
+      "angular_acceleration_degrees_per_frame2": {
+        "n": 1042,
+        "median": 0.571,
+        "p90": 2.231,
+        "mean": 1.19
+      },
+      "bend_shape_error_degrees": {
+        "n": 671,
+        "median": 1.226,
+        "p90": 4.592,
+        "mean": 1.967
+      },
+      "bend_change_error_degrees_per_frame": {
+        "n": 596,
+        "median": 0.696,
+        "p90": 2.577,
+        "mean": 1.358
+      }
+    }
+  },
+  "exterior_contour_metrics": {
+    "reference": {
+      "edge_tangent_error_deg": {
+        "n": 1311,
+        "median": 0.0,
+        "p90": 0.0,
+        "mean": 0.0
+      },
+      "edge_tangent_acceleration_deg_per_frame2": {
+        "n": 1237,
+        "median": 0.596,
+        "p90": 2.095,
+        "mean": 0.877
+      },
+      "edge_turn_error_degrees": {
+        "n": 1035,
+        "median": 0.0,
+        "p90": 0.0,
+        "mean": 0.0
+      },
+      "edge_turn_change_error_degrees_per_frame": {
+        "n": 1004,
+        "median": 0.0,
+        "p90": 0.0,
+        "mean": 0.0
+      },
+      "L_II_midshaft_event": {
+        "image_edge": "outer edge facing open water; two local tangents through five edge samples each",
+        "stations_of_32": [
+          13,
+          18
+        ],
+        "source_frame_window": [
+          79,
+          95
+        ],
+        "positive_to_negative_turn_frames": [
+          88.69
+        ],
+        "f88_bearings_deg": [
+          21.01,
+          22.93
+        ],
+        "f88_turn_deg": 1.92
+      }
+    },
+    "previous": {
+      "edge_tangent_error_deg": {
+        "n": 1311,
+        "median": 1.942,
+        "p90": 5.034,
+        "mean": 2.397
+      },
+      "edge_tangent_acceleration_deg_per_frame2": {
+        "n": 1237,
+        "median": 0.537,
+        "p90": 1.614,
+        "mean": 0.766
+      },
+      "edge_turn_error_degrees": {
+        "n": 1035,
+        "median": 1.628,
+        "p90": 7.469,
+        "mean": 2.813
+      },
+      "edge_turn_change_error_degrees_per_frame": {
+        "n": 1004,
+        "median": 0.756,
+        "p90": 2.331,
+        "mean": 1.059
+      },
+      "L_II_midshaft_event": {
+        "image_edge": "outer edge facing open water; two local tangents through five edge samples each",
+        "stations_of_32": [
+          13,
+          18
+        ],
+        "source_frame_window": [
+          79,
+          95
+        ],
+        "positive_to_negative_turn_frames": [
+          84.4
+        ],
+        "f88_bearings_deg": [
+          29.52,
+          13.06
+        ],
+        "f88_turn_deg": -16.46
+      }
+    },
+    "new": {
+      "edge_tangent_error_deg": {
+        "n": 1311,
+        "median": 0.507,
+        "p90": 2.209,
+        "mean": 0.908
+      },
+      "edge_tangent_acceleration_deg_per_frame2": {
+        "n": 1237,
+        "median": 0.461,
+        "p90": 1.51,
+        "mean": 0.682
+      },
+      "edge_turn_error_degrees": {
+        "n": 1035,
+        "median": 0.803,
+        "p90": 3.071,
+        "mean": 1.292
+      },
+      "edge_turn_change_error_degrees_per_frame": {
+        "n": 1004,
+        "median": 0.572,
+        "p90": 1.626,
+        "mean": 0.732
+      },
+      "L_II_midshaft_event": {
+        "image_edge": "outer edge facing open water; two local tangents through five edge samples each",
+        "stations_of_32": [
+          13,
+          18
+        ],
+        "source_frame_window": [
+          79,
+          95
+        ],
+        "positive_to_negative_turn_frames": [
+          87.15
+        ],
+        "f88_bearings_deg": [
+          24.64,
+          22.51
+        ],
+        "f88_turn_deg": -2.13
+      }
+    }
+  },
+  "L_III_distal_silhouette": {
+    "method": "Unregistered 33x33 review pixels surrounding the original distal L_III identity marker. Source and Godot masks use the same slight edge prefilter. Includes changes in position, width and shape.",
+    "frames": [
+      65,
+      80
+    ],
+    "measurements": {
+      "reference": {
+        "mean_frame_IoU": 1.0,
+        "per_frame_IoU": {
+          "65": 1.0,
+          "66": 1.0,
+          "67": 1.0,
+          "68": 1.0,
+          "69": 1.0,
+          "70": 1.0,
+          "71": 1.0,
+          "72": 1.0,
+          "73": 1.0,
+          "74": 1.0,
+          "75": 1.0,
+          "76": 1.0,
+          "77": 1.0,
+          "78": 1.0,
+          "79": 1.0,
+          "80": 1.0
+        }
+      },
+      "previous": {
+        "mean_frame_IoU": 0.2701,
+        "per_frame_IoU": {
+          "65": 0.6096,
+          "66": 0.4818,
+          "67": 0.4028,
+          "68": 0.3084,
+          "69": 0.3112,
+          "70": 0.2582,
+          "71": 0.2325,
+          "72": 0.1916,
+          "73": 0.1835,
+          "74": 0.1464,
+          "75": 0.1648,
+          "76": 0.1581,
+          "77": 0.1579,
+          "78": 0.1863,
+          "79": 0.2363,
+          "80": 0.2917
+        }
+      },
+      "new": {
+        "mean_frame_IoU": 0.6758,
+        "per_frame_IoU": {
+          "65": 0.5317,
+          "66": 0.5734,
+          "67": 0.736,
+          "68": 0.699,
+          "69": 0.6667,
+          "70": 0.6348,
+          "71": 0.7049,
+          "72": 0.6157,
+          "73": 0.5862,
+          "74": 0.6226,
+          "75": 0.6235,
+          "76": 0.632,
+          "77": 0.7573,
+          "78": 0.7923,
+          "79": 0.8816,
+          "80": 0.7548
+        }
+      }
+    }
+  },
+  "L_III_second_curl_silhouette": {
+    "method": "Unregistered 33x33 review pixels surrounding the original distal L_III identity marker. Source and Godot masks use the same slight edge prefilter. Includes changes in position, width and shape.",
+    "frames": [
+      89,
+      98
+    ],
+    "measurements": {
+      "reference": {
+        "mean_frame_IoU": 1.0,
+        "per_frame_IoU": {
+          "89": 1.0,
+          "90": 1.0,
+          "91": 1.0,
+          "92": 1.0,
+          "93": 1.0,
+          "94": 1.0,
+          "95": 1.0,
+          "96": 1.0,
+          "97": 1.0,
+          "98": 1.0
+        }
+      },
+      "previous": {
+        "mean_frame_IoU": 0.4075,
+        "per_frame_IoU": {
+          "89": 0.6579,
+          "90": 0.617,
+          "91": 0.5622,
+          "92": 0.4692,
+          "93": 0.3761,
+          "94": 0.2983,
+          "95": 0.2703,
+          "96": 0.2227,
+          "97": 0.2573,
+          "98": 0.3436
+        }
+      },
+      "new": {
+        "mean_frame_IoU": 0.7164,
+        "per_frame_IoU": {
+          "89": 0.7566,
+          "90": 0.7333,
+          "91": 0.6871,
+          "92": 0.7127,
+          "93": 0.6615,
+          "94": 0.6633,
+          "95": 0.7167,
+          "96": 0.7592,
+          "97": 0.7368,
+          "98": 0.7372
+        }
+      }
+    }
+  },
+  "L_III_final_tip_silhouette": {
+    "method": "Unregistered 33x33 review pixels surrounding the original distal L_III identity marker. Source and Godot masks use the same slight edge prefilter. Includes changes in position, width and shape.",
+    "frames": [
+      99,
+      100
+    ],
+    "measurements": {
+      "reference": {
+        "mean_frame_IoU": 1.0,
+        "per_frame_IoU": {
+          "99": 1.0,
+          "100": 1.0
+        }
+      },
+      "previous": {
+        "mean_frame_IoU": 0.4636,
+        "per_frame_IoU": {
+          "99": 0.4485,
+          "100": 0.4786
+        }
+      },
+      "new": {
+        "mean_frame_IoU": 0.7567,
+        "per_frame_IoU": {
+          "99": 0.7611,
+          "100": 0.7522
+        }
+      }
+    }
+  }
+}

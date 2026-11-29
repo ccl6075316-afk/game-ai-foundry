@@ -1,0 +1,8 @@
+config_version=5
+[application]
+config/name="章鱼行为试片"
+[display]
+window/size/viewport_width=1100
+window/size/viewport_height=800
+[rendering]
+renderer/rendering_method="gl_compatibility"
