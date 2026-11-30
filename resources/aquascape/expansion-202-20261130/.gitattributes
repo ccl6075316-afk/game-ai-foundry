@@ -1,0 +1,2 @@
+source/**/*.blend filter=lfs diff=lfs merge=lfs -text
+evidence/*.webp filter=lfs diff=lfs merge=lfs -text

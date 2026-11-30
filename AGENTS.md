@@ -1,5 +1,7 @@
 # Game AI Foundry — External Agent One-pager
 
+**2026-11-30 造景扩建 102 → 202 发布**：用户在 Godot 4.7.1 统一审查窗确认 100 件新增造景（含 15 件 P0/P1 返修与第 100 件 `reef_stepped_buttress`）并要求提交推送。正式 GLB 与目录安装至 `projects/fishing-2d/game/assets/aquascape-expansion-v2/`，游戏与本库 `ShellInterior.gd` 同步注册第五张目录并原生支持 `top_hang` 水面顶挂；全部 100 份打包 `.blend` 源与验证收据归档于 `resources/aquascape/expansion-202-20261130/release.json`（LFS 追踪），游戏侧交接见 `plans/reviews/aquascape-expansion-202-20261130/HANDOFF.md`。100/100 预算与二进制闭合流形门禁通过，Godot 4.7.1 冷导与 202/202 正式展缸摆放/`top_hang` 对齐/临时存档回读通过；原有 102 件未改动。
+
 **2026-11-21 逐鱼游动交付**。用户要求展示鱼的游动时随附一篇该物种的实证资料，包括日常速度、推进方式、能否守位及条件。新鱼及已做的鲤鱼、蓝鳃太阳鱼、大黄鱼同样执行。制作前查同种原始录像或观测分析，按[游动 SOP 第 8 节](resources/skills/fish-volume-production/references/production-sop.md#8-骨骼动作与衔接)核对实机。待补的鱼可交研究资料，不交游动效果。
 
 **2026-11-24 展缸试玩交接**。游戏仓库 `fishing-2d` 的入口 `open-tank-design.cmd` 指向当前展缸，真实水族馆样板由 `open-aquarium-reference-gallery.cmd` 打开。游戏的 `docs/HALL-HANDOFF-20261120.md` 记录新展缸、空大厅与正式存档入口。本库的大厅部署源通过 `resources/scripts/aquascape/test_hall_source_sync.py` 与游戏校对。

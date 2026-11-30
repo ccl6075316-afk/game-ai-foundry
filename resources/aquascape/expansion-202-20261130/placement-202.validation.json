@@ -1,0 +1,1638 @@
+{
+  "catalog_count": 202,
+  "command": "aquascape.exhibit-prop-registry-202",
+  "contained": 202,
+  "created": 202,
+  "failures": [],
+  "normalized_base": 202,
+  "ok": true,
+  "registry_order_matches_source": true,
+  "restored_same_transform": 202,
+  "rows": {
+    "alternanthera_reineckii": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/alternanthera_reineckii.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "amazon_sword": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v10/merged-plants/amazon_sword.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "ammannia_gracilis": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/shader-plants/ammannia_gracilis.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "amphora_cluster": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/amphora_cluster.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "anubias": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v10/merged-plants/anubias.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "anubias_coffeefolia": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/anubias_coffeefolia.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "anubias_lanceolata": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/anubias_lanceolata.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "aponogeton": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v10/merged-plants/aponogeton.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "bacopa_round": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/shader-plants/bacopa_round.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "bamboo_shelter": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/solids/bamboo_shelter.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "barclaya_longifolia": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/barclaya_longifolia.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "barnacle_mussel_cluster": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/barnacle_mussel_cluster.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "basalt_column": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/basalt_column.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "basalt_step_terrace": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/basalt_step_terrace.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "birdsnest_pink_coral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/birdsnest_pink_coral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "bladder_wrack_clump": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/bladder_wrack_clump.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "bolbitis_fern_clump": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/bolbitis_fern_clump.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "branching_bonsai_wood": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/branching_bonsai_wood.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "brass_diving_helmet": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/brass_diving_helmet.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "broken_column": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/broken_column.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "broken_ship_wheel": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/broken_ship_wheel.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "bubble_tip_anemone_green": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/bubble_tip_anemone_green.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "bubble_tip_anemone_rose": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/bubble_tip_anemone_rose.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "bucephalandra": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v10/merged-plants/bucephalandra.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "bucephalandra_brownie_ghost": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/bucephalandra_brownie_ghost.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "bull_kelp_stipe": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/bull_kelp_stipe.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "cabomba": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/shader-plants/cabomba.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "carpet_anemone_blue": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/carpet_anemone_blue.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "carved_rune_stele": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/carved_rune_stele.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "catappa_leaf_litter": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/catappa_leaf_litter.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "christmas_moss_pad": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/christmas_moss_pad.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "christmas_tree_worm_rock": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/christmas_tree_worm_rock.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "clay_pipe": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/clay_pipe.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "coconut_shelter": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/coconut_shelter.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "concrete_tetrapod_reef": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/concrete_tetrapod_reef.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "cracked_porcelain_vat": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/cracked_porcelain_vat.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "crypt_balansae": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/crypt_balansae.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "crypt_crispatula": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v10/merged-plants/crypt_crispatula.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "crypt_flamingo": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/crypt_flamingo.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "crypt_wendtii": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v10/merged-plants/crypt_wendtii.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "dragon_stone": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/solids/dragon_stone.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "dragons_breath_algae": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/dragons_breath_algae.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "driftwood": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/driftwood.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "duckweed_root_patch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/duckweed_root_patch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "water_surface",
+      "restored_same_transform": true
+    },
+    "dwarf_baby_tears": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/shader-plants/dwarf_baby_tears.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "dwarf_sagittaria": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v10/merged-plants/dwarf_sagittaria.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "echinodorus_ozelot": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/echinodorus_ozelot.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "echinodorus_vesuvius": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/echinodorus_vesuvius.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "eelgrass_meadow": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/eelgrass_meadow.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "estuary_sunken_log": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/estuary_sunken_log.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "feather_boa_kelp": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/feather_boa_kelp.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "feather_caulerpa_runner": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/feather_caulerpa_runner.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "giant_clam_tridacna": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/giant_clam_tridacna.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "giant_kelp": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/giant_kelp.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "green_star_polyps_mat": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/green_star_polyps_mat.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "hairgrass_meadow": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/hairgrass_meadow.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "halimeda_clump": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/halimeda_clump.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "hammer_coral_branch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/hammer_coral_branch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "hanging_root_curtain": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/hanging_root_curtain.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "top_hang",
+      "restored_same_transform": true
+    },
+    "hornwort": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/shader-plants/hornwort.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "hydrocotyle": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/shader-plants/hydrocotyle.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "hydrothermal_vent_spire": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/hydrothermal_vent_spire.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "hygrophila_pinnatifida": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/hygrophila_pinnatifida.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "iron_anchor": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/iron_anchor.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "java_fern": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v10/merged-plants/java_fern.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "java_moss": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/shader-plants/java_moss.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "karst_stalagmite_cluster": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/karst_stalagmite_cluster.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "laceleaf_rosette": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/laceleaf_rosette.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "lagenandra_red": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v10/merged-plants/lagenandra_red.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "lake_quillwort_rosette": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/lake_quillwort_rosette.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "lava_rock": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/solids/lava_rock.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "limnophila_sessiliflora": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/limnophila_sessiliflora.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "live_elkhorn_colony": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/live_elkhorn_colony.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "live_massive_coral_colony": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/live_massive_coral_colony.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "ludwigia_rubin": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/shader-plants/ludwigia_rubin.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "magnificent_anemone": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/magnificent_anemone.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "manatee_grass_tuft": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/manatee_grass_tuft.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "mangrove_pneumatophore_bank": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/mangrove_pneumatophore_bank.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "mangrove_root": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/solids/mangrove_root.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "marimo_moss_ball": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/marimo_moss_ball.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "marsilea_runner_patch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/marsilea_runner_patch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "mermaids_wineglass_cluster": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/mermaids_wineglass_cluster.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "microsorum_trident": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/microsorum_trident.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "monte_carlo_carpet": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/monte_carlo_carpet.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "mopani_wood": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/solids/mopani_wood.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "mossy_fallen_trunk": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/mossy_fallen_trunk.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "mossy_stone_pagoda": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/mossy_stone_pagoda.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "mushroom_coral_cluster": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/mushroom_coral_cluster.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "neptune_grass_meadow": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/neptune_grass_meadow.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "oarweed_kelp_fan": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/oarweed_kelp_fan.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "ohko_dragon_arch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/ohko_dragon_arch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "organ_pipe_coral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/organ_pipe_coral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "oyster_encrusted_piling": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/oyster_encrusted_piling.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "paddle_grass_patch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/paddle_grass_patch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "padina_peacock_algae": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/padina_peacock_algae.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "pale_limestone": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/pale_limestone.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "petrified_wood_slab": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/petrified_wood_slab.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "pillar_coral_spires": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/pillar_coral_spires.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "pink_coralline_tuft": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/pink_coralline_tuft.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "pogostemon_erectus": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/pogostemon_erectus.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "quartz_rock": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/solids/quartz_rock.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "red_dulse_frond": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/red_dulse_frond.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "red_forkweed": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/red_forkweed.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "red_mangrove_prop_arch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/red_mangrove_prop_arch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "red_mangrove_root_wall": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/red_mangrove_root_wall.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "red_root_floater": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/red_root_floater.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "water_surface",
+      "restored_same_transform": true
+    },
+    "red_sandstone": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/red_sandstone.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "red_sea_whip_cluster": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/red_sea_whip_cluster.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "red_tiger_lotus": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/red_tiger_lotus.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_backwall": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-reef-foundation-v1/reef_backwall.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_ball_concrete": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/reef_ball_concrete.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_barrel_sponge": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_barrel_sponge.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_blind_grotto": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-reef-foundation-v1/reef_blind_grotto.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_brain_coral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_brain_coral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_coral_rubble_pile": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/reef_coral_rubble_pile.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_corner_cliff": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/reef_corner_cliff.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_crust_coral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_crust_coral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_double_rift": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_double_rift.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_elkhorn_coral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_elkhorn_coral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_encircling_ridge": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_encircling_ridge.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_eroded_overhang": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_eroded_overhang.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_erosion_eye": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_erosion_eye.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_finger_coral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_finger_coral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_foliose_coral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_foliose_coral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_honeycomb_liverock": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/reef_honeycomb_liverock.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_isolated_hummock": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_isolated_hummock.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_knob_coral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_knob_coral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_leather_octocoral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_leather_octocoral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_mushroom_pedestal": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_mushroom_pedestal.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_pinnacle": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-reef-foundation-v1/reef_pinnacle.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_rope_octocoral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_rope_octocoral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_rubble_apron": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-reef-foundation-v1/reef_rubble_apron.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_sand_ripple_ledge": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/reef_sand_ripple_ledge.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_scroll_coral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_scroll_coral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_sea_fan": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_sea_fan.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_shelf_terrace": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-reef-foundation-v1/reef_shelf_terrace.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_staghorn_coral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_staghorn_coral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_stepped_buttress": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/reef_stepped_buttress.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_table_coral": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_table_coral.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_through_arch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-reef-foundation-v1/reef_through_arch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_tube_sponge": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/reef_tube_sponge.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_twin_arch_bridge": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/reef_twin_arch_bridge.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "reef_vertical_chimney": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/reef_vertical_chimney.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "river_boulder": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/river_boulder.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "river_cobble_cluster": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/river_cobble_cluster.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "river_conglomerate_bank": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/river_conglomerate_bank.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "river_gneiss_slab": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/river_gneiss_slab.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "river_imbricated_slate": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/river_imbricated_slate.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "river_obsidian_fault": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/river_obsidian_fault.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "riverwort_moss_mat": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/riverwort_moss_mat.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "rock": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/rock.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "root_fan": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/root_fan.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "root_stump": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/root_stump.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "rotala": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/shader-plants/rotala.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "rotala_hra": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/rotala_hra.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "rotala_macrandra": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/rotala_macrandra.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "ruin_arch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/ruin_arch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "ruined_tower": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/solids/ruined_tower.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sea_grapes_caulerpa": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/sea_grapes_caulerpa.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sea_lace_rope": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/sea_lace_rope.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sea_lettuce_fold": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/sea_lettuce_fold.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "seed_pod_botanical_cluster": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/seed_pod_botanical_cluster.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "seiryu_peak_stone": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/seiryu_peak_stone.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "seiryu_sub_stone": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/seiryu_sub_stone.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "shipwreck": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/shipwreck.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "shoal_grass_bed": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/shoal_grass_bed.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "slate_cave": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/solids/slate_cave.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "slate_stack": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/solids/slate_stack.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "spider_wood": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/solids/spider_wood.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "stone_bridge": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/stone_bridge.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "stone_lantern": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/stone_lantern.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sugar_kelp": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/sugar_kelp.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sun_coral_overhang": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/sun_coral_overhang.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sunken_bamboo_root_clump": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/sunken_bamboo_root_clump.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sunken_colonnade_arch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/sunken_colonnade_arch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sunken_culvert_pipes": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/sunken_culvert_pipes.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sunken_oak_barrels": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/sunken_oak_barrels.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sunken_ship_ribs": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/sunken_ship_ribs.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sunken_torii_arch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/sunken_torii_arch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sunken_wooden_dock_pier": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/sunken_wooden_dock_pier.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "sweet_flag_reed_clump": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/sweet_flag_reed_clump.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "taihu_perforated_rock": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/taihu_perforated_rock.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "tall_sargassum_spire": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/tall_sargassum_spire.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "terracotta_jar": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/terracotta_jar.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "torch_coral_colony": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/torch_coral_colony.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "treasure_chest": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/treasure_chest.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "tube_anemone_cluster": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/tube_anemone_cluster.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "turtle_grass_meadow": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/turtle_grass_meadow.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "twisted_branch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/twisted_branch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "vallisneria": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v10/merged-plants/vallisneria.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "wakame_blade_clump": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/wakame_blade_clump.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "water_lettuce_float": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/water_lettuce_float.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "water_surface",
+      "restored_same_transform": true
+    },
+    "water_lily_float_stems": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/water_lily_float_stems.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "water_sprite": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v11/shader-plants/water_sprite.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "weathered_log": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-v9/solids/weathered_log.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "weathered_statue_bust": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/weathered_statue_bust.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "weathered_stone_guardian": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/weathered_stone_guardian.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "wood_hollow_tunnel": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/wood_hollow_tunnel.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "wood_low_root_weave": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/wood_low_root_weave.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "wood_overhang_perch": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/wood_overhang_perch.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "wood_upturned_root_plate": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v1/wood_upturned_root_plate.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    },
+    "zoanthid_garden_rock": {
+      "fits_tank": true,
+      "model": "res://assets/aquascape-expansion-v2/zoanthid_garden_rock.glb",
+      "normalized_base": true,
+      "packed_scene_loadable": true,
+      "placement_anchor": "bottom",
+      "restored_same_transform": true
+    }
+  },
+  "save_ok": true,
+  "scope": "Headless formal placement of all 202 catalog assets (102 existing + 100 expansion-v2) through ShellContentsView and temporary HallLayoutStore save/reload; no player save accessed.",
+  "status": "done",
+  "top_anchored_aligned": 4,
+  "top_anchored_total": 4,
+  "top_hang_aligned": 1,
+  "top_hang_total": 1,
+  "valid_input": true,
+  "valid_readback": true
+}

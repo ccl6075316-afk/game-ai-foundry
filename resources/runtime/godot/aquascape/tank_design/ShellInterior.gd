@@ -15,7 +15,7 @@ static func assets() -> Dictionary:
             "res://assets/aquascape-v5/catalog.json",
             "res://assets/aquascape-decor-v1/catalog.json",
         ]
-        for optional in ["aquascape-reef-foundation-v1", "aquascape-expansion-v1"]:
+        for optional in ["aquascape-reef-foundation-v1", "aquascape-expansion-v1", "aquascape-expansion-v2"]:
             var path := "res://assets/%s/catalog.json" % optional
             if FileAccess.file_exists(path):
                 catalogs.append(path)
@@ -87,7 +87,7 @@ static func floor_y(uv: Vector2, bed: Dictionary, height: float) -> float:
     return clampf(base+lerpf(lower,upper,grid.y-z)*waterline(height),.005,waterline(height)*.76)
 
 static func prop_anchor_y(id: String, uv: Vector2, bed: Dictionary, height: float, basis: Basis, local_bounds: AABB) -> float:
-    if assets()[id].get("placement_anchor") == "water_surface":
+    if assets()[id].get("placement_anchor") in ["water_surface", "top_hang"]:
         return waterline(height) - .004 - (Transform3D(basis, Vector3.ZERO) * local_bounds).end.y
     return floor_y(uv,bed,height)
 

@@ -6,14 +6,16 @@
 
 记录 ID、名称/学名或物件构造、目标尺寸、来源审核/哈希、当前 GLB/图集/目录/材质/动作依赖、修改范围、需保留的外观、旧失败和待查。模型变更后旧哈希报告不再自动有效。布局、绑定、材质和 shader/实例数据也可能在 GLB 不变时影响外观/动作。
 
-当前已记录的组合是 20 种草、30 件静态造景，共 50 件；此数来自 V11 handoff，不含底床/碎石/鱼。核对实际目录后再施工：
+当前实际已入库组合为 **102 件**（覆盖四张目录、32 个 `StoneAlgae` 可选覆藻对象，旧水草已合并为单网格无骨骼顶点水流 `RootedCurrent`，静态造景采用 Godot glTF 内嵌无损导入不生成 mipmap）。核对实际目录后再施工：
 
 | 当前组成 | 资产/入口 | 状态定位 |
 |---|---|---|
-| 首十种正常叶草 | `game/assets/aquascape-v10/`，骨骼与无骨骼 shader 分支 | 游戏 `plans/reviews/aquascape-natural-v10/validation-report.json` 及 `motion-visibility/` |
-| 首批石木与十件小摆件 | `game/assets/aquascape-v9/solids/` | `plans/reviews/aquascape-budget-v9/validation-report.json` |
-| 追加十种草、十件静态物件 | `game/assets/aquascape-v11/` | `plans/reviews/aquascape-expansion-v11/production.handoff.json`、`validation-report.json` |
-| 实际合并注册表 | `game/assets/aquascape-v5/catalog.json`、`game/assets/aquascape-decor-v1/catalog.json` | 文件名 V5/V1 不表示当前仍是首版；逐项读实际 `model` 和变形分支 |
+| 首十种正常叶草（已合并顶点水流） | `game/assets/aquascape-v10/merged-plants/`，绑定 `RootedCurrent` | `resources/aquascape/scenery-consolidation-20261124/HANDOFF.md` |
+| 首批石木与十件小摆件（内嵌无损导入） | `game/assets/aquascape-v9/solids/`、`aquascape-decor-v1/` | `resources/aquascape/surface-repair-20261124/HANDOFF.md`、`scenery-consolidation-20261124/HANDOFF.md` |
+| 追加十种草、十件静态物件 | `game/assets/aquascape-v11/` | `plans/reviews/aquascape-expansion-v11/production.handoff.json` |
+| 六面像素礁体骨架（6 件） | `game/assets/aquascape-reef-foundation-v1/catalog.json` | `resources/aquascape/reef-expansion-20261123/HANDOFF.md`，可编辑 `.blend` 在 `projects/fishing-2d/assets/source/aquascape/reef-foundation/` |
+| 海洋/淡水造景扩充与活珊瑚（46 件） | `game/assets/aquascape-expansion-v1/catalog.json` | `resources/aquascape/reef-expansion-20261123/HANDOFF.md`、`live-corals-20261124/HANDOFF.md` |
+| 实际合并注册表（`ShellInterior.gd` 加载） | `aquascape-v5`、`aquascape-decor-v1`、`aquascape-reef-foundation-v1`、`aquascape-expansion-v1` 四张 `catalog.json` | 逐项读实际 `model`、`algae_option`、`rooted_current` 与导入参数 |
 
 V11 预览的 `accepted_for_commit` 不代表完整游戏性能或连续碰撞已接受。历史记录里的 E: 绝对路径是来源信息；先按当前根目录、归档索引重定位，检查输入确实存在且不是未下载的 LFS 指针，再运行。
 
@@ -33,16 +35,23 @@ V11 预览的 `accepted_for_commit` 不代表完整游戏性能或连续碰撞�
 
 先按本种生长方式和已审核整簇标注布局：根茎附生、放射根冠、有茎、匍匐、苔藓等不能只换名称共用角数组。金鱼藻等无根种不补造根束，固定作者基点不等于声称有生物根系。历史计数和固定角仅用于同一来源复现。
 
-两类现有实现按来源选择，不因批量性能自动替换所有植物：
+当前所有正式水草已统一为**单网格、单表面、无骨骼、`RootedCurrent` 顶点水流**交付（附带可编辑打包 `.blend` 源），按形态与来源选择构建分支：
 
 | 分支 | 实现与适用边界 |
 |---|---|
-| 独立叶片闭合壳、根茎和骨骼 | `build_catalog_models.py`；V7 轮廓/V8 全边颜色处理、V9 低面、V10 正常叶固化。适合来源中可独立审核的完整叶片 |
-| 原画枝叶簇薄壳、alpha 间隙、固定基点 shader | `build_expansion_v11.py plants` 与 `expansion_source_layouts.py`；本批细碎枝叶各有独立配置，不是整丛单张广告牌，也不保证新物种可只改 ID |
+| **新建宽叶/莲座/阔叶草首选**（闭合弯曲双面壳 + 茎根 + `MASK 0.5` + `RootedCurrent`） | `build_rooted_plant.py` + `blender_rooted_plant.py`；输入 3×2 整簇六面图 + 无重叠分离单叶图 + 物种 `plant-layout.json`，自动原生像素打包图集、Blender 建闭合低面壳并打包 `.blend`、反索引/float32 `COLOR_0`/NEAREST `9728` 后处理，内置 `inspect` + `validate_rooted_current` + 预算门 |
+| **新建带状/细丝/管状草**（闭合实心片/管 + `OPAQUE` + `RootedCurrent`） | 参考 `resources/aquascape/reef-expansion-20261123/marine-d/model.py` 与 `freshwater-e/build_plants.py`（从六面图采茎叶像素块、Blender 建闭合带状片/管并导 `.blend` + GLB）；注意两脚本含批次硬编码路径与默认 256 图集，新物种须按需适配 |
+| 历史 V10 正常叶合并与 V11 细碎枝叶 | V10 首批十草已由 `merge_plant_meshes.py` 合并为 `aquascape-v10/merged-plants/` 无骨骼 `RootedCurrent`；V11 细碎枝叶由 `build_expansion_v11.py plants` 构建（无 `.blend` 源，新草优先走 `build_rooted_plant.py`） |
+
+**水草从零实操防坑（2026-11-28 实测固化）**：
+- **双源图策略（整簇六面图 + 无重叠分离单叶图）**：先生成 3×2 整簇六面图定三维分层、高度、根冠与茎根供体；再以该六面图为 `--reference-image` 生成一张纯白底、4 片互不重叠的分离单叶图。这样既能 100% 保留原生高密度像素叶脉与边缘轮廓，又彻底规避重叠整簇硬抠（`fern-mat/leaf_colonies.py` 式硬编码多边形）或 64×64 模糊色块平铺。
+- **边界洪泛去白 + EDT 溢色 + 供体去灰边**：单叶提取使用边界连通白底洪泛（避免叶内浅色叶脉被误抠成洞），输出严格 0/255 二值 alpha 并对透明像素做 EDT 内部色素溢色消除近邻白边；茎/根冠/细根供体裁块须扩张剔除灰白抗锯齿边再 EDT 补色，否则茎根会露出白色三角斑。
+- **叶柄插接点（`attach_v`）与根冠顶面 UV**：心形/箭形叶的叶柄末端必须插入叶片实际基部凹口/中脉起点（如 `attach_v ≈ 0.25`），不可默认贴在包围盒最底端（会在俯视露出明显断缝）；根冠顶/底封口须使用径向 UV，避免俯视退化为纯色多边形。
+- **GLB 导出与 `RootedCurrent` 合同**：Blender 导出后须经反索引（deindex）、`COLOR_0` 转 float32（`POINT` 域零裂点）、采样器强制 `minFilter=9728, magFilter=9728`、`alphaMode: MASK / alphaCutoff: 0.5`、`Roughness: 1.0`；完结前必跑 `validate_art_models.inspect(..., allow_alpha_mask=True)`、`validate_scenery_budget.validate_rooted_current` 并在 Godot 4.7.1 实绑 `RootedCurrent.apply()` 实测 `enabled=1` 有明显像素运动、`enabled=0` 零像素漂移。
 
 原分辨率裁切、nearest 采样，检查自由缘 RGB/alpha、背面/封边和白底污染。只扩 alpha 会露白，只有内轮廓一圈去白会漏实际外扩边；参照目录 V6—V8 负例。正反叶壳应有正确朝向、基部连接和自然体积，不把密集拓扑当像素细节；低面可见折线如实记录。
 
-正常叶修正由 `normalize_plant_leaves.py` 将源叶形/朝向、根连接、rest 与 inverse bind 一起固化到 GLB；不能在游戏临时掰叶作为完成结果。新来源使旧供体审核失效。植物基点取实际作者根基，透明载体角/包围盒最低点可能在根下，不能据此放置整丛导致悬浮。
+历史 V10 骨骼草修复才使用 `normalize_plant_leaves.py`（须重验证原供体）；新水草全部直接走无骨骼 `RootedCurrent` 闭合壳。植物基点取实际作者根基（底部贴 `y = 0`），透明载体角/包围盒最低点可能在根下，不能据此放置整丛导致悬浮。
 
 ## 4. 石木、人工摆件、底床与完整预算
 
@@ -61,6 +70,12 @@ V11 预览的 `accepted_for_commit` 不代表完整游戏性能或连续碰撞�
 分类写进本物件配置，不能静默升档、按单叶拆预算或为凑数增加面。鱼预算读鱼专用说明：11月2日用户已确认普通鱼继续按展示体长分档、鲨鱼保留例外；本JSON的fish行只对应普通≤120cm档，不能覆盖更长普通鱼或鲨鱼。
 
 石木先对齐分叉/断头/根足/阶台等结构点，再共同约束体积和供体。三向外轮廓交集可能削枝、形成板状或断开；总跨度接近/IoU 高只证明对应投影的一部分。低面 QEM 保留拓扑、轮廓与连接，浅色斑点误追成微孔、非流形和分离木根须单独识别。
+
+**六面像素造景实操防坑（2026-11-28 实测固化）**：
+- **画风红线**：礁石/硬景必须保留硬朗折面体块、单源最近邻尖锐像素图集（`sharp=True`）与 `Roughness = 1.0` 的粗粝质感；**禁止套用鱼类 PBR 的 Catmull-Clark 圆润细分或线性平滑重烘**。
+- **端视图朝向核对**：AI 生成的 3×2 六面意向图中，`LEFT` 与 `RIGHT` 两个端视图极易出现同向重复而非镜像；切图前必须人工核对 `+Z/-Z` 陡壁/缓坡朝向，必要时对 `slice_six_view_sheet.py` 传 `--flip-left` / `--flip-right` 或重出修正图。
+- **`rock-shapes.json` 坐标约定**：`build_reef_relief_set.py` 的 `surface_anchor()` 对 `front` 和 **`rear`** 视图的 `u` 参数均使用**世界 X 坐标**（而非背面图片自身的左右方向），写背面凸台/凹槽时务必按世界 X 正负取值，并在 `geometry-and-material.validation.json` 核对所有 landmark 均为 `"applied": true`。
+- **Godot 无损内嵌导入与可编辑源**：正式部署采用 Godot glTF 内嵌无损导入（不提取外部 PNG、不生成 mipmap、`meshes/generate_lods=false`、`TEXTURE_FILTER_NEAREST`），并用 `blender_reef_mesh.py --editable-dir` 打包可编辑 `.blend`（优先使用 `~/.gamefactory/toolchain/blender5` Blender 5.0.1），按 `surface-repair-20261124/verify_blender.py` 的方式冷开核对角点、UV 与内嵌图集。
 
 人工摆件先明确是真贯通、盲孔、开放底还是有底容器；建壁厚、内壁、底面及洞口射线/连通检查。罐口不能硬交成方口；顶/侧供体不能把黑色开口投到实体屋顶或封闭背面形成假洞。`build_decor_ten.py` 的语义检查与 V11 新物件分支都属于本批适配；离散射线通过不保证任意尺寸的鱼可以穿过。
 
@@ -100,6 +115,13 @@ V10 已发生的负例：时钟和水面变化，实际叶片像素零变化。C
 
 | 入口 | 适配边界 |
 |---|---|
+| `build_rooted_plant.py`、`blender_rooted_plant.py` | **新建宽叶/莲座水草首选链**：输入 `--layout` + `--six-views` + `--leaves`，自动边界洪泛抠叶/EDT 溢色/原生分辨率 RGBA 图集打包、Blender 建闭合弯曲叶壳与茎根并输出可编辑 `.blend` + `.glb` + `-gray.glb`，内置反索引/float32 `COLOR_0`/NEAREST `9728`/`MASK 0.5` 及 `inspect` + `validate_rooted_current` + 预算门 |
+| `marine-d/model.py`、`freshwater-e/build_plants.py`、`fern-mat/leaf_colonies.py` | 11月23日海洋/淡水扩充批水草脚本（位于 `resources/aquascape/reef-expansion-20261123/`），含物种与目录硬编码，仅作带状/管状草或特殊透孔叶参考，不可直接当通用批产器 |
+| `slice_six_view_sheet.py` | **新造景首选前处理**：将纯白底 3×2 六面像素图（上排 `front/right/rear`、下排 `left/top/bottom`）切分为 6 张视角图 + 1-bit `*-outline.png` + `material-source.handoff.json`，支持 `--flip-left`/`--flip-right` 修正端视朝向 |
+| `build_reef_relief_set.py` | **新造景首选主体构建器**：读取 `material-source.handoff.json` 与 `rock-shapes.json`（命名凸台 `ledge` / 凹槽 `cut` / 可选 `blind_cavity`），执行六面 SDF + Marching Cubes + Blender QEM 低模 + 单源最近邻 2048 尖锐图集 + 欧拉数/凸凹探针/六面轮廓 IoU 报告 |
+| `blender_reef_mesh.py` | Blender 后台减面（`--triangles`）与可编辑源打包（`--editable-dir`，生成带 Closest 材质与内嵌图集的 `.blend`）；注意 `gamefactory doctor` 默认指向 Blender 4.5.3，新批次建议显式传 `--blender ~/.gamefactory/toolchain/blender5/.../Blender` |
+| `deploy_reef_expansion.py` | 新造景扩充批部署门：核对 ID/哈希冲突、单件预算、非流形、可编辑 `.blend` 与原生 Godot 截图时序，执行无 mipmap 内嵌冷导入与 `aquascape-expansion-v1/catalog.json` 合并（注意其顶部路径常量指向 `reef-expansion-20261123`，新批次需按需适配） |
+| `build_reef_arch_from_material_views.py`、`bake_reef_arch_six_view_art.py` | `reef_through_arch` 贯通拱专用链（内置拱洞 `passage()` 射线与固定文件名）；新建一般实心/盲洞礁石请直接用 `build_reef_relief_set.py`，仅新建贯通洞体时参考其穿洞射线检查 |
 | `produce_catalog.py`、`produce_decor_ten.py` | 历史二十件/十摆件整批生产器，含 `.venv/Scripts/python.exe` 和固定版本链；不能直接覆盖已扩充的当前注册表 |
 | `build_expansion_v11.py extract → plants → solids → registry → deploy` | 本批固定配置和目录；`deploy` 验证后合并，不删除旧资产；新批次先明确适配，不把 V11 文件名当通用参数 |
 | `finish_expansion_v11.py` | 本批技术收尾/清理器，会写 pending 的 handoff；不可对已接受记录盲目重跑覆盖用户状态 |
