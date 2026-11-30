@@ -36,6 +36,11 @@ REMOTE = 'foundry-lfs-objects-v1'
 SESSION = '1794148677-34ab58'
 _SNAPSHOT_CACHE = None
 _VERIFIED_PACKS = set()
+_ROOT_EXISTS = False
+_TRANSIENT_RE = re.compile(
+    r'(\berrno=20013\b|tls:\s*handshake failure|stopped after 10 redirects|unexpected eof|\beof\b|timeout|reset by peer)',
+    re.I,
+)
 
 
 def digest(path):
@@ -43,7 +48,7 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def cli(*args):
+def _cli_once(*args):
     result = subprocess.run([CLI, *map(str, args), '--json', '--no-check-update',
                              '--agentname', 'codex', '--session-id', SESSION],
                             capture_output=True, text=True, encoding='utf8', errors='replace', timeout=900)
@@ -57,6 +62,19 @@ def cli(*args):
         reason = re.sub(r'(?i)(token|secret|code)[=:][^\s&]+', r'\1=[redacted]', reason)
         raise RuntimeError(f'{args[0]} failed: {reason[:250]}')
     return response
+
+
+def cli(*args):
+    """Run bdpan CLI with exponential-backoff retries for transient API/TLS errors."""
+    for delay in (1.5, 3, 6, 12, 20, None):
+        try:
+            return _cli_once(*args)
+        except RuntimeError as error:
+            if delay is None or not _TRANSIENT_RE.search(str(error)):
+                raise
+            if args and args[0] == 'download' and len(args) >= 3:
+                Path(args[2]).unlink(missing_ok=True)
+            time.sleep(delay)
 
 
 def object_path(oid):
@@ -146,14 +164,17 @@ def download_object(remote_path, target):
 
 
 def upload(oid, size, source):
+    global _ROOT_EXISTS
     check(oid, size)
     WORK.mkdir(parents=True, exist_ok=True)
     path = Path(source)
     if path.stat().st_size != size or digest(path) != oid:
         raise RuntimeError('LFS upload source does not match OID/size')
-    root = remote_names(REMOTE)
-    if root is None:
-        cli('mkdir', REMOTE)
+    if not _ROOT_EXISTS:
+        root = remote_names(REMOTE)
+        if root is None:
+            cli('mkdir', REMOTE)
+        _ROOT_EXISTS = True
     folder = f'{REMOTE}/{oid[:2]}'
     names = remote_names(folder)
     if names is None:
