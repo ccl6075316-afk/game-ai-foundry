@@ -1,0 +1,1962 @@
+{
+  "schema_version": 1,
+  "command": "aquascape.validate-scenery-budget",
+  "ok": true,
+  "status": "done",
+  "next_action": "human_review",
+  "inputs": {
+    "policy_sha256": "51de78ce3f61adb8465b71b8b98098a76538172e392f5b0c3ae585ed9f3c4698"
+  },
+  "outputs": [
+    {
+      "id": "red_tiger_lotus",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/red_tiger_lotus.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 744,
+      "vertices": 2232,
+      "bytes": 1231308,
+      "sha256": "0bd5205482d6fb4b81fa036255b6414737f86080134dd1ff6b2aef048375a03e",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 612,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.6401608019439046e-08,
+      "max_tip_motion_m": 0.06339442234894692,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "echinodorus_ozelot",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/echinodorus_ozelot.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 820,
+      "vertices": 2460,
+      "bytes": 1264604,
+      "sha256": "9f3ef630f1b591b3adec68aa097f536b7363835889f2bd02bda9dcf2570ad9d9",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 660,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 9.110792835463395e-09,
+      "max_tip_motion_m": 0.0496998653781428,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "crypt_flamingo",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/crypt_flamingo.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 876,
+      "vertices": 2628,
+      "bytes": 1110572,
+      "sha256": "3fe12bb3ed9937c7b93a190f4e667a57f47e492b30545eee55a6cb06eb505231",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 678,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 5.664880273776586e-09,
+      "max_tip_motion_m": 0.02136992540570954,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "crypt_balansae",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/crypt_balansae.glb",
+      "ok": true,
+      "budget_type": "ribbon_plant",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 580,
+      "vertices": 1740,
+      "bytes": 995132,
+      "sha256": "94e743d8193ae3686275840dbce77d775cf5390caed6b5b795fa7f900fcf6af3",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 660,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.3719300014267489e-08,
+      "max_tip_motion_m": 0.08062716664657602,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "barclaya_longifolia",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/barclaya_longifolia.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 876,
+      "vertices": 2628,
+      "bytes": 1055484,
+      "sha256": "1f86d8c193aff314c4c359d0888b6cd00ddd5982b998414138df7d329a106065",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 678,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.2277714162304636e-08,
+      "max_tip_motion_m": 0.05602090353417868,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "anubias_coffeefolia",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/anubias_coffeefolia.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 724,
+      "vertices": 2172,
+      "bytes": 1050608,
+      "sha256": "0760d197f22810c585a3987ae3699e2d940a5817b116877ca553ba841fb52590",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 660,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 6.215058596919677e-09,
+      "max_tip_motion_m": 0.015019122668914527,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "anubias_lanceolata",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/anubias_lanceolata.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 752,
+      "vertices": 2256,
+      "bytes": 878852,
+      "sha256": "9d1a59bb1543a94e6c9ac8b3a96a40ce43dcca15994103dacca03df6f0bc06f1",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 672,
+      "root_motion_m": 6.938893903907228e-18,
+      "loop_seam_m": 1.6330256011805442e-08,
+      "max_tip_motion_m": 0.04757490985343155,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "echinodorus_vesuvius",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/echinodorus_vesuvius.glb",
+      "ok": true,
+      "budget_type": "ribbon_plant",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 530,
+      "vertices": 1590,
+      "bytes": 1199552,
+      "sha256": "9aa4e4621a8d5012a18c1bef7895f22413df16e511fb42e26e521c4b43b9ffe9",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 390,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.878378735753207e-08,
+      "max_tip_motion_m": 0.05248522868898614,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "rotala_macrandra",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/rotala_macrandra.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 950,
+      "vertices": 2850,
+      "bytes": 1894744,
+      "sha256": "3fc963031aebaa0f9d39592772026e3b8a1a1bfb0bce468e1d73b07768d8bbdd",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 546,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.9805740245950113e-08,
+      "max_tip_motion_m": 0.06061225524831112,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "rotala_hra",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/rotala_hra.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 896,
+      "vertices": 2688,
+      "bytes": 1520756,
+      "sha256": "630416386cfebbdadec2205c3475c28f19ba3a1069613b835f998b578a7558e8",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 504,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 2.212857591183485e-08,
+      "max_tip_motion_m": 0.06791096698270593,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "alternanthera_reineckii",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/alternanthera_reineckii.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 940,
+      "vertices": 2820,
+      "bytes": 1030904,
+      "sha256": "a7b241478cea60d59c183f7300c45723da23d7fadabb6270df8adc437dd544df",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 414,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 9.203858144609091e-09,
+      "max_tip_motion_m": 0.027255003311791134,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "pogostemon_erectus",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/pogostemon_erectus.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 940,
+      "vertices": 2820,
+      "bytes": 1067292,
+      "sha256": "67a5d2a09973b025d8994df1783913a9fc0e11d34fefb750a47e450157bc6e12",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 480,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.2802857142183812e-08,
+      "max_tip_motion_m": 0.06273463483932758,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "hygrophila_pinnatifida",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/hygrophila_pinnatifida.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 996,
+      "vertices": 2988,
+      "bytes": 1322328,
+      "sha256": "291baac1038a4d06096ccd9a4e8f2232fab12eb4b231bf7da2dca9ba92673e67",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 888,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.2606330092957356e-08,
+      "max_tip_motion_m": 0.04044723121453584,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "limnophila_sessiliflora",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/limnophila_sessiliflora.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 754,
+      "vertices": 2262,
+      "bytes": 905280,
+      "sha256": "fd03c0bca01d02540a3a91a593abd1aa9ebd1698f221f33c557ba8b54e911453",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 462,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.4155394762531395e-08,
+      "max_tip_motion_m": 0.06082608347591588,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "marimo_moss_ball",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/marimo_moss_ball.glb",
+      "ok": true,
+      "budget_type": "gravel",
+      "budget": {
+        "preferred": 150,
+        "hard_limit": 300
+      },
+      "triangles": 296,
+      "vertices": 888,
+      "bytes": 391216,
+      "sha256": "aba776b36f3f6ec3c9424548115c6febc88c67c98e9233893f32c38c054cc05b",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 204,
+      "root_motion_m": 3.469446951953614e-18,
+      "loop_seam_m": 1.1217118203363596e-09,
+      "max_tip_motion_m": 0.005663604936207814,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "christmas_moss_pad",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/christmas_moss_pad.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 856,
+      "vertices": 2568,
+      "bytes": 929616,
+      "sha256": "71907cd337f347bef2c1e7e5ad916d8a0602f299944e7a9fa39680193865aee6",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 528,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 7.822509011668981e-09,
+      "max_tip_motion_m": 0.021729651090272358,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "monte_carlo_carpet",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/monte_carlo_carpet.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 982,
+      "vertices": 2946,
+      "bytes": 514988,
+      "sha256": "c16fc4fcc76e896802355978dd1005fb11dc00be9a4aa83b7e2296d208d01146",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 2154,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.3273799181748267e-09,
+      "max_tip_motion_m": 0.0046299631042028885,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "microsorum_trident",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/microsorum_trident.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 940,
+      "vertices": 2820,
+      "bytes": 836868,
+      "sha256": "830378eeaa10f12d48ca2ad436d1d8776468c40be71509f804fdfe5a78cb98c3",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 870,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 8.86074516486877e-09,
+      "max_tip_motion_m": 0.03662220591231655,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "bucephalandra_brownie_ghost",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/bucephalandra_brownie_ghost.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 780,
+      "vertices": 2340,
+      "bytes": 1341536,
+      "sha256": "ef62bad7796a1191bf642349d4d09dc4cd804ff4a031dfdc29f7cdfe4bc03e3e",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 684,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 4.317362558740337e-09,
+      "max_tip_motion_m": 0.015597117592338757,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "water_lettuce_float",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/water_lettuce_float.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 876,
+      "vertices": 2628,
+      "bytes": 1693136,
+      "sha256": "67278ef36f7b404843bd669504c852eece0e17ab19fd4edf694bc427b7805114",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 1188,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 3.6848230335497064e-09,
+      "max_tip_motion_m": 0.018606252125665593,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "red_root_floater",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/red_root_floater.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 892,
+      "vertices": 2676,
+      "bytes": 1302376,
+      "sha256": "632986362d76a131de4d0704a98459dc7ab643efb6450a8b7fa2fe9685da3e4a",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 1230,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 3.580240512292935e-09,
+      "max_tip_motion_m": 0.015244053394564106,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "sweet_flag_reed_clump",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/sweet_flag_reed_clump.glb",
+      "ok": true,
+      "budget_type": "ribbon_plant",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 576,
+      "vertices": 1728,
+      "bytes": 1338256,
+      "sha256": "6812a18c6a915fd6d17cf7d84248bf13a16be05e877b44de5e98b2a369433ce2",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 408,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 3.12241611448878e-08,
+      "max_tip_motion_m": 0.11195087953776255,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "paddle_grass_patch",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/paddle_grass_patch.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 974,
+      "vertices": 2922,
+      "bytes": 1406232,
+      "sha256": "6d72827e7dfa45cd6b7d952c39f956b6ae54ca77ad8fa1a7d0b055ac7046f5a5",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 954,
+      "root_motion_m": 2.7755575615628914e-17,
+      "loop_seam_m": 4.94831167580925e-09,
+      "max_tip_motion_m": 0.02256838164948337,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "shoal_grass_bed",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/shoal_grass_bed.glb",
+      "ok": true,
+      "budget_type": "ribbon_plant",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 592,
+      "vertices": 1776,
+      "bytes": 151840,
+      "sha256": "74ae260d8c9a83f966fcff3a09f96b737022c68dbf966b8cd90b6fde6fbb9bd7",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 588,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.008541831117547e-08,
+      "max_tip_motion_m": 0.04004228270032116,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "neptune_grass_meadow",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/neptune_grass_meadow.glb",
+      "ok": true,
+      "budget_type": "ribbon_plant",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 576,
+      "vertices": 1728,
+      "bytes": 145100,
+      "sha256": "c380b986e20771bef46f22173f5f5b7b3f26b16b1d8f8989c82fdd4c58aef4b6",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 372,
+      "root_motion_m": 6.938893903907228e-18,
+      "loop_seam_m": 2.3603806835273127e-08,
+      "max_tip_motion_m": 0.0937481133811971,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "manatee_grass_tuft",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/manatee_grass_tuft.glb",
+      "ok": true,
+      "budget_type": "ribbon_plant",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 488,
+      "vertices": 1464,
+      "bytes": 130256,
+      "sha256": "8a336739fc06a0b1fd783f8d6360e9d0fa38e88f164c5f77f2c7f77d72df1243",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 352,
+      "root_motion_m": 6.938893903907228e-18,
+      "loop_seam_m": 1.8139397304702353e-08,
+      "max_tip_motion_m": 0.06645510068870362,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "feather_boa_kelp",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/feather_boa_kelp.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 976,
+      "vertices": 2928,
+      "bytes": 3031400,
+      "sha256": "5abbd5c39abfe115cbb9c1bff13552dcfa71d16bd681117a17931a7f07bce67c",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 534,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.764069781395985e-07,
+      "max_tip_motion_m": 0.4868072694949446,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "tall_sargassum_spire",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/tall_sargassum_spire.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 954,
+      "vertices": 2862,
+      "bytes": 1989272,
+      "sha256": "be9dc55bb7a75b1ddb88286d710848fae751033350c25c5badb557d4e5838b82",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 534,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.1168584094275708e-07,
+      "max_tip_motion_m": 0.5438624576669004,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "bull_kelp_stipe",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/bull_kelp_stipe.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 666,
+      "vertices": 1998,
+      "bytes": 1089736,
+      "sha256": "62391bb619ac92b4d581d9d8bc2b9d6c9346acb13a832d8486fd4dddbfbe5cdb",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 294,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 3.446251157015192e-08,
+      "max_tip_motion_m": 0.1696516953560212,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "sea_lace_rope",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/sea_lace_rope.glb",
+      "ok": true,
+      "budget_type": "ribbon_plant",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 458,
+      "vertices": 1374,
+      "bytes": 120504,
+      "sha256": "2c17272598570c4411cecc97e86e27c277022e703c8d8466306db30d6af8b751",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 294,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.7535122094216176e-07,
+      "max_tip_motion_m": 0.1982087527527886,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "wakame_blade_clump",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/wakame_blade_clump.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 994,
+      "vertices": 2982,
+      "bytes": 1824984,
+      "sha256": "517fce92a532e5854f7eb0c2bf23e7e4d06e472438fbc6c17a651be442f5fd3e",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 1092,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 7.336954081956908e-08,
+      "max_tip_motion_m": 0.2515575346923028,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "bladder_wrack_clump",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/bladder_wrack_clump.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 956,
+      "vertices": 2868,
+      "bytes": 1466296,
+      "sha256": "406491c1bd0e08677733167999372d56d40c115486f9b179559a4504b6c43ac0",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 600,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 2.6200581927585803e-08,
+      "max_tip_motion_m": 0.0766546447933571,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "oarweed_kelp_fan",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/oarweed_kelp_fan.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 912,
+      "vertices": 2736,
+      "bytes": 1314936,
+      "sha256": "dcd888b5f28376c7b441d087878f2f1e64503b0f15f26e05161b04fb99aba617",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 720,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 5.564643592822778e-08,
+      "max_tip_motion_m": 0.22701809095471231,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "padina_peacock_algae",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/padina_peacock_algae.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 918,
+      "vertices": 2754,
+      "bytes": 1041880,
+      "sha256": "079169faabbde7181837bab7206b3582d0d2fe479bfb292ce4501fb2eee8e446",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 648,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.5480352599526937e-09,
+      "max_tip_motion_m": 0.009792714544168489,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "dragons_breath_algae",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/dragons_breath_algae.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 722,
+      "vertices": 2166,
+      "bytes": 1600968,
+      "sha256": "32a842400e18c6b14f504f7c06be30d12af56664de42ac76ac176b1cfb223b8d",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 528,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 9.090711808867203e-09,
+      "max_tip_motion_m": 0.05500054556661793,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "feather_caulerpa_runner",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/feather_caulerpa_runner.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 790,
+      "vertices": 2370,
+      "bytes": 1740644,
+      "sha256": "41e34b1f22696898c30599c4edfedc53913f37c7ec2ad15bdda600a796c0f519",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 1146,
+      "root_motion_m": 2.7755575615628914e-17,
+      "loop_seam_m": 6.9332740393000925e-09,
+      "max_tip_motion_m": 0.03747968734757858,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "sea_grapes_caulerpa",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/sea_grapes_caulerpa.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 910,
+      "vertices": 2730,
+      "bytes": 217096,
+      "sha256": "89548dacfc375bc26b59f766f447f76b539dadfce92fa3ecc3f3725176dc9d5e",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 354,
+      "root_motion_m": 1.3877787807814457e-17,
+      "loop_seam_m": 5.722465944013347e-09,
+      "max_tip_motion_m": 0.02429126478111503,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "red_dulse_frond",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/red_dulse_frond.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 742,
+      "vertices": 2226,
+      "bytes": 1345676,
+      "sha256": "5b88d19200974824f0ff235a78d06d89a97943eff8d13bc1ffbfedb93ccc943b",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 588,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.7214946138553896e-08,
+      "max_tip_motion_m": 0.06015952477166368,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "pink_coralline_tuft",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/pink_coralline_tuft.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 972,
+      "vertices": 2916,
+      "bytes": 1084532,
+      "sha256": "2458bd66a83ff3cd8471d2b4693c5e5d1e486e1afc871cffd1d42239e65c98bf",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 684,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.7449791703428928e-09,
+      "max_tip_motion_m": 0.007422692506338317,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "mermaids_wineglass_cluster",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/mermaids_wineglass_cluster.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 904,
+      "vertices": 2712,
+      "bytes": 1807564,
+      "sha256": "80441cb41e205f4888692a08d9bacf941b367c302ec5cc508131b7caf2283e9f",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 696,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 4.558628967754891e-09,
+      "max_tip_motion_m": 0.01119459597840742,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "bubble_tip_anemone_rose",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/bubble_tip_anemone_rose.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 976,
+      "vertices": 2928,
+      "bytes": 1822116,
+      "sha256": "93ac559af20a7307093eba1d832942a77ff832620321aeeb01058e64975c7c2b",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 628,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 8.291441459101777e-09,
+      "max_tip_motion_m": 0.02166194938606089,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "bubble_tip_anemone_green",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/bubble_tip_anemone_green.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 976,
+      "vertices": 2928,
+      "bytes": 1840956,
+      "sha256": "6d04b450f8742fad80981aff97e94abd99d69863fa9d433fdce62f90767345ed",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 628,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 8.986558861705703e-09,
+      "max_tip_motion_m": 0.02340633344070297,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "carpet_anemone_blue",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/carpet_anemone_blue.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 882,
+      "vertices": 2646,
+      "bytes": 2900312,
+      "sha256": "9f2f09fb34ca2d97f1b820d8671b1d3fd27d31c7c8b2faa54700194fa22b80e7",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 756,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 4.461764115713348e-09,
+      "max_tip_motion_m": 0.03443178365967748,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "magnificent_anemone",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/magnificent_anemone.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 976,
+      "vertices": 2928,
+      "bytes": 1456764,
+      "sha256": "8c6775b637599e0e0597722912caca4860abad760bd76d8ba33be38594202141",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 628,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.0194817538310175e-08,
+      "max_tip_motion_m": 0.03031968365921025,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "tube_anemone_cluster",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/tube_anemone_cluster.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 872,
+      "vertices": 2616,
+      "bytes": 1609140,
+      "sha256": "736aef98176f7df1957e520ea4b01670c3822975116917879f10b60023674408",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 1248,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 1.0279603409642879e-08,
+      "max_tip_motion_m": 0.022113704535231128,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "torch_coral_colony",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/torch_coral_colony.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 902,
+      "vertices": 2706,
+      "bytes": 231364,
+      "sha256": "8b8cfb4c2f2cd5094be2200ab945fe67ac5368cf2b018e079bd1b4d54b30b545",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 394,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 7.218949460721023e-09,
+      "max_tip_motion_m": 0.014139949050964301,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "hammer_coral_branch",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/hammer_coral_branch.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 846,
+      "vertices": 2538,
+      "bytes": 228988,
+      "sha256": "b258eba4429d7ba1535b03dae84895762922ea804263de0752136351d9b8b3d0",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 338,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 4.264747617543829e-09,
+      "max_tip_motion_m": 0.011662720882929738,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "zoanthid_garden_rock",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/zoanthid_garden_rock.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 586,
+      "vertices": 1758,
+      "bytes": 2333664,
+      "sha256": "dc4a4944baaa4198e580fbbcd4ce254397738c5838ebc088c983ac43598466fb",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "mushroom_coral_cluster",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/mushroom_coral_cluster.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 536,
+      "vertices": 1608,
+      "bytes": 2054516,
+      "sha256": "7f1744260ec2d7eee93d2ebd27c5f380aa31615bad5b7a27a92d95b95639e992",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "green_star_polyps_mat",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/green_star_polyps_mat.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 880,
+      "vertices": 2640,
+      "bytes": 1044116,
+      "sha256": "e111bd34cbbe72498084537a467747eaf50b855d6bb49775b0ca2eb28093f252",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 1488,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 2.7595920117283166e-09,
+      "max_tip_motion_m": 0.010188821685008825,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "sun_coral_overhang",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/sun_coral_overhang.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 560,
+      "vertices": 1680,
+      "bytes": 2439268,
+      "sha256": "36419b3cc3c1a0efbf5dd9470b1337800d40be7a8745cbf63165ff6d6ee4e879",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "red_sea_whip_cluster",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/red_sea_whip_cluster.glb",
+      "ok": true,
+      "budget_type": "ribbon_plant",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 538,
+      "vertices": 1614,
+      "bytes": 151244,
+      "sha256": "157d6a668912701c297961f3906276e0edf1affa3cbd686aafbf700314526acb",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "root_pinned_vertices": 348,
+      "root_motion_m": 0.0,
+      "loop_seam_m": 5.623286895222119e-08,
+      "max_tip_motion_m": 0.11853293199279942,
+      "current_samples": 41,
+      "failures": []
+    },
+    {
+      "id": "organ_pipe_coral",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/organ_pipe_coral.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 920,
+      "vertices": 2760,
+      "bytes": 2616100,
+      "sha256": "a0a9e5b37f76305cd9018797ae8f7d7b68a4931cf67e3bfebe2e8b8efefc360d",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "birdsnest_pink_coral",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/birdsnest_pink_coral.glb",
+      "ok": true,
+      "budget_type": "broadleaf_plant",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 942,
+      "vertices": 2826,
+      "bytes": 2535096,
+      "sha256": "2f99a0d99ee32fa4d0ea44bf20e578c842e465d87b0aea1f983766cb6e165001",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "pillar_coral_spires",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/pillar_coral_spires.glb",
+      "ok": true,
+      "budget_type": "large_rock",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 964,
+      "vertices": 2892,
+      "bytes": 2320536,
+      "sha256": "c46c91830cf4ebc5315826651d018f47b9385dd5e0ed59bec2c3f9bddb5db5fc",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "giant_clam_tridacna",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/giant_clam_tridacna.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 504,
+      "vertices": 1512,
+      "bytes": 2380384,
+      "sha256": "86d74aa4c824299ea883c7c4e91adb717efa8fc98368dfb03addfbcc37542459",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "christmas_tree_worm_rock",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/christmas_tree_worm_rock.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 576,
+      "vertices": 1728,
+      "bytes": 5184172,
+      "sha256": "d3f0ed0ca00257d25f1f437e46158f218825cb95ada4b728902fbb7966a2100e",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "barnacle_mussel_cluster",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/barnacle_mussel_cluster.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 580,
+      "vertices": 1740,
+      "bytes": 2427988,
+      "sha256": "23052c20d8efe4a1d23b2691b37027185007d526fce26f0317661beac55fb78f",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "seiryu_peak_stone",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/seiryu_peak_stone.glb",
+      "ok": true,
+      "budget_type": "large_rock",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 856,
+      "vertices": 2568,
+      "bytes": 1650800,
+      "sha256": "e89212b1339cdc2717df19523dfddeac16c357fa0dca7e1046eb3c9c3c35d65d",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "seiryu_sub_stone",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/seiryu_sub_stone.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 536,
+      "vertices": 1608,
+      "bytes": 1814860,
+      "sha256": "8a8f0e48a7f25e11c2df173d8e4d5b6fb115c14b2f0c69277b6ae2510f59893e",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "taihu_perforated_rock",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/taihu_perforated_rock.glb",
+      "ok": true,
+      "budget_type": "large_rock",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 884,
+      "vertices": 2652,
+      "bytes": 4054256,
+      "sha256": "7891c4c77e6b7c2b7a8a11e3c8b8cce8507d7dd1cc9537c8f4c4b131ecb04bdd",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "petrified_wood_slab",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/petrified_wood_slab.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 536,
+      "vertices": 1608,
+      "bytes": 1764728,
+      "sha256": "c6152036f20f2ca1dfe2f48bae88212f28d2bb601765871b5e6657ed7605e1de",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "ohko_dragon_arch",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/ohko_dragon_arch.glb",
+      "ok": true,
+      "budget_type": "large_rock",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 886,
+      "vertices": 2658,
+      "bytes": 3780716,
+      "sha256": "899ceefb81ebb35fa3e95e6418dbd7940f5e3c8f0354561549409eec17413fb5",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "river_cobble_cluster",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/river_cobble_cluster.glb",
+      "ok": true,
+      "budget_type": "gravel",
+      "budget": {
+        "preferred": 150,
+        "hard_limit": 300
+      },
+      "triangles": 288,
+      "vertices": 864,
+      "bytes": 70312,
+      "sha256": "452ab8a6776fe982c818762ba8452b2c97c54859c50c739a158ef2941366d078",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "reef_stepped_buttress",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/reef_stepped_buttress.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 556,
+      "vertices": 1668,
+      "bytes": 3164164,
+      "sha256": "9d24c9d14bd20baa4cdec172f08b73195d7639876b4d27a21b9112f800997688",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "reef_twin_arch_bridge",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/reef_twin_arch_bridge.glb",
+      "ok": true,
+      "budget_type": "large_rock",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 886,
+      "vertices": 2658,
+      "bytes": 3814848,
+      "sha256": "080554c9de8893d0fe51f6bcc47abb80e2bbbcd377693eb530e3ab4100e273e4",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "reef_corner_cliff",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/reef_corner_cliff.glb",
+      "ok": true,
+      "budget_type": "large_rock",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 856,
+      "vertices": 2568,
+      "bytes": 1682220,
+      "sha256": "05a45b88c4052e5a42acbb885437b6cf8ada64af89c335348c552a6e1682afc5",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "reef_coral_rubble_pile",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/reef_coral_rubble_pile.glb",
+      "ok": true,
+      "budget_type": "gravel",
+      "budget": {
+        "preferred": 150,
+        "hard_limit": 300
+      },
+      "triangles": 284,
+      "vertices": 852,
+      "bytes": 1768120,
+      "sha256": "e9f8df70a88016dffa54b31ab1945843080354ea51f603b0a9c3b14747e149a3",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "reef_honeycomb_liverock",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/reef_honeycomb_liverock.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 536,
+      "vertices": 1608,
+      "bytes": 2110164,
+      "sha256": "83b8aa9cc30191b04e675a3bf278e8ff3d98b9a99198962f150a80e8a361e268",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "reef_vertical_chimney",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/reef_vertical_chimney.glb",
+      "ok": true,
+      "budget_type": "large_rock",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 856,
+      "vertices": 2568,
+      "bytes": 1748060,
+      "sha256": "c597f2c67bd8f62721316a1d0ea1f4175aaa3babd10fb696be5841d17239e149",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "reef_sand_ripple_ledge",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/reef_sand_ripple_ledge.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 536,
+      "vertices": 1608,
+      "bytes": 1239772,
+      "sha256": "da7431b4b53571076cdc965618779b0ee9bf99c596d3ecca924db044341445aa",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "basalt_step_terrace",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/basalt_step_terrace.glb",
+      "ok": true,
+      "budget_type": "large_rock",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 856,
+      "vertices": 2568,
+      "bytes": 1600620,
+      "sha256": "2f254599a43367c0087ff7a10f768d8e5236d53c950931335e5cd2d04c85f0df",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "hydrothermal_vent_spire",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/hydrothermal_vent_spire.glb",
+      "ok": true,
+      "budget_type": "large_rock",
+      "budget": {
+        "preferred": 700,
+        "hard_limit": 1000
+      },
+      "triangles": 856,
+      "vertices": 2568,
+      "bytes": 1984600,
+      "sha256": "b8a7988e98fbebc8ff13900a05f8cb0df4c5c353907a89ddf7f526a25338e8d0",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "karst_stalagmite_cluster",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/karst_stalagmite_cluster.glb",
+      "ok": true,
+      "budget_type": "rock",
+      "budget": {
+        "preferred": 400,
+        "hard_limit": 600
+      },
+      "triangles": 536,
+      "vertices": 1608,
+      "bytes": 1813056,
+      "sha256": "661c009b0d0d08f405063a3cec4969e036b125ed1bef3fe91c1fa747543eebd7",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "red_mangrove_prop_arch",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/red_mangrove_prop_arch.glb",
+      "ok": true,
+      "budget_type": "wood",
+      "budget": {
+        "preferred": 800,
+        "hard_limit": 1200
+      },
+      "triangles": 1108,
+      "vertices": 3324,
+      "bytes": 2405584,
+      "sha256": "1c90313d624291104a696c54f78cb4b7e5d411dc2ef433a1b8b2cd839551c475",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "red_mangrove_root_wall",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/red_mangrove_root_wall.glb",
+      "ok": true,
+      "budget_type": "wood",
+      "budget": {
+        "preferred": 800,
+        "hard_limit": 1200
+      },
+      "triangles": 1136,
+      "vertices": 3408,
+      "bytes": 2009268,
+      "sha256": "4393d389815082edc6e6e7d4a7e5950116ab8a4ec77f19cf0294ac574290e02e",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "oyster_encrusted_piling",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/oyster_encrusted_piling.glb",
+      "ok": true,
+      "budget_type": "wood",
+      "budget": {
+        "preferred": 800,
+        "hard_limit": 1200
+      },
+      "triangles": 930,
+      "vertices": 2790,
+      "bytes": 3056612,
+      "sha256": "3119f6ad669300d54076f5954b364a288a3935be1cbbd3e162c1c5ec0cc4c81c",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "estuary_sunken_log",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/estuary_sunken_log.glb",
+      "ok": true,
+      "budget_type": "wood",
+      "budget": {
+        "preferred": 800,
+        "hard_limit": 1200
+      },
+      "triangles": 848,
+      "vertices": 2544,
+      "bytes": 2804324,
+      "sha256": "2d069a2f4264adb9c29e2809dc197a98c130c1df51e2a5dffcaad4b81ef94e29",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "hanging_root_curtain",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/hanging_root_curtain.glb",
+      "ok": true,
+      "budget_type": "wood",
+      "budget": {
+        "preferred": 800,
+        "hard_limit": 1200
+      },
+      "triangles": 1128,
+      "vertices": 3384,
+      "bytes": 2412152,
+      "sha256": "9f55aaaa26e77f60848d0df0c0863e460e6845af5313ed594796279cfc9a00ea",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "mossy_fallen_trunk",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/mossy_fallen_trunk.glb",
+      "ok": true,
+      "budget_type": "wood",
+      "budget": {
+        "preferred": 800,
+        "hard_limit": 1200
+      },
+      "triangles": 512,
+      "vertices": 1536,
+      "bytes": 1490112,
+      "sha256": "22aa13d5f1df506661781a2ac4198e22e8184129c36d842d291f83c39f6afbbf",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "branching_bonsai_wood",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/branching_bonsai_wood.glb",
+      "ok": true,
+      "budget_type": "wood",
+      "budget": {
+        "preferred": 800,
+        "hard_limit": 1200
+      },
+      "triangles": 1130,
+      "vertices": 3390,
+      "bytes": 2145528,
+      "sha256": "a124703ca4df727eede218b9f900887004cd184191a696d37e029095bed6b704",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "sunken_bamboo_root_clump",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/sunken_bamboo_root_clump.glb",
+      "ok": true,
+      "budget_type": "wood",
+      "budget": {
+        "preferred": 800,
+        "hard_limit": 1200
+      },
+      "triangles": 1160,
+      "vertices": 3480,
+      "bytes": 2522140,
+      "sha256": "a03cc6bbff2405f18720856f6ee3fbb25b1d968c882446ebc78f10b37dfabfbd",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "catappa_leaf_litter",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/catappa_leaf_litter.glb",
+      "ok": true,
+      "budget_type": "gravel",
+      "budget": {
+        "preferred": 150,
+        "hard_limit": 300
+      },
+      "triangles": 280,
+      "vertices": 840,
+      "bytes": 1674548,
+      "sha256": "9ebf3f69fde39a6008ad6ba5e499943b9abd20f747d5d48cb84c36d2ddc8acc9",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "seed_pod_botanical_cluster",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/seed_pod_botanical_cluster.glb",
+      "ok": true,
+      "budget_type": "gravel",
+      "budget": {
+        "preferred": 150,
+        "hard_limit": 300
+      },
+      "triangles": 210,
+      "vertices": 630,
+      "bytes": 2262060,
+      "sha256": "d11c84883cd4e0cfc3c0958a722ee9ba9b324e4068d45a30dfd1fcab6675ab80",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "sunken_ship_ribs",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/sunken_ship_ribs.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1786,
+      "vertices": 5358,
+      "bytes": 5628332,
+      "sha256": "eb75d6d02dab93cb477c51ec0f8803e5ff924b0f9608724956c990da187f7a9f",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "brass_diving_helmet",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/brass_diving_helmet.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1786,
+      "vertices": 5358,
+      "bytes": 5614016,
+      "sha256": "38bb4005dea778a86b8804a097ac4536f8a419c40e69625cc20334bab00c0bc3",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "sunken_oak_barrels",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/sunken_oak_barrels.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1786,
+      "vertices": 5358,
+      "bytes": 4074780,
+      "sha256": "37ed34ae65362f8b38ccde789d22d12f313c881e1bd3474010000f9d0f87c86b",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "broken_ship_wheel",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/broken_ship_wheel.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1486,
+      "vertices": 4458,
+      "bytes": 3088336,
+      "sha256": "c4c9c2d77a8fe39ea6e204fe0aa70061492213286179c9c162ac6183341c66d2",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "mossy_stone_pagoda",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/mossy_stone_pagoda.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1486,
+      "vertices": 4458,
+      "bytes": 5864116,
+      "sha256": "410d177ed72baee9c7ac7178814d99594d064ac01d6d25fbfe06816b26ae59dd",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "cracked_porcelain_vat",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/cracked_porcelain_vat.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1486,
+      "vertices": 4458,
+      "bytes": 4705576,
+      "sha256": "a9129c6644aab4e1887d06f8419ee9995fb8f1a54c922a4da37e42731739205a",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "weathered_stone_guardian",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/weathered_stone_guardian.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1486,
+      "vertices": 4458,
+      "bytes": 5076712,
+      "sha256": "8f4755c0b8c55de9552657d1dc836ffbcf5a7eb9d62bba4c462a55c26068d09d",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "sunken_torii_arch",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/sunken_torii_arch.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1486,
+      "vertices": 4458,
+      "bytes": 4582640,
+      "sha256": "7ad86491efe66958a8f2bd6114dc14ca63f3af5d421eea2768901fffefc32b43",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "amphora_cluster",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/amphora_cluster.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1786,
+      "vertices": 5358,
+      "bytes": 5821172,
+      "sha256": "b21930b2634b44369f76f782db1b8576236a41b419b6889259c5db9b44390bb1",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "carved_rune_stele",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/carved_rune_stele.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1486,
+      "vertices": 4458,
+      "bytes": 5067588,
+      "sha256": "3b34e86b07589c61c0534b9661506439fb5d870d477c1a762f18957b7000ad78",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "sunken_colonnade_arch",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/sunken_colonnade_arch.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1486,
+      "vertices": 4458,
+      "bytes": 4777772,
+      "sha256": "518cdb382bd1cbf947245192b2002042933ebcbe32965995c707b73941c49933",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "weathered_statue_bust",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/weathered_statue_bust.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1486,
+      "vertices": 4458,
+      "bytes": 5089124,
+      "sha256": "09038e3800fff0e2f010d3871a3d8587cb01dab32fed83934370f834c7b3ab4c",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "reef_ball_concrete",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/reef_ball_concrete.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1786,
+      "vertices": 5358,
+      "bytes": 6176116,
+      "sha256": "ef6869b8fc2a75bb9dec11827d11ddb9031e4d7155eb69d9f5ff36805da5c2d6",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "concrete_tetrapod_reef",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/concrete_tetrapod_reef.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1786,
+      "vertices": 5358,
+      "bytes": 4775432,
+      "sha256": "4fdc8f05d5f4b50db04c008facad69ab1c2fe6b062b45cfb1b50c40670fa9ebf",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "sunken_culvert_pipes",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/sunken_culvert_pipes.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1786,
+      "vertices": 5358,
+      "bytes": 5211096,
+      "sha256": "d289956d458090f1f4a2262f686918441eb56867d028370e6bcd29297f35f992",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    },
+    {
+      "id": "sunken_wooden_dock_pier",
+      "path": "/Users/czl/projects/game-ai-foundry/projects/fishing-2d/game/assets/aquascape-expansion-v2/sunken_wooden_dock_pier.glb",
+      "ok": true,
+      "budget_type": "decor",
+      "budget": {
+        "preferred": 1200,
+        "hard_limit": 2000
+      },
+      "triangles": 1786,
+      "vertices": 5358,
+      "bytes": 4878808,
+      "sha256": "8433b0928040a83dcf5deca9e5499e5e50ad08bb307065760f3fea43750492d3",
+      "open_edges": 0,
+      "nonmanifold_edges": 0,
+      "failures": []
+    }
+  ],
+  "failures": [],
+  "user_acceptance": "pending",
+  "limitations": [
+    "Discrete CPU poses and ray probes supplement actual multi-view native visual review."
+  ]
+}
