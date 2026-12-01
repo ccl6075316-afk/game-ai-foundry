@@ -9,7 +9,8 @@ description: Build or repair rigged, source-art-based 3D fish in Game AI Foundry
 
 ## 开工入口
 
-- **全新物种一步到位制作（2026-11-28 现行首选主流程）**：直接读 [全新海洋生物一步到位单材质 PBR SOP v2.0](references/new-fish-pbr-sop-v2.md) 与 [体长×形态复杂度预算](references/display-length-budget.md)（`cli/fish_budget.py`）。不再先做旧像素低模再二次升级 PBR。
+- **全库 80 鱼单材质 PBR 返修与新批次一次到位执行（2026-12-01 最新实测定稿 · 必读！）**：开工先读 [80 鱼返修首批样板（V1→V9）核心排雷经验与下一批一次到位执行卡](references/rework-80-pilot-lessons-20261201.md) 与 [全库 80 物种深度审查总指令](../../scripts/fish-pbr-pipeline/AUDIT-REWORK-ORDER-80-20261130.md)（严格执行：去鳍裸身锁侧视 + 本地 `.obj` 200 站外包络定俯宽 + 剔除对侧透视重影鳍 + 48 角射线正圆 1:1 原画高光真眼 + 本地 `.obj` 双环悬挑分法线鳃盖且鳃前零鳞 + 先筛 `6×` 像素唇线图防画窄/防压凹眼前头廓）。
+- **全新物种一步到位制作（2026-11-28 现行首选主流程）**：直接读 [全新海洋生物一步到位单材质 PBR SOP v2.2](references/new-fish-pbr-sop-v2.md) 与 [体长×形态复杂度预算](references/display-length-budget.md)（`cli/fish_budget.py`）。不再先做旧像素低模再二次升级 PBR。
 - **已有旧鱼 PBR 升级与正式装载（硬骨鱼）**：直接读 [通用单材质 PBR 升级与正式装载 SOP v4](../../scripts/fish-pbr-pipeline/README-HANDOFF-GPT-ASTRA-6.2.md)。
 - **鲨鱼类（软骨鱼）单材质 PBR 升级与制作**：直接读 [鲨鱼类单材质 PBR SOP v1.0](../../scripts/fish-pbr-pipeline/README-SHARK-PBR-SOP-v1.md)（1 号过审样板：黑鳍礁鲨 R2；覆盖双髻鲨三姐妹与鲸鲨零拓扑升级）。
 - **旧资产局部返修与历史溯源**：读旧版 [生产 SOP](references/production-sop.md) 及 [真鲷跨鱼执行表](references/red-seabream-lowpoly-trial-lessons-20261101.md#跨鱼执行表开工先读)。在原 handoff / 逐鱼清单记录本鱼适用风险、保留区与拟用验证画面，不能只写“已阅读”。SOP 0—10 节是历史主线；后半日期案例保留历史，不按编号递增试错。

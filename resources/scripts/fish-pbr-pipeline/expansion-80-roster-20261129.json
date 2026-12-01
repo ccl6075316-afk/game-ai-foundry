@@ -1,0 +1,1838 @@
+{
+  "version": "1.0",
+  "date": "2026-11-29",
+  "existing_installed_count": 31,
+  "new_species_count": 49,
+  "target_total_count": 80,
+  "summary_counts": {
+    "saltwater_new": 31,
+    "freshwater_new": 18,
+    "whale": 1,
+    "shark": 6,
+    "schooling": 12,
+    "predator": 12,
+    "saltwater_feature": 9,
+    "freshwater_feature": 9
+  },
+  "species": [
+    {
+      "index": 1,
+      "species": "humpback_whale",
+      "chinese_name": "座头鲸",
+      "scientific_name": "Megaptera novaeangliae",
+      "water": "saltwater",
+      "role": "whale",
+      "real_length_cm": 1200,
+      "anatomical_group": "shark",
+      "lod0_preferred_tris": 12000,
+      "lod0_hard_max_tris": 15000,
+      "lod_targets": {
+        "lod1": [
+          3000,
+          4000
+        ],
+        "lod2": [
+          900,
+          1200
+        ],
+        "lod3": [
+          160,
+          240
+        ]
+      },
+      "texture_contract": "2048x2048_1to1_OPAQUE",
+      "safe_material_name": "HumpbackWhale_PBR",
+      "swim_group": "Cetacean_Fluke",
+      "target_period_s": 4.6,
+      "target_pec_ptp_deg": "10-16(glide_trim)",
+      "target_pelv_ptp_deg": "0",
+      "target_tail_ptp_deg": "24-30(vertical_fluke)",
+      "local_3d_references": [
+        "resources/fish-database/catalogs/hookem-fishing-xiaomi-4-3-20261114/models.csv#座头鲸"
+      ],
+      "anatomy_notes": "超长白边胸鳍+咽喉腹褶+水平缺刻尾叶，上下拍尾，口部保留滤食微开"
+    },
+    {
+      "index": 2,
+      "species": "great_white_shark",
+      "chinese_name": "大白鲨",
+      "scientific_name": "Carcharodon carcharias",
+      "water": "saltwater",
+      "role": "shark",
+      "real_length_cm": 500,
+      "anatomical_group": "shark",
+      "lod0_preferred_tris": 8500,
+      "lod0_hard_max_tris": 10000,
+      "lod_targets": {
+        "lod1": [
+          1500,
+          2500
+        ],
+        "lod2": [
+          450,
+          700
+        ],
+        "lod3": [
+          80,
+          128
+        ]
+      },
+      "texture_contract": "1024x1024_1to1_OPAQUE",
+      "safe_material_name": "GreatWhiteShark_PBR",
+      "swim_group": "Carangiform_Shark",
+      "target_period_s": 3.1,
+      "target_pec_ptp_deg": "2-4(rigid_foil)",
+      "target_pelv_ptp_deg": "1-2",
+      "target_tail_ptp_deg": "24-28",
+      "local_3d_references": [
+        "resources/fish-database/catalogs/national-fishing-2-2-6-7-20261114/models.csv#Fish_02_01_14"
+      ],
+      "anatomy_notes": "5鳃裂+钝锥吻+灰背白腹鲜明分界+实体三角锯齿牙+22骨大张口捕食"
+    },
+    {
+      "index": 3,
+      "species": "tiger_shark",
+      "chinese_name": "虎鲨",
+      "scientific_name": "Galeocerdo cuvier",
+      "water": "saltwater",
+      "role": "shark",
+      "real_length_cm": 400,
+      "anatomical_group": "shark",
+      "lod0_preferred_tris": 8500,
+      "lod0_hard_max_tris": 10000,
+      "lod_targets": {
+        "lod1": [
+          1500,
+          2500
+        ],
+        "lod2": [
+          450,
+          700
+        ],
+        "lod3": [
+          80,
+          128
+        ]
+      },
+      "texture_contract": "1024x1024_1to1_OPAQUE",
+      "safe_material_name": "TigerShark_PBR",
+      "swim_group": "Carangiform_Shark",
+      "target_period_s": 3.2,
+      "target_pec_ptp_deg": "2-4(rigid_foil)",
+      "target_pelv_ptp_deg": "1-2",
+      "target_tail_ptp_deg": "24-28",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/5872b170c4ad98776916605ce8664c0f9ac1f4352072954e15430a1938539d2e.obj"
+      ],
+      "anatomy_notes": "宽扁钝吻+体侧深色虎斑竖纹+5鳃裂+22骨捕食"
+    },
+    {
+      "index": 4,
+      "species": "shortfin_mako_shark",
+      "chinese_name": "短鳍灰鲭鲨",
+      "scientific_name": "Isurus oxyrinchus",
+      "water": "saltwater",
+      "role": "shark",
+      "real_length_cm": 320,
+      "anatomical_group": "shark",
+      "lod0_preferred_tris": 8500,
+      "lod0_hard_max_tris": 10000,
+      "lod_targets": {
+        "lod1": [
+          1500,
+          2500
+        ],
+        "lod2": [
+          450,
+          700
+        ],
+        "lod3": [
+          80,
+          128
+        ]
+      },
+      "texture_contract": "1024x1024_1to1_OPAQUE",
+      "safe_material_name": "MakoShark_PBR_Opaque",
+      "swim_group": "Carangiform_Shark",
+      "target_period_s": 2.4,
+      "target_pec_ptp_deg": "2-4(rigid_foil)",
+      "target_pelv_ptp_deg": "1-2",
+      "target_tail_ptp_deg": "26-30",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/874f0118cdec1507e6d8543482ecd509d7039506f4e8895c4b9994611def7245.obj"
+      ],
+      "anatomy_notes": "流线尖锥吻+金属靛蓝背白腹+新月近对称尾+细长尖牙+22骨捕食"
+    },
+    {
+      "index": 5,
+      "species": "thresher_shark",
+      "chinese_name": "长尾鲨",
+      "scientific_name": "Alopias vulpinus",
+      "water": "saltwater",
+      "role": "shark",
+      "real_length_cm": 450,
+      "anatomical_group": "shark",
+      "lod0_preferred_tris": 8500,
+      "lod0_hard_max_tris": 10000,
+      "lod_targets": {
+        "lod1": [
+          1500,
+          2500
+        ],
+        "lod2": [
+          450,
+          700
+        ],
+        "lod3": [
+          80,
+          128
+        ]
+      },
+      "texture_contract": "1024x1024_1to1_OPAQUE",
+      "safe_material_name": "ThresherShark_PBR",
+      "swim_group": "Carangiform_Shark",
+      "target_period_s": 3.0,
+      "target_pec_ptp_deg": "2-4(rigid_foil)",
+      "target_pelv_ptp_deg": "1-2",
+      "target_tail_ptp_deg": "26-32(long_lobe)",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/a27f102a284fa496b70d983bd5a7a813fbb5fea026bae692fb3d52ce56f45b9f.obj"
+      ],
+      "anatomy_notes": "占体长近半的镰刀状超长上尾叶(增尾骨节段防僵)+大眼+5鳃裂+22骨捕食"
+    },
+    {
+      "index": 6,
+      "species": "bull_shark",
+      "chinese_name": "公牛鲨",
+      "scientific_name": "Carcharhinus leucas",
+      "water": "saltwater",
+      "role": "shark",
+      "real_length_cm": 280,
+      "anatomical_group": "shark",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "1024x1024_1to1_OPAQUE",
+      "safe_material_name": "BullShark_PBR",
+      "swim_group": "Carangiform_Shark",
+      "target_period_s": 2.8,
+      "target_pec_ptp_deg": "2-4(rigid_foil)",
+      "target_pelv_ptp_deg": "1-2",
+      "target_tail_ptp_deg": "24-28",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/95f5e2b512ccec83b9aeddf61c65ad5bc178efd81832f65790e04b57b7521087.obj"
+      ],
+      "anatomy_notes": "粗短圆钝吻+宽厚胸躯+5鳃裂+22骨捕食"
+    },
+    {
+      "index": 7,
+      "species": "nurse_shark",
+      "chinese_name": "护士鲨",
+      "scientific_name": "Ginglymostoma cirratum",
+      "water": "saltwater",
+      "role": "shark",
+      "real_length_cm": 250,
+      "anatomical_group": "shark",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "1024x1024_1to1_OPAQUE",
+      "safe_material_name": "NurseShark_PBR",
+      "swim_group": "Carangiform_Shark",
+      "target_period_s": 3.4,
+      "target_pec_ptp_deg": "3-5(rigid_foil)",
+      "target_pelv_ptp_deg": "2-3",
+      "target_tail_ptp_deg": "22-26",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/6566cc26d356eefacbff53758fc74fbfbba7de08e7c2a1418590260bb1d4d563.obj"
+      ],
+      "anatomy_notes": "黄褐哑光砂皮+鼻须+圆钝双背鳍+底栖慢游/伏底休眠姿态"
+    },
+    {
+      "index": 8,
+      "species": "sardine",
+      "chinese_name": "沙丁鱼",
+      "scientific_name": "Sardinops sagax",
+      "water": "saltwater",
+      "role": "schooling",
+      "real_length_cm": 22,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "Sardine_PBR",
+      "swim_group": "Subcarangiform_FastSchool",
+      "target_period_s": 1.35,
+      "target_pec_ptp_deg": "22-28(2x)",
+      "target_pelv_ptp_deg": "12-16",
+      "target_tail_ptp_deg": "34-38",
+      "local_3d_references": [
+        "near:resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/c25672981d1f6da2d578fbfb9b3413cffd2f37d828f32a631163e1046158c7ed.obj",
+        "near:resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/72dd5c27964a9469e3a589cee98bfcf2dd0f26b020fff2c87fa60c1db9df8d79.obj"
+      ],
+      "anatomy_notes": "高反光银蓝体侧+背侧细黑点+深叉尾，低面友好供5万鱼MultiMesh鱼球风暴"
+    },
+    {
+      "index": 9,
+      "species": "japanese_anchovy",
+      "chinese_name": "日本鳀",
+      "scientific_name": "Engraulis japonicus",
+      "water": "saltwater",
+      "role": "schooling",
+      "real_length_cm": 15,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "JapaneseAnchovy_PBR",
+      "swim_group": "Subcarangiform_FastSchool",
+      "target_period_s": 1.25,
+      "target_pec_ptp_deg": "22-28(2x)",
+      "target_pelv_ptp_deg": "12-15",
+      "target_tail_ptp_deg": "34-38",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/72dd5c27964a9469e3a589cee98bfcf2dd0f26b020fff2c87fa60c1db9df8d79.obj"
+      ],
+      "anatomy_notes": "细长银带体侧+下位大口裂+半透明薄鳍，万鱼快群核心"
+    },
+    {
+      "index": 10,
+      "species": "atlantic_herring",
+      "chinese_name": "大西洋鲱",
+      "scientific_name": "Clupea harengus",
+      "water": "saltwater",
+      "role": "schooling",
+      "real_length_cm": 30,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "AtlanticHerring_PBR",
+      "swim_group": "Subcarangiform_FastSchool",
+      "target_period_s": 1.45,
+      "target_pec_ptp_deg": "24-28(2x)",
+      "target_pelv_ptp_deg": "12-16",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/c25672981d1f6da2d578fbfb9b3413cffd2f37d828f32a631163e1046158c7ed.obj"
+      ],
+      "anatomy_notes": "蓝绿背+银白鳞腹+单背鳍深叉尾，冷海银鱼群主力"
+    },
+    {
+      "index": 11,
+      "species": "japanese_scad",
+      "chinese_name": "蓝圆鲹",
+      "scientific_name": "Decapterus maruadsi",
+      "water": "saltwater",
+      "role": "schooling",
+      "real_length_cm": 28,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "JapaneseScad_PBR",
+      "swim_group": "Subcarangiform_FastSchool",
+      "target_period_s": 1.4,
+      "target_pec_ptp_deg": "20-26(2x)",
+      "target_pelv_ptp_deg": "12-16",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/5b36a7b52ddd1900eb21639c7b592df536ebdae88e6255278b81cd2d3a0580d1.obj"
+      ],
+      "anatomy_notes": "纺锤青背银腹+尾柄棱鳞+离鳍细节，近海快群"
+    },
+    {
+      "index": 12,
+      "species": "bigeye_trevally",
+      "chinese_name": "大眼鲹",
+      "scientific_name": "Caranx sexfasciatus",
+      "water": "saltwater",
+      "role": "schooling",
+      "real_length_cm": 60,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "TrevallySixband_PBR",
+      "swim_group": "Carangiform_School",
+      "target_period_s": 1.65,
+      "target_pec_ptp_deg": "24-30(2x)",
+      "target_pelv_ptp_deg": "14-18",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/fcbe969d2537a87bf267c1fcf5e69ca592766ba125ba4abbaf610a0dc3b2b44a.obj"
+      ],
+      "anatomy_notes": "大眼+白尖第二背鳍+强健深叉尾，巨型银色鲹鱼风暴"
+    },
+    {
+      "index": 13,
+      "species": "blue_green_chromis",
+      "chinese_name": "蓝绿光鳃鱼",
+      "scientific_name": "Chromis viridis",
+      "water": "saltwater",
+      "role": "schooling",
+      "real_length_cm": 10,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "BlueGreenChromis_PBR",
+      "swim_group": "Labriform_Reef",
+      "target_period_s": 1.6,
+      "target_pec_ptp_deg": "36-42(2x)",
+      "target_pelv_ptp_deg": "18-24",
+      "target_tail_ptp_deg": "30-34",
+      "local_3d_references": [
+        "near:resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/a98b9a0b03312c60a4343cf7dc167613196804b9ec876fb11699619c95ad4d2d.obj",
+        "accepted_blend:projects/fishing-2d/assets/source/fish/bluegill/fish.blend"
+      ],
+      "anatomy_notes": "翡翠青蓝丝缎珠光+燕尾深叉，珊瑚顶层高频划水云朵群"
+    },
+    {
+      "index": 14,
+      "species": "sea_goldie_anthias",
+      "chinese_name": "金花鲈",
+      "scientific_name": "Pseudanthias squamipinnis",
+      "water": "saltwater",
+      "role": "schooling",
+      "real_length_cm": 12,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "SeaGoldieAnthias_PBR",
+      "swim_group": "Labriform_Reef",
+      "target_period_s": 1.55,
+      "target_pec_ptp_deg": "36-42(2x)",
+      "target_pelv_ptp_deg": "18-24",
+      "target_tail_ptp_deg": "30-34",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/a46578fca9bbce940ce16d6b316a7708cb5edaac76d14c996f21f77eca2f0049.obj"
+      ],
+      "anatomy_notes": "亮橙金/桃红发光体色+拉丝背鳍前棘+燕尾，蓝水撞色明星群"
+    },
+    {
+      "index": 15,
+      "species": "yellowback_fusilier",
+      "chinese_name": "黄背梅鲷",
+      "scientific_name": "Caesio teres",
+      "water": "saltwater",
+      "role": "schooling",
+      "real_length_cm": 28,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "YellowbackFusilier_PBR",
+      "swim_group": "Subcarangiform_ReefSchool",
+      "target_period_s": 1.65,
+      "target_pec_ptp_deg": "28-34(2x)",
+      "target_pelv_ptp_deg": "16-20",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "near:resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/e56ecd553d871e71778bbc0e06fa5af001553951aecbba6ecbd8632a7ef8cbb7.obj"
+      ],
+      "anatomy_notes": "电光蓝体侧+明黄背部与尾鳍，礁崖流水经典鱼群"
+    },
+    {
+      "index": 16,
+      "species": "blue_tang",
+      "chinese_name": "蓝吊",
+      "scientific_name": "Paracanthurus hepatus",
+      "water": "saltwater",
+      "role": "schooling",
+      "real_length_cm": 25,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "BlueTang_PBR",
+      "swim_group": "Labriform_Reef",
+      "target_period_s": 1.75,
+      "target_pec_ptp_deg": "36-42(2x)",
+      "target_pelv_ptp_deg": "18-24",
+      "target_tail_ptp_deg": "28-32",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/0a46c8c0a2a4971e6261b20e4f214b3974b6d55ce64f226da391a28fef012cf4.obj"
+      ],
+      "anatomy_notes": "宝蓝体+黑调色板纹+亮黄楔尾+尾柄小骨刺，高对比花纹加色块边缘法线抑制"
+    },
+    {
+      "index": 17,
+      "species": "neon_tetra",
+      "chinese_name": "霓虹灯鱼",
+      "scientific_name": "Paracheirodon innesi",
+      "water": "freshwater",
+      "role": "schooling",
+      "real_length_cm": 4,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "NeonTetra_PBR",
+      "swim_group": "Labriform_MicroSchool",
+      "target_period_s": 1.45,
+      "target_pec_ptp_deg": "34-40(2x)",
+      "target_pelv_ptp_deg": "16-22",
+      "target_tail_ptp_deg": "30-34",
+      "local_3d_references": [
+        "near:resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/41d42439c39ff5bd84e52aba5ba22118c812ef495782bd3f50917d39a29fbe74.obj"
+      ],
+      "anatomy_notes": "吻至脂鳍青蓝霓虹带+后腹绯红带，半透明鳍，淡水草缸灵魂群游"
+    },
+    {
+      "index": 18,
+      "species": "sharpbelly",
+      "chinese_name": "餐条",
+      "scientific_name": "Hemiculter leucisculus",
+      "water": "freshwater",
+      "role": "schooling",
+      "real_length_cm": 16,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "Sharpbelly_PBR",
+      "swim_group": "Subcarangiform_FastSchool",
+      "target_period_s": 1.45,
+      "target_pec_ptp_deg": "26-32(2x)",
+      "target_pelv_ptp_deg": "14-18",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/ff64fc02a5baedc2449430819e13721383c46dff65f63877348809c0917cb945.obj"
+      ],
+      "anatomy_notes": "细长侧扁银白亮鳞+微上翘口，千岛湖表层快群"
+    },
+    {
+      "index": 19,
+      "species": "yellow_perch",
+      "chinese_name": "黄鲈",
+      "scientific_name": "Perca flavescens",
+      "water": "freshwater",
+      "role": "schooling",
+      "real_length_cm": 30,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "YellowPerch_PBR",
+      "swim_group": "Subcarangiform_Station",
+      "target_period_s": 1.9,
+      "target_pec_ptp_deg": "30-36(2x)",
+      "target_pelv_ptp_deg": "18-22",
+      "target_tail_ptp_deg": "32-34",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/41da6fd5ebf70ecb6c7be29a21257b95e4c2d46ba3ba1377d07fef7ca04e45ff.obj"
+      ],
+      "anatomy_notes": "金黄体侧+6-8道墨绿竖纹+橙红腹臀鳍+双背鳍，冷水淡水成群"
+    },
+    {
+      "index": 20,
+      "species": "giant_trevally",
+      "chinese_name": "浪人鲹",
+      "scientific_name": "Caranx ignobilis",
+      "water": "saltwater",
+      "role": "predator",
+      "real_length_cm": 120,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "GiantTrevally_PBR",
+      "swim_group": "Thunniform_Power",
+      "target_period_s": 1.45,
+      "target_pec_ptp_deg": "16-22(1-2x)",
+      "target_pelv_ptp_deg": "10-14",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/b5d33605f6164bf2a3d19e96cfec4b3502e06b38be4e292af5a81f39252acfc2.obj"
+      ],
+      "anatomy_notes": "陡峭厚实额头+银灰巨身+镰刀胸鳍+粗尾柄棱鳞"
+    },
+    {
+      "index": 21,
+      "species": "great_barracuda",
+      "chinese_name": "大梭鱼",
+      "scientific_name": "Sphyraena barracuda",
+      "water": "saltwater",
+      "role": "predator",
+      "real_length_cm": 150,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "GreatBarracuda_PBR",
+      "swim_group": "Subcarangiform_Ambush",
+      "target_period_s": 1.95,
+      "target_pec_ptp_deg": "26-32(2x)",
+      "target_pelv_ptp_deg": "14-18",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/10c4fb62e2c15fd4ffaa8d2ddb58a4930a37b24b86ef0f7d8db5a5096c5a21af.obj"
+      ],
+      "anatomy_notes": "极长银箭体+突出下颌与实体尖犬齿+体侧深斜斑+后移双背鳍"
+    },
+    {
+      "index": 22,
+      "species": "swordfish",
+      "chinese_name": "剑鱼",
+      "scientific_name": "Xiphias gladius",
+      "water": "saltwater",
+      "role": "predator",
+      "real_length_cm": 300,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "Swordfish_PBR",
+      "swim_group": "Thunniform_Pelagic",
+      "target_period_s": 1.35,
+      "target_pec_ptp_deg": "12-16(1x)",
+      "target_pelv_ptp_deg": "0",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/23a8dd02913d699599557fe93f2fb709b2750136912bc7dad13bf99154b82ce2.obj"
+      ],
+      "anatomy_notes": "宽扁长剑上吻+高镰刀第一背鳍+无腹鳍+蓝黑背银腹"
+    },
+    {
+      "index": 23,
+      "species": "blue_marlin",
+      "chinese_name": "蓝枪鱼",
+      "scientific_name": "Makaira nigricans",
+      "water": "saltwater",
+      "role": "predator",
+      "real_length_cm": 350,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 8500,
+      "lod0_hard_max_tris": 10000,
+      "lod_targets": {
+        "lod1": [
+          1500,
+          2500
+        ],
+        "lod2": [
+          450,
+          700
+        ],
+        "lod3": [
+          80,
+          128
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "BlueMarlin_PBR",
+      "swim_group": "Thunniform_Pelagic",
+      "target_period_s": 1.4,
+      "target_pec_ptp_deg": "14-18(1x)",
+      "target_pelv_ptp_deg": "8-12",
+      "target_tail_ptp_deg": "30-34",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/feabb025bc95dea11001dce9c5825d2579b1c741fd428309f88c540fffea9f34.obj"
+      ],
+      "anatomy_notes": "圆锥长枪吻+厚实肩背+钴蓝竖斑+细长腹鳍条，区别于帆鳍旗鱼"
+    },
+    {
+      "index": 24,
+      "species": "giant_grouper",
+      "chinese_name": "鞍带石斑鱼",
+      "scientific_name": "Epinephelus lanceolatus",
+      "water": "saltwater",
+      "role": "predator",
+      "real_length_cm": 220,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "GiantGrouper_PBR",
+      "swim_group": "Subcarangiform_Station",
+      "target_period_s": 2.4,
+      "target_pec_ptp_deg": "30-36(2x)",
+      "target_pelv_ptp_deg": "16-22",
+      "target_tail_ptp_deg": "28-32",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/6e3ad6d3eab651c8cdff863e49cf0a2670617113f21b7e907b774c098c11c807.obj"
+      ],
+      "anatomy_notes": "厚重宽头大口+灰褐黄黑云斑+圆扇尾与宽大胸鳍，礁穴重型霸主"
+    },
+    {
+      "index": 25,
+      "species": "yellowfin_tuna",
+      "chinese_name": "黄鳍金枪鱼",
+      "scientific_name": "Thunnus albacares",
+      "water": "saltwater",
+      "role": "predator",
+      "real_length_cm": 180,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "YellowTuna_PBR",
+      "swim_group": "Thunniform_Pelagic",
+      "target_period_s": 1.3,
+      "target_pec_ptp_deg": "12-16(1x)",
+      "target_pelv_ptp_deg": "8-12",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/f1671fa42317d8d0b09d29bb5185ea964ff866c1a705ebdf8a040696dd9c5c60.obj"
+      ],
+      "anatomy_notes": "修长镰刀状亮黄第二背鳍/臀鳍+亮黄尾柄小离鳍+深蓝背银腹"
+    },
+    {
+      "index": 26,
+      "species": "largemouth_bass",
+      "chinese_name": "大口黑鲈",
+      "scientific_name": "Micropterus salmoides",
+      "water": "freshwater",
+      "role": "predator",
+      "real_length_cm": 55,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "LargemouthBass_PBR",
+      "swim_group": "Subcarangiform_Station",
+      "target_period_s": 1.95,
+      "target_pec_ptp_deg": "30-36(2x)",
+      "target_pelv_ptp_deg": "18-22",
+      "target_tail_ptp_deg": "32-34",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/c89c0e258855c47e99f43aa6bfa5c59886cfa9426ec1e723e2d9c300a0dc3d58.obj"
+      ],
+      "anatomy_notes": "上颌骨延伸过眼后缘的标志性大口+橄榄绿背+体侧深绿不规则纵带"
+    },
+    {
+      "index": 27,
+      "species": "northern_pike",
+      "chinese_name": "白斑狗鱼",
+      "scientific_name": "Esox lucius",
+      "water": "freshwater",
+      "role": "predator",
+      "real_length_cm": 110,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "NorthernPike_PBR",
+      "swim_group": "Anguilliform_Ambush",
+      "target_period_s": 2.2,
+      "target_pec_ptp_deg": "28-34(2x)",
+      "target_pelv_ptp_deg": "16-20",
+      "target_tail_ptp_deg": "36-40",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/5f8cbe4f934c9f7d6c4a01cd1ce98736a2614faa5e64d3d3eb07b92aaf4d96f9.obj"
+      ],
+      "anatomy_notes": "扁平鸭嘴大口+墨绿体表浅金椭圆斑+后置背臀鳍与红棕尾鳍"
+    },
+    {
+      "index": 28,
+      "species": "alligator_gar",
+      "chinese_name": "鳄雀鳝",
+      "scientific_name": "Atractosteus spatula",
+      "water": "freshwater",
+      "role": "predator",
+      "real_length_cm": 200,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "AlligatorGar_PBR",
+      "swim_group": "Anguilliform_Ambush",
+      "target_period_s": 2.5,
+      "target_pec_ptp_deg": "26-32(2x)",
+      "target_pelv_ptp_deg": "14-18",
+      "target_tail_ptp_deg": "34-38",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/398979090664a78d4f8eef5ca9d8dd3f07e8743b70a296950d6ce3828ac2a7eb.obj"
+      ],
+      "anatomy_notes": "宽长鳄吻双排利齿+厚重菱形硬鳞法线浮雕+后置圆背臀尾鳍"
+    },
+    {
+      "index": 29,
+      "species": "goliath_tigerfish",
+      "chinese_name": "巨人虎鱼",
+      "scientific_name": "Hydrocynus goliath",
+      "water": "freshwater",
+      "role": "predator",
+      "real_length_cm": 130,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "GoliathTigerfish_PBR",
+      "swim_group": "Subcarangiform_Power",
+      "target_period_s": 1.85,
+      "target_pec_ptp_deg": "28-34(2x)",
+      "target_pelv_ptp_deg": "16-20",
+      "target_tail_ptp_deg": "34-38",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/eae029df693a90f30932f540b01443de5b560a97dfa19fd451f71f0921eccf7e.obj"
+      ],
+      "anatomy_notes": "闭口外露的标志性实体交错尖牙+金属大银鳞+亮橙红深叉尾"
+    },
+    {
+      "index": 30,
+      "species": "nile_perch",
+      "chinese_name": "尼罗尖吻鲈",
+      "scientific_name": "Lates niloticus",
+      "water": "freshwater",
+      "role": "predator",
+      "real_length_cm": 150,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "NilePerch_PBR",
+      "swim_group": "Subcarangiform_Station",
+      "target_period_s": 2.25,
+      "target_pec_ptp_deg": "30-36(2x)",
+      "target_pelv_ptp_deg": "16-22",
+      "target_tail_ptp_deg": "30-34",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/457fcdaa665edce38d483b3802c3819d19e212115c31c8b5d0ac67ac6fa0cbc4.obj"
+      ],
+      "anatomy_notes": "微凹额线+突出下颌+银灰蓝光体色+亮黄眼圈+厚实圆尾"
+    },
+    {
+      "index": 31,
+      "species": "snakehead",
+      "chinese_name": "乌鳢",
+      "scientific_name": "Channa argus",
+      "water": "freshwater",
+      "role": "predator",
+      "real_length_cm": 80,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "Snakehead_PBR",
+      "swim_group": "Anguilliform_Ambush",
+      "target_period_s": 2.25,
+      "target_pec_ptp_deg": "30-36(2x)",
+      "target_pelv_ptp_deg": "14-18",
+      "target_tail_ptp_deg": "36-40",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/e5692848f34569696177719655c32cd0f938e8b18cd06cd2c66227f71c33783f.obj"
+      ],
+      "anatomy_notes": "蛇形扁头大口+灰黑不规则云斑+超长贯背鳍与长臀鳍+圆尾"
+    },
+    {
+      "index": 32,
+      "species": "lionfish",
+      "chinese_name": "魔鬼蓑鲉",
+      "scientific_name": "Pterois volitans",
+      "water": "saltwater",
+      "role": "saltwater_feature",
+      "real_length_cm": 35,
+      "anatomical_group": "dorsal_complex",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          1000,
+          1600
+        ],
+        "lod2": [
+          300,
+          500
+        ],
+        "lod3": [
+          96,
+          140
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "Lionfish_PBR",
+      "swim_group": "Labriform_Hover",
+      "target_period_s": 2.3,
+      "target_pec_ptp_deg": "24-32(feather_fan)",
+      "target_pelv_ptp_deg": "16-22",
+      "target_tail_ptp_deg": "24-28",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/b659c464ca43b3241cb08b4e406755e2d3b47cd81a920c4212213f8a8d9c06be.obj"
+      ],
+      "anatomy_notes": "红白黑竖纹+多根独立飘逸羽状背棘与超大扇形胸鳍条，薄鳍MASK 0.5严谨防自交"
+    },
+    {
+      "index": 33,
+      "species": "flame_angelfish",
+      "chinese_name": "火焰神仙鱼",
+      "scientific_name": "Centropyge loricula",
+      "water": "saltwater",
+      "role": "saltwater_feature",
+      "real_length_cm": 12,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "FlameAngelfish_PBR",
+      "swim_group": "Labriform_Reef",
+      "target_period_s": 1.75,
+      "target_pec_ptp_deg": "36-42(2x)",
+      "target_pelv_ptp_deg": "18-24",
+      "target_tail_ptp_deg": "26-30",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/0d014578740503f8182f33089bb0ba7802e0d185d438996fcb25b404564f84ed.obj"
+      ],
+      "anatomy_notes": "高饱和烈焰橙红+5道粗黑竖纹+背臀鳍后缘电光蓝边，高对比条纹加边缘法线抑制"
+    },
+    {
+      "index": 34,
+      "species": "longnose_butterflyfish",
+      "chinese_name": "长吻蝴蝶鱼",
+      "scientific_name": "Forcipiger flavissimus",
+      "water": "saltwater",
+      "role": "saltwater_feature",
+      "real_length_cm": 20,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "LongnoseButterflyfish_PBR",
+      "swim_group": "Labriform_Reef",
+      "target_period_s": 1.8,
+      "target_pec_ptp_deg": "36-42(2x)",
+      "target_pelv_ptp_deg": "18-24",
+      "target_tail_ptp_deg": "26-30",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/0f48f109c4c8826f1bb15e2b422b63ace9b9c811a9f07c193659b4be02af624c.obj"
+      ],
+      "anatomy_notes": "细长镊子状尖吻+明黄高体+黑三角头罩白颊+臀鳍眼斑"
+    },
+    {
+      "index": 35,
+      "species": "humphead_wrasse",
+      "chinese_name": "曲纹唇鱼",
+      "scientific_name": "Cheilinus undulatus",
+      "water": "saltwater",
+      "role": "saltwater_feature",
+      "real_length_cm": 160,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "HumpheadWrasse_PBR",
+      "swim_group": "Labriform_Giant",
+      "target_period_s": 2.4,
+      "target_pec_ptp_deg": "34-40(2x)",
+      "target_pelv_ptp_deg": "16-20",
+      "target_tail_ptp_deg": "26-30",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/092588c98160784ed3611f1f5d8b950129f50ae7f1283d68e3be7757dbe659cf.obj"
+      ],
+      "anatomy_notes": "标志性隆起肉质额头+厚唇+翡翠蓝绿与脸颊迷宫细纹，经典宽大胸鳍优雅划水"
+    },
+    {
+      "index": 36,
+      "species": "leopard_coralgrouper",
+      "chinese_name": "豹纹鳃棘鲈",
+      "scientific_name": "Plectropomus leopardus",
+      "water": "saltwater",
+      "role": "saltwater_feature",
+      "real_length_cm": 65,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "LeopardCoralgrouper_PBR",
+      "swim_group": "Subcarangiform_Station",
+      "target_period_s": 2.0,
+      "target_pec_ptp_deg": "30-36(2x)",
+      "target_pelv_ptp_deg": "16-22",
+      "target_tail_ptp_deg": "30-34",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/7cb2dbe4e2f2404615b58a04a691767ae6fb151e441a963721a9b72c887900aa.obj"
+      ],
+      "anatomy_notes": "鲜艳朱红/橙红体表布满电光蓝细圆点+浅凹尾"
+    },
+    {
+      "index": 37,
+      "species": "ocean_sunfish",
+      "chinese_name": "翻车鱼",
+      "scientific_name": "Mola mola",
+      "water": "saltwater",
+      "role": "saltwater_feature",
+      "real_length_cm": 220,
+      "anatomical_group": "dorsal_complex",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          1000,
+          1600
+        ],
+        "lod2": [
+          300,
+          500
+        ],
+        "lod3": [
+          96,
+          140
+        ]
+      },
+      "texture_contract": "1024x1024_1to1_OPAQUE",
+      "safe_material_name": "OceanSunfish_PBR",
+      "swim_group": "Tetraodontiform_Wing",
+      "target_period_s": 2.8,
+      "target_pec_ptp_deg": "20-28(2x_small)",
+      "target_pelv_ptp_deg": "0",
+      "target_tail_ptp_deg": "38-46(dorsal+anal_scull)",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/38c72a8dedc9468c9c88bf8c525c2751ba5277887c5c27ef30020c4f09030cd6.obj"
+      ],
+      "anatomy_notes": "圆盘无尾柄+舵鳍波浪尾缘+超高背鳍/臀鳍同步左右大翼划水+哑光粗糙厚皮(OPAQUE方图)"
+    },
+    {
+      "index": 38,
+      "species": "atlantic_tarpon",
+      "chinese_name": "大西洋大海鲢",
+      "scientific_name": "Megalops atlanticus",
+      "water": "saltwater",
+      "role": "saltwater_feature",
+      "real_length_cm": 180,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "AtlanticTarpon_PBR",
+      "swim_group": "Subcarangiform_Cruise",
+      "target_period_s": 2.05,
+      "target_pec_ptp_deg": "26-32(2x)",
+      "target_pelv_ptp_deg": "14-18",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/3825e3164e68ffcf9219a25490be501a8af33d7610cd778192b6195013625b10.obj"
+      ],
+      "anatomy_notes": "超大镜面银鳞(Metallic 0.22-0.32)+明显上翘大下颌+背鳍末条超长丝状延长"
+    },
+    {
+      "index": 39,
+      "species": "pacific_halibut",
+      "chinese_name": "太平洋庸鲽",
+      "scientific_name": "Hippoglossus stenolepis",
+      "water": "saltwater",
+      "role": "saltwater_feature",
+      "real_length_cm": 150,
+      "anatomical_group": "dorsal_complex",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          1000,
+          1600
+        ],
+        "lod2": [
+          300,
+          500
+        ],
+        "lod3": [
+          96,
+          140
+        ]
+      },
+      "texture_contract": "1024x1024_1to1_OPAQUE",
+      "safe_material_name": "PacificHalibut_PBR",
+      "swim_group": "Pleuronectiform_Wave",
+      "target_period_s": 2.6,
+      "target_pec_ptp_deg": "14-20",
+      "target_pelv_ptp_deg": "10-14",
+      "target_tail_ptp_deg": "34-40(vertical_wave)",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/47ec55200b87efccf9470e8a3f3ff53f41e849f06c9363c1cf65d3547432a493.obj"
+      ],
+      "anatomy_notes": "菱形扁平不对称双眼同侧+斑驳砂褐有眼侧/纯白盲侧+长边缘鳍与全身波浪"
+    },
+    {
+      "index": 40,
+      "species": "spotted_eagle_ray",
+      "chinese_name": "斑点鹰魟",
+      "scientific_name": "Aetobatus narinari",
+      "water": "saltwater",
+      "role": "saltwater_feature",
+      "real_length_cm": 200,
+      "anatomical_group": "dorsal_complex",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          1000,
+          1600
+        ],
+        "lod2": [
+          300,
+          500
+        ],
+        "lod3": [
+          96,
+          140
+        ]
+      },
+      "texture_contract": "1024x1024_1to1_OPAQUE",
+      "safe_material_name": "SpottedEagleRay_PBR",
+      "swim_group": "Mobuliform_Wing",
+      "target_period_s": 3.0,
+      "target_pec_ptp_deg": "46-54(wing_wave)",
+      "target_pelv_ptp_deg": "10-14",
+      "target_tail_ptp_deg": "14-20(whip_tail)",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/69ec6fbf3e2957fac203699ce96703c4617cf0549c84338d286d88fa2c809098.obj"
+      ],
+      "anatomy_notes": "鸭嘴尖吻+深蓝黑背满布白环斑+白腹+超长鞭尾，1:1方图OPAQUE避免误触split_atlas"
+    },
+    {
+      "index": 41,
+      "species": "mandarin_fish",
+      "chinese_name": "翘嘴鳜",
+      "scientific_name": "Siniperca chuatsi",
+      "water": "freshwater",
+      "role": "freshwater_feature",
+      "real_length_cm": 50,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "MandarinFish_PBR",
+      "swim_group": "Subcarangiform_Station",
+      "target_period_s": 2.05,
+      "target_pec_ptp_deg": "30-36(2x)",
+      "target_pelv_ptp_deg": "18-22",
+      "target_tail_ptp_deg": "30-34",
+      "local_3d_references": [
+        "near:resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/c89c0e258855c47e99f43aa6bfa5c59886cfa9426ec1e723e2d9c300a0dc3d58.obj",
+        "accepted_blend:projects/fishing-2d/assets/source/fish/peacock_bass/fish.blend"
+      ],
+      "anatomy_notes": "尖翘下颌+高拱背鳍硬棘+金黄绿底色配墨黑不规则虎斑与眼带"
+    },
+    {
+      "index": 42,
+      "species": "silver_carp",
+      "chinese_name": "鲢鱼",
+      "scientific_name": "Hypophthalmichthys molitrix",
+      "water": "freshwater",
+      "role": "freshwater_feature",
+      "real_length_cm": 80,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "SilverCarp_PBR",
+      "swim_group": "Subcarangiform_Cruise",
+      "target_period_s": 1.95,
+      "target_pec_ptp_deg": "26-32(2x)",
+      "target_pelv_ptp_deg": "14-18",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/d9911b7823dfe8be8e41adbe95ff59e0c9dbfb4a19d4c65a6dd7c3dff494e8e7.obj"
+      ],
+      "anatomy_notes": "显著偏低的眼位+宽银白细鳞体+微上翘滤食口，中上层群游"
+    },
+    {
+      "index": 43,
+      "species": "black_carp",
+      "chinese_name": "青鱼",
+      "scientific_name": "Mylopharyngodon piceus",
+      "water": "freshwater",
+      "role": "freshwater_feature",
+      "real_length_cm": 120,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "BlackCarp_PBR",
+      "swim_group": "Subcarangiform_Cruise",
+      "target_period_s": 2.25,
+      "target_pec_ptp_deg": "26-32(2x)",
+      "target_pelv_ptp_deg": "14-18",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/ec1973a52c22ccb31f37f5c6e07a102d356b818df24d9429ed17c3f81e7a9324.obj"
+      ],
+      "anatomy_notes": "乌青大鳞+粗壮圆筒躯干+乌黑各鳍，厚重沉稳底层巨物"
+    },
+    {
+      "index": 44,
+      "species": "koi",
+      "chinese_name": "锦鲤",
+      "scientific_name": "Cyprinus rubrofuscus",
+      "water": "freshwater",
+      "role": "freshwater_feature",
+      "real_length_cm": 65,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "Koi_PBR",
+      "swim_group": "Subcarangiform_Station",
+      "target_period_s": 2.2,
+      "target_pec_ptp_deg": "32-38(2x)",
+      "target_pelv_ptp_deg": "18-22",
+      "target_tail_ptp_deg": "32-36",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/e58f39cf7a9b3fcedff55f2a876f1ac9fdd89ba0e60bf48c45d7d3071827fdf9.obj"
+      ],
+      "anatomy_notes": "经典红白(红白/大正三色)高饱和花纹+保留4根实体口须+舒展白胸鳍"
+    },
+    {
+      "index": 45,
+      "species": "discus",
+      "chinese_name": "七彩神仙鱼",
+      "scientific_name": "Symphysodon aequifasciatus",
+      "water": "freshwater",
+      "role": "freshwater_feature",
+      "real_length_cm": 18,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "1024x512_2to1_MASK",
+      "safe_material_name": "Discus_PBR",
+      "swim_group": "Labriform_Hover",
+      "target_period_s": 2.15,
+      "target_pec_ptp_deg": "36-42(2x)",
+      "target_pelv_ptp_deg": "18-24",
+      "target_tail_ptp_deg": "22-26",
+      "local_3d_references": [
+        "near:resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/0d014578740503f8182f33089bb0ba7802e0d185d438996fcb25b404564f84ed.obj",
+        "accepted_blend:projects/fishing-2d/assets/source/fish/bluegill/fish.blend"
+      ],
+      "anatomy_notes": "正圆薄盘体型+青绿波纹红眼+修长腹鳍丝，优雅缓游守位"
+    },
+    {
+      "index": 46,
+      "species": "electric_eel",
+      "chinese_name": "电鳗",
+      "scientific_name": "Electrophorus electricus",
+      "water": "freshwater",
+      "role": "freshwater_feature",
+      "real_length_cm": 180,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "ElectricEel_PBR",
+      "swim_group": "Gymnotiform_AnalWave",
+      "target_period_s": 2.4,
+      "target_pec_ptp_deg": "24-30(2x)",
+      "target_pelv_ptp_deg": "0",
+      "target_tail_ptp_deg": "38-44(full_body_wave)",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/223413683507331648420c113d3b645e6d1c6606d9b4546827ccfc4325436e64.obj"
+      ],
+      "anatomy_notes": "无背鳍无腹鳍+贯通全腹的波浪长臀鳍+扁圆灰褐头与橙黄咽喉+多节脊柱行波"
+    },
+    {
+      "index": 47,
+      "species": "redtail_catfish",
+      "chinese_name": "红尾鲶",
+      "scientific_name": "Phractocephalus hemioliopterus",
+      "water": "freshwater",
+      "role": "freshwater_feature",
+      "real_length_cm": 110,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "RedtailCatfish_PBR",
+      "swim_group": "Anguilliform_Bottom",
+      "target_period_s": 2.5,
+      "target_pec_ptp_deg": "28-34(2x)",
+      "target_pelv_ptp_deg": "14-18",
+      "target_tail_ptp_deg": "36-40",
+      "local_3d_references": [
+        "near:resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/9c3c33e7b758c15fe3f1ae7765ca69c923b9045067241b8f922be8bb1af40c7e.obj",
+        "near:resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/a0fc7ef3bfaca5f24f0ac50d3e05e8c969be8007a0d13e2441b88f00e722f44f.obj"
+      ],
+      "anatomy_notes": "宽扁黑背+雪白侧腹+艳红尾鳍与背鳍+6根长须+无鳞湿润黏液皮(Rough 0.38-0.50)"
+    },
+    {
+      "index": 48,
+      "species": "amur_sturgeon",
+      "chinese_name": "施氏鲟",
+      "scientific_name": "Acipenser schrenckii",
+      "water": "freshwater",
+      "role": "freshwater_feature",
+      "real_length_cm": 180,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 6500,
+      "lod0_hard_max_tris": 8000,
+      "lod_targets": {
+        "lod1": [
+          800,
+          1200
+        ],
+        "lod2": [
+          250,
+          350
+        ],
+        "lod3": [
+          64,
+          96
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "AmurSturgeon_PBR",
+      "swim_group": "Carangiform_Sturgeon",
+      "target_period_s": 2.6,
+      "target_pec_ptp_deg": "14-20(foil_trim)",
+      "target_pelv_ptp_deg": "10-14",
+      "target_tail_ptp_deg": "32-36(heterocercal)",
+      "local_3d_references": [
+        "resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/e6c44e501b85b9071305297a040c7b7ac23e1bc51da8e303e8c00479a5a9a490.obj"
+      ],
+      "anatomy_notes": "5列菱形硬骨板+长尖吻+下位口与4根吻须+歪型鲨鱼尾，底栖沉稳巡游"
+    },
+    {
+      "index": 49,
+      "species": "murray_cod",
+      "chinese_name": "墨瑞鳕",
+      "scientific_name": "Maccullochella peelii",
+      "water": "freshwater",
+      "role": "freshwater_feature",
+      "real_length_cm": 110,
+      "anatomical_group": "standard_lateral",
+      "lod0_preferred_tris": 4000,
+      "lod0_hard_max_tris": 5000,
+      "lod_targets": {
+        "lod1": [
+          400,
+          600
+        ],
+        "lod2": [
+          120,
+          160
+        ],
+        "lod3": [
+          32,
+          64
+        ]
+      },
+      "texture_contract": "2048x1024_2to1_MASK",
+      "safe_material_name": "MurrayCod_PBR",
+      "swim_group": "Subcarangiform_Station",
+      "target_period_s": 2.3,
+      "target_pec_ptp_deg": "30-36(2x)",
+      "target_pelv_ptp_deg": "16-22",
+      "target_tail_ptp_deg": "30-34",
+      "local_3d_references": [
+        "near:resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/6e3ad6d3eab651c8cdff863e49cf0a2670617113f21b7e907b774c098c11c807.obj",
+        "near:resources/fish-database/artifacts/fishing-master-cdn-cnformal1-20261102/mesh-exports/c89c0e258855c47e99f43aa6bfa5c59886cfa9426ec1e723e2d9c300a0dc3d58.obj"
+      ],
+      "anatomy_notes": "宽头厚身+墨绿大理石网纹+白边圆尾与背臀鳍"
+    }
+  ]
+}
