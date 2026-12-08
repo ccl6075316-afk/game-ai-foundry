@@ -1,5 +1,9 @@
 # Game AI Foundry — External Agent One-pager
 
+**2026-12-08 84 鱼 Stage 6 性能终优与正式安装发布（`pbr-84-catalog-20261208`）**：用户确认执行 Stage 6（贴图降采 + LOD1–3）与全库正式安装并提交推送。全部 **84/84** 物种（原 31 种升级 + 53 种新扩建，全部单材质 `Draw Call = 1` PBR）已完成：53 种 2K Normal/ORM 降采至 `1024×512` / `1024×1024`（保留 2K Albedo，体积 `257.3MB → 158.9MB / -38.3%`，冷导 SHA-256 `EXACT_MATCH`）；SOP v2.4 全 61 硬骨鱼偶鳍 BVH 贴体钉根与零交叉（64/64 带腹鳍鱼 0 交叉）；5 条 A 级重塑鱼（火焰神仙鱼腹鳍/背鳍/胸鳍与白鲢胸鳍修净）+ 无斑护士鲨定稿，七彩神仙鱼/红皇帝鱼/东星斑恢复原色（`max_rgba_diff = 0`）。正式 GLB、Godot `fish-lod.res`、`pbr_catalog_84_20261208.json`、`motion.json` 与 `FinalizedPbrCatalog20261208.gd` / `FishDisplayCatalog.gd` / `FishInstanceFactory.gd` / `FishAppearanceCache.gd`（缓存上限 96）已安装至 `projects/fishing-2d/`，实机验证 `display 84/84`、`cached 84/84`、`lod 84/84`、`actions 84/84`、`jaw 77/77`、`fishing 84/84`、`hall_source_sync 3/3` 全绿。全部 84 份打包 `.blend` 源与实证资料归档于 `resources/volume-fish/pbr-84-catalog-20261208/release.json`（LFS 追踪），游戏侧交接见 `plans/reviews/pbr-84-catalog-20261208/HANDOFF.md`；6 档水下分级透明着色器套件已归档于 `resources/runtime/godot/fish_translucency/`，待下一批正式接入展缸水体渲染链。
+
+**2026-12-03 80 鱼单材质 PBR 返修 51 条扩建收官终审通过（Batch 1–8 全 49 新种 + 2 条正式鱼升级）与 SOP v3.5 定稿**：用户在 Godot 4.7.1 三窗对照审查器验收通过 Batch 8 最后 8 种（5 软骨鱼鲨鱼：`bull_shark`/`nurse_shark`/`shortfin_mako_shark`/`thresher_shark`/`tiger_shark`；3 异形：`pacific_halibut`/`spotted_eagle_ray`/`humpback_whale`），累计 **51/51**（49 新扩建鱼 + 2 条正式鱼升级），全部满足 `Draw Call = 1`、LOD0 严守 `<=5k/8k/10k/15k` 档、全鳍/须刺水密闭合（`non_eye_open_edges = 0`）、冷导出 SHA-256 `EXACT_MATCH`、`JawOpen` 完整闭张往复。全部经验已整合写入唯一权威 SOP [new-fish-pbr-sop-v2.md](resources/skills/fish-volume-production/references/new-fish-pbr-sop-v2.md)（**v3.5**，新增：硬骨/软骨双轨分流、灰模形锁生图 + 俯视双侧对称门、躯干椭圆极角连续环绕投影消除虎鲨条纹断层与侧背色差、细分前展平 `.obj` 鳃折 + 图像驱动柔和鳃法线、四向盒式 UV 最外表面 Z-Buffer 洁净白腹、拓扑分颌逐牙刚体绑定 + 鲸须帘 + 比目鱼侧向张嘴）；验收台账更新至 [rework-80-13fish-acceptance-lessons-20261202.md](resources/skills/fish-volume-production/references/rework-80-13fish-acceptance-lessons-20261202.md)。当前 51 条成品仍保留在 `work/rework-80-20261130/`（**尚未执行 Stage 6 降采/LOD1–3、安装覆盖 `projects/fishing-2d/` 或推送**）；下一步按用户指令对旧正式库其余 **29 种**（真鲷同批老正式鱼 22 硬骨 + 5 鲨 + 2 异形）分批对标 SOP v3.5 排查返修。
+
 **2026-11-30 造景扩建 102 → 202 发布**：用户在 Godot 4.7.1 统一审查窗确认 100 件新增造景（含 15 件 P0/P1 返修与第 100 件 `reef_stepped_buttress`）并要求提交推送。正式 GLB 与目录安装至 `projects/fishing-2d/game/assets/aquascape-expansion-v2/`，游戏与本库 `ShellInterior.gd` 同步注册第五张目录并原生支持 `top_hang` 水面顶挂；全部 100 份打包 `.blend` 源与验证收据归档于 `resources/aquascape/expansion-202-20261130/release.json`（LFS 追踪），游戏侧交接见 `plans/reviews/aquascape-expansion-202-20261130/HANDOFF.md`。100/100 预算与二进制闭合流形门禁通过，Godot 4.7.1 冷导与 202/202 正式展缸摆放/`top_hang` 对齐/临时存档回读通过；原有 102 件未改动。
 
 **2026-11-21 逐鱼游动交付**。用户要求展示鱼的游动时随附一篇该物种的实证资料，包括日常速度、推进方式、能否守位及条件。新鱼及已做的鲤鱼、蓝鳃太阳鱼、大黄鱼同样执行。制作前查同种原始录像或观测分析，按[游动 SOP 第 8 节](resources/skills/fish-volume-production/references/production-sop.md#8-骨骼动作与衔接)核对实机。待补的鱼可交研究资料，不交游动效果。
@@ -10,7 +14,7 @@
 
 **Windows Godot 与前台游戏**：保留用户当前应用的键盘焦点。用户运行 Dota 2 等全屏游戏时，自动验证使用 `--headless` 与无控制台窗口的进程；图形审查留给用户手动打开。用 `--minimized` 启动仍可能让全屏游戏切回桌面。
 
-**macOS Godot 审查窗口**：默认在主屏可用区域内居中，启动时保留当前前台应用与键盘焦点，将审查窗口置于主屏普通窗口的最底层，用户自行点开。GPU 验证优先后台或隐藏执行。启动时读取实际屏幕范围，禁止使用固定的全桌面坐标。
+**macOS Godot 审查窗口**：默认在主屏可用区域内居中，启动时保留当前前台应用与键盘焦点，将审查窗口置于主屏普通窗口的最底层，用户自行点开。GPU 验证优先后台或隐藏执行。启动时读取实际屏幕范围，禁止使用固定的全桌面坐标。所有 macOS 上调用 `Godot_mono.app` 的命令（含离屏验证与审查脚本）必须同时设置 `DOTNET_ROOT=$HOME/.gamefactory/toolchain/dotnet` 并将该目录加入 `PATH`，避免找不到 `hostfxr` 弹出阻塞式的 `.NET runtime` 提示框。
 
 **2026-11-17 黑鳍礁鲨、大双髻鲨新材质接受**：用户看过 Godot 修正版并要求提交。两鱼正式 Blender、GLB 和实际入口复验；黑鳍图集提高密度，按确认图实烘鳃线、眼周与体侧细节；大双髻鲨按上下分面衔接四片配对鳍。140/218 非图像流、原下颌和捕食骨姿态保持，展厅/缓存/钓鱼通过，完整形态与物理专项本轮未重跑。新风格 26/28，余路氏双髻鲨与无沟双髻鲨。入口 resources/volume-fish/clean-pixel-shark-pair-20261117/release.json。
 

@@ -85,7 +85,7 @@ static func remember(species: String,model: Node3D,surfaces: Dictionary) -> void
     # Actual helper validation ran before this snapshot, before animation starts.
     model.set_meta("cached_surface_counts",surfaces.duplicate(true))
     _templates[species]={"model":_clone(model),"dependencies":Data._digests.duplicate()}
-    assert(_templates.size()<=32,"Prepared fish cache must remain bounded")
+    assert(_templates.size()<=96,"Prepared fish cache must remain bounded")
 
 static func clear() -> void:
     for record in _templates.values():record.model.free()

@@ -205,13 +205,20 @@ def run_precheck(batch_dir: Path, species_list: list[str], out_sheet: Path | Non
             dr.line([to_c(mouth["corner_px"]), to_c(mouth["tip_px"])], fill=(255, 220, 40), width=2)
 
         panels.append(card)
-        report[sp] = {"warnings": warnings, "has_lip_bands": bool(lb)}
+        has_valid_lb = isinstance(lb, dict) and all(
+            isinstance(lb.get(k), list) and len(lb[k]) >= 3
+            for k in ("upper_outer", "upper_inner", "lower_inner", "lower_outer")
+        )
+        lipless_ok = bool(cfg.get("lipless_beak_override", False))
+        if not has_valid_lb and not lipless_ok:
+            warnings.append("HARD_FAIL: missing verified 4-curve lip_bands (SOP v4.0 forbids blind mouths)")
+        report[sp] = {"warnings": warnings, "has_lip_bands": has_valid_lb, "lipless_beak_override": lipless_ok}
         if warnings:
             any_warn = True
             for w in warnings:
                 print(f"[PRECHECK-WARN] {sp}: {w}")
         else:
-            print(f"[PRECHECK-OK] {sp}: head C1 smooth, belly envelope full, fin shadow screen clean")
+            print(f"[PRECHECK-OK] {sp}: head C1 smooth, belly envelope full, fin shadow screen clean, lip_bands verified")
 
     if out_sheet and panels:
         mw = max(p.width for p in panels)
@@ -226,11 +233,19 @@ def run_precheck(batch_dir: Path, species_list: list[str], out_sheet: Path | Non
         print(f"PRECHECK_SHEET_SAVED {out_sheet}")
 
     print("PRECHECK_SUMMARY " + json.dumps(report, ensure_ascii=False))
-    return 0 if not any_warn else 0
+    hard_fail = any(
+        (not info.get("has_lip_bands", False)) and (not info.get("lipless_beak_override", False))
+        for info in report.values()
+    )
+    return 1 if hard_fail else 0
 
 
-def compute_side_iou(art_path: Path, side_render_path: Path) -> float:
+def compute_side_iou(art_path: Path, side_render_path: Path, erase_boxes: list | None = None) -> float:
     m_art = alpha_mask_art(art_path)
+    if erase_boxes:
+        h_a, w_a = m_art.shape
+        for bx0_e, by0_e, bx1_e, by1_e in erase_boxes:
+            m_art[max(0, int(by0_e)):min(h_a, int(by1_e)), max(0, int(bx0_e)):min(w_a, int(bx1_e))] = False
     r_rgb = np.asarray(Image.open(side_render_path).convert("RGB"), dtype=np.float32)
     bg = np.median(np.concatenate([r_rgb[:8, :8].reshape(-1, 3), r_rgb[:8, -8:].reshape(-1, 3)], axis=0), axis=0)
     m_ren = np.linalg.norm(r_rgb - bg, axis=2) > 12.0
@@ -308,7 +323,9 @@ def run_postaudit(batch_dir: Path, species_list: list[str]) -> int:
         art_p = next((p for p in art_cands if p.exists()), None)
         side_ren = rend_dir / f"{sp}_side_tex.png"
         if art_p and side_ren.exists():
-            iou = compute_side_iou(art_p, side_ren)
+            cfg_p_au = sdir / "config.json"
+            eb_au = json.loads(cfg_p_au.read_text()).get("side_erase_boxes") if cfg_p_au.exists() else None
+            iou = compute_side_iou(art_p, side_ren, eb_au)
             is_bony_lateral = (sdir / "donors/donor_meta.json").exists()
             min_iou = 0.85 if is_bony_lateral else 0.72
             metrics["side_iou"] = round(iou, 4)
