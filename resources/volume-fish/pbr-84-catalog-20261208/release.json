@@ -1,0 +1,1320 @@
+{
+  "release_id": "pbr-84-catalog-20261208",
+  "date": "2026-12-08",
+  "species_count": 84,
+  "stage6_normal_orm_downsampled_count": 53,
+  "game_artifacts": {
+    "fish_lod_res_sha256": "a32f4730f1634d549583c8742f5e2cce475835eb19ac7d86ce4877413aa7f7f3",
+    "pbr_catalog_json_sha256": "60925021183b143245339f396d95da60d8585c1cdf01304c7191f2bb65e01057",
+    "motion_json_sha256": "553441c908f5ff13b82f9ce93d4dc71a929bf36175ba351898000b3959754001"
+  },
+  "verification": {
+    "godot_version": "4.7.1.stable.mono",
+    "display_first_load": "84/84",
+    "display_cached_load": "84/84",
+    "lod_applied": "84/84",
+    "four_actions_switch": "84/84",
+    "jaw_action_step": "77/77",
+    "fishing_upper_lip_bind": "84/84",
+    "pelvic_crossing_audit": "0/64",
+    "hall_source_sync": "3/3 OK",
+    "failures": 0
+  },
+  "species": {
+    "african_catfish": {
+      "chinese_name": "非洲鲶鱼",
+      "real_length_cm": 90.0,
+      "triangles": 3726,
+      "lod_triangles": [
+        862
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "3ff6946681e3142911ae255d967b3a21c316b7d00f37e20d9ae5af9db7f1655a",
+      "blend_sha256": "d4fbfba28683aa38640358c09c06cc130c91568f58f5b62dd2e03103d32b6abc",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/african_catfish/fish.blend",
+      "game_glb_path": "game/assets/models/fish/african_catfish.glb",
+      "evidence_path": "evidence/african_catfish.md"
+    },
+    "alligator_gar": {
+      "chinese_name": "鳄雀鳝",
+      "real_length_cm": 200.0,
+      "triangles": 6036,
+      "lod_triangles": [
+        754,
+        376,
+        92
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "6fa28b79e3a211a7b4b71c7a3e229d1ca7d2211e7855d421262917392752f964",
+      "blend_sha256": "942207864056973fce2cf9f891be1771dbf8a7270322240966c839cfcebb0ed9",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/alligator_gar/fish.blend",
+      "game_glb_path": "game/assets/models/fish/alligator_gar.glb",
+      "evidence_path": "evidence/alligator_gar.md"
+    },
+    "amur_sturgeon": {
+      "chinese_name": "施氏鲟",
+      "real_length_cm": 180.0,
+      "triangles": 6276,
+      "lod_triangles": [
+        784,
+        392,
+        98
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "f0ae7f9382f0e7ca6d2f7612834bb1322a31f0f6131dd02c370a9a2252fd195c",
+      "blend_sha256": "9449e59cd7e70437e6468b0a0156b25d3c9348b38cdcca69ea7d9b61ef12f09d",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/amur_sturgeon/fish.blend",
+      "game_glb_path": "game/assets/models/fish/amur_sturgeon.glb",
+      "evidence_path": "evidence/amur_sturgeon.md"
+    },
+    "arapaima": {
+      "chinese_name": "巨骨舌鱼",
+      "real_length_cm": 200.0,
+      "triangles": 4840,
+      "lod_triangles": [
+        1148,
+        286,
+        104
+      ],
+      "logical_fins": 15,
+      "glb_sha256": "69c3d1382177ad089fdefe64a345c100ab219a6639388c73753825b177476d15",
+      "blend_sha256": "fc19e2d28e99f7c7e0a32ad7c06448bd144d4df1c1ca7dcc9b11e3d4eac17f0d",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/arapaima/fish.blend",
+      "game_glb_path": "game/assets/models/fish/arapaima.glb",
+      "evidence_path": "evidence/arapaima.md"
+    },
+    "atlantic_herring": {
+      "chinese_name": "大西洋鲱",
+      "real_length_cm": 30.0,
+      "triangles": 4420,
+      "lod_triangles": [
+        552,
+        138,
+        34
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "64d9226335c3f068b850597cd505929d2acd7986c41f2ba934bd4cfe1babe27e",
+      "blend_sha256": "72a5afe62d9725679f66c4da26e8f9da671df63fcf00f4a1ffbb6b29de9cc117",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/atlantic_herring/fish.blend",
+      "game_glb_path": "game/assets/models/fish/atlantic_herring.glb",
+      "evidence_path": "evidence/atlantic_herring.md"
+    },
+    "atlantic_sailfish": {
+      "chinese_name": "大西洋旗鱼",
+      "real_length_cm": 240.0,
+      "triangles": 6252,
+      "lod_triangles": [
+        722,
+        224
+      ],
+      "logical_fins": 9,
+      "glb_sha256": "f550ca9a605e8945b1a7b2cb5609b669c2084599f279b52b2a2fe0e420471351",
+      "blend_sha256": "82e9130b128b98e406d1990eed123b21910afd247c82d228697fb9379ce66b4c",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/atlantic_sailfish/fish.blend",
+      "game_glb_path": "game/assets/models/fish/atlantic_sailfish.glb",
+      "evidence_path": "evidence/atlantic_sailfish.md"
+    },
+    "atlantic_salmon": {
+      "chinese_name": "大西洋鲑",
+      "real_length_cm": 73.66,
+      "triangles": 4210,
+      "lod_triangles": [
+        506
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "cfae837ccbb06ec186e26fe67de9416f1d1da4655a66b12a1806ae0a395bc912",
+      "blend_sha256": "2912d0a7643473e2b04529e1b91fe3cc729d1836b91ef6f755c056f5f88c1275",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/atlantic_salmon/fish.blend",
+      "game_glb_path": "game/assets/models/fish/atlantic_salmon.glb",
+      "evidence_path": "evidence/atlantic_salmon.md"
+    },
+    "atlantic_tarpon": {
+      "chinese_name": "大西洋大海鲢",
+      "real_length_cm": 180.0,
+      "triangles": 6036,
+      "lod_triangles": [
+        698,
+        348,
+        86
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "79e25c1cf824866996ab3f52d02833fa6ccdd3dae92e37a8bc2b459e4b76e704",
+      "blend_sha256": "ffaef8cd217a3ef3c4181daa2cd3fbc841adabaa1636b9c924b63a282d1652c9",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/atlantic_tarpon/fish.blend",
+      "game_glb_path": "game/assets/models/fish/atlantic_tarpon.glb",
+      "evidence_path": "evidence/atlantic_tarpon.md"
+    },
+    "bigeye_trevally": {
+      "chinese_name": "大眼鲹",
+      "real_length_cm": 60.0,
+      "triangles": 4528,
+      "lod_triangles": [
+        528,
+        132,
+        84
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "970560850b270f8a32a8d693de36363102f6111efe3453a204e5055edfce2a1f",
+      "blend_sha256": "49f9c1e9a45c6f559846ec28c3256b74079fab1af4b3e40187ef65601b754065",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/bigeye_trevally/fish.blend",
+      "game_glb_path": "game/assets/models/fish/bigeye_trevally.glb",
+      "evidence_path": "evidence/bigeye_trevally.md"
+    },
+    "black_carp": {
+      "chinese_name": "青鱼",
+      "real_length_cm": 120.0,
+      "triangles": 4420,
+      "lod_triangles": [
+        500,
+        124,
+        36
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "d2ad0a9940470fd073c0f5d39bdb09ab71d15701180dbf562b4e0dd344ddf005",
+      "blend_sha256": "310452d62ed0d8f65de9777a5685fbe68bb8fa8cf932136ef920af43b37107d2",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/black_carp/fish.blend",
+      "game_glb_path": "game/assets/models/fish/black_carp.glb",
+      "evidence_path": "evidence/black_carp.md"
+    },
+    "black_seabream": {
+      "chinese_name": "黑鲷",
+      "real_length_cm": 35.0,
+      "triangles": 4784,
+      "lod_triangles": [
+        360
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "9ac02f6846cfe80bfcaa7b76a9792919aa05e2ac54ead3d004696e3d0aa71148",
+      "blend_sha256": "ad3baf0e4951b6b7343e6731954741815d88183ad9e2178960ac913be3250c18",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/black_seabream/fish.blend",
+      "game_glb_path": "game/assets/models/fish/black_seabream.glb",
+      "evidence_path": "evidence/black_seabream.md"
+    },
+    "blacktip_reef_shark": {
+      "chinese_name": "黑鳍礁鲨",
+      "real_length_cm": 150.0,
+      "triangles": 5878,
+      "lod_triangles": [
+        734,
+        272
+      ],
+      "logical_fins": 9,
+      "glb_sha256": "bc1bc489612a065fb1872b62656e54b3044a3ae3b7a3331a9261ea8f565c8a91",
+      "blend_sha256": "76cb5242f459ded1516b9350f5901a390444b44203fec6ddc72223f3f6b33130",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/blacktip_reef_shark/fish.blend",
+      "game_glb_path": "game/assets/models/fish/blacktip_reef_shark.glb",
+      "evidence_path": "evidence/blacktip_reef_shark.md"
+    },
+    "blue_green_chromis": {
+      "chinese_name": "蓝绿光鳃鱼",
+      "real_length_cm": 10.0,
+      "triangles": 4696,
+      "lod_triangles": [
+        536,
+        134,
+        32
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "f21bef504ca9fdce664d4b4e7049e259a0cc0e5013a1f35512300efcaa806059",
+      "blend_sha256": "b67da580df2abb62178bc704624d0aae882ff4bea9c9cd38b1c78dbf9a467d0c",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/blue_green_chromis/fish.blend",
+      "game_glb_path": "game/assets/models/fish/blue_green_chromis.glb",
+      "evidence_path": "evidence/blue_green_chromis.md"
+    },
+    "blue_marlin": {
+      "chinese_name": "蓝枪鱼",
+      "real_length_cm": 350.0,
+      "triangles": 9660,
+      "lod_triangles": [
+        2414,
+        602,
+        74
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "aa8323fefe8a4720283b876924e93bdfa75250ceac342768c172e6d97d3d4d8c",
+      "blend_sha256": "dfa8262bfc64f894d917b6908e634b2e304c3aa85772940c91db5c2d224dc51b",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/blue_marlin/fish.blend",
+      "game_glb_path": "game/assets/models/fish/blue_marlin.glb",
+      "evidence_path": "evidence/blue_marlin.md"
+    },
+    "blue_tang": {
+      "chinese_name": "蓝吊",
+      "real_length_cm": 25.0,
+      "triangles": 4420,
+      "lod_triangles": [
+        496,
+        124,
+        42
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "55a08c726a4cec524fcbeba492457865450a90413116ff614fad09da134dfbdf",
+      "blend_sha256": "3e82712cad73db3f34992bd37238a1c368c0c918c2c209139bf407d78beecf99",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/blue_tang/fish.blend",
+      "game_glb_path": "game/assets/models/fish/blue_tang.glb",
+      "evidence_path": "evidence/blue_tang.md"
+    },
+    "blue_whale": {
+      "chinese_name": "蓝鲸",
+      "real_length_cm": 1400.0,
+      "triangles": 12076,
+      "lod_triangles": [
+        3018,
+        754,
+        188
+      ],
+      "logical_fins": 4,
+      "glb_sha256": "097083399787b9088466f185acc09b0bf2ae4b1fd4501ebcadca445a3fab7561",
+      "blend_sha256": "9fbf0ae0b365268d9b5cf4f33c554e5ac57d061cedc278905e8f16c4084906f5",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/blue_whale/fish.blend",
+      "game_glb_path": "game/assets/models/fish/blue_whale.glb",
+      "evidence_path": "evidence/blue_whale.md"
+    },
+    "bluegill": {
+      "chinese_name": "蓝鳃太阳鱼",
+      "real_length_cm": 19.1,
+      "triangles": 3246,
+      "lod_triangles": [
+        748,
+        224
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "96e04d11093fe4c8f535b9ad9cd424a5772813f51cb1fa4682450d669f70d4aa",
+      "blend_sha256": "234769a83f59c852695ff4ec6587cf0ba998ab552f9b54e8f70ee1a18c00a08f",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/bluegill/fish.blend",
+      "game_glb_path": "game/assets/models/fish/bluegill.glb",
+      "evidence_path": "evidence/bluegill.md"
+    },
+    "brown_trout": {
+      "chinese_name": "褐鳟",
+      "real_length_cm": 72.0,
+      "triangles": 4470,
+      "lod_triangles": [
+        1070
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "a0822da8e9c5db21057286db858b3645e1c02a12fea7fa76b85be72a01b8f1ee",
+      "blend_sha256": "9a02ee37a262c14d4f68d1ad43780dd3e9da42466eae08f21345b696d104444f",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/brown_trout/fish.blend",
+      "game_glb_path": "game/assets/models/fish/brown_trout.glb",
+      "evidence_path": "evidence/brown_trout.md"
+    },
+    "bull_shark": {
+      "chinese_name": "公牛鲨",
+      "real_length_cm": 280.0,
+      "triangles": 7710,
+      "lod_triangles": [
+        962,
+        240
+      ],
+      "logical_fins": 5,
+      "glb_sha256": "ad6d17019e39a0f010b03c9f266467b94efe00c950037bf9333e802f23e6c2bd",
+      "blend_sha256": "916f1e3ff57342233db7035a72b010ec52ed8059797db428a6afe6487c3bc22a",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/bull_shark/fish.blend",
+      "game_glb_path": "game/assets/models/fish/bull_shark.glb",
+      "evidence_path": "evidence/bull_shark.md"
+    },
+    "carp": {
+      "chinese_name": "鲤鱼",
+      "real_length_cm": 31.0,
+      "triangles": 3412,
+      "lod_triangles": [
+        852
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "6e804b56a0aad56f13562aa4b2500bb824708e55601e9a814b58d8a8b9a2239c",
+      "blend_sha256": "83a3e7ed30b2879e2e55e241983dc60656998d1669a5f0f4fd567208b33d2e2c",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/carp/fish.blend",
+      "game_glb_path": "game/assets/models/fish/carp.glb",
+      "evidence_path": "evidence/carp.md"
+    },
+    "clownfish": {
+      "chinese_name": "公子小丑鱼",
+      "real_length_cm": 11.0,
+      "triangles": 4748,
+      "lod_triangles": [
+        592,
+        184
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "4dd539aa570a91a9181d1e38e5163fc9ca96840f4883e494adadecef68017650",
+      "blend_sha256": "42a8564bf068a1715867126cdfe4ba1e64ea9e5a79b60fc49c7689889434633b",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/clownfish/fish.blend",
+      "game_glb_path": "game/assets/models/fish/clownfish.glb",
+      "evidence_path": "evidence/clownfish.md"
+    },
+    "crucian": {
+      "chinese_name": "鲫鱼",
+      "real_length_cm": 20.0,
+      "triangles": 3904,
+      "lod_triangles": [
+        892
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "2671981972ad658ebe5c0e3216b49702d2a19ff577efca1fb046adb19725b2bb",
+      "blend_sha256": "2902a1f4fc44f0abb0cb03434e00df140d761a70887b2f0c96d7c8a0f04adf48",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/crucian/fish.blend",
+      "game_glb_path": "game/assets/models/fish/crucian.glb",
+      "evidence_path": "evidence/crucian.md"
+    },
+    "discus": {
+      "chinese_name": "七彩神仙鱼",
+      "real_length_cm": 18.0,
+      "triangles": 4696,
+      "lod_triangles": [
+        566,
+        140,
+        34
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "f9c5846a64b2ec7abb8d2e81cd9c004b39e9be5a1876d1cc4f15632c4bc5f639",
+      "blend_sha256": "259a9ffe1f87177f1bb535569a8a71724c702136f53cff2992ccdc915b37759d",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/discus/fish.blend",
+      "game_glb_path": "game/assets/models/fish/discus.glb",
+      "evidence_path": "evidence/discus.md"
+    },
+    "electric_eel": {
+      "chinese_name": "电鳗",
+      "real_length_cm": 180.0,
+      "triangles": 5388,
+      "lod_triangles": [
+        672,
+        336,
+        84
+      ],
+      "logical_fins": 15,
+      "glb_sha256": "8bb8634dca119fb6592035dc1a2577ed7b94e6145f97f44bb385383b96d6213e",
+      "blend_sha256": "450b35a4ccf6ba0428dc8077848321162c59b62c479ef2661e1ae7e884e12c03",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/electric_eel/fish.blend",
+      "game_glb_path": "game/assets/models/fish/electric_eel.glb",
+      "evidence_path": "evidence/electric_eel.md"
+    },
+    "fin_whale": {
+      "chinese_name": "长须鲸",
+      "real_length_cm": 1300.0,
+      "triangles": 12076,
+      "lod_triangles": [
+        3018,
+        754,
+        188
+      ],
+      "logical_fins": 4,
+      "glb_sha256": "a1f51413d4312119a50f01b247c161967005c4d6fd2494593dca17ec3f5e4bbd",
+      "blend_sha256": "4037436abd5ff1e925223d787e4c121024b14fda4787eb61e58e35f383ee2da5",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/fin_whale/fish.blend",
+      "game_glb_path": "game/assets/models/fish/fin_whale.glb",
+      "evidence_path": "evidence/fin_whale.md"
+    },
+    "flame_angelfish": {
+      "chinese_name": "火焰神仙鱼",
+      "real_length_cm": 12.0,
+      "triangles": 4696,
+      "lod_triangles": [
+        562,
+        140,
+        34
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "66468d08264789f21a674a101bda05540bb9c70e48151a88ae7e2ce26817f404",
+      "blend_sha256": "dcdd449d9cf2729bf92e265688854c729983b258f398d1bfd1a1994c4b23bdf5",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/flame_angelfish/fish.blend",
+      "game_glb_path": "game/assets/models/fish/flame_angelfish.glb",
+      "evidence_path": "evidence/flame_angelfish.md"
+    },
+    "giant_grouper": {
+      "chinese_name": "鞍带石斑鱼",
+      "real_length_cm": 220.0,
+      "triangles": 5808,
+      "lod_triangles": [
+        712,
+        356,
+        88
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "bdef24a78d70a8f877bdd8091e6747750d0ae97718e388fc6d23f3823bbec3ab",
+      "blend_sha256": "61c5657d56f93972bd06aaa2898f642910e9e81833b65be481c4ce85c825892c",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/giant_grouper/fish.blend",
+      "game_glb_path": "game/assets/models/fish/giant_grouper.glb",
+      "evidence_path": "evidence/giant_grouper.md"
+    },
+    "giant_trevally": {
+      "chinese_name": "浪人鲹",
+      "real_length_cm": 120.0,
+      "triangles": 4420,
+      "lod_triangles": [
+        552,
+        138,
+        34
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "dc3b613a20ef77fd8490c68893509c8f1d6c31c0f89379eb068ecf976c6bd2e9",
+      "blend_sha256": "05b642f6cc2e4192c6e92ad9358c94fb1d20f272fb6019960b1ad386f86ad9a3",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/giant_trevally/fish.blend",
+      "game_glb_path": "game/assets/models/fish/giant_trevally.glb",
+      "evidence_path": "evidence/giant_trevally.md"
+    },
+    "goliath_tigerfish": {
+      "chinese_name": "巨人虎鱼",
+      "real_length_cm": 130.0,
+      "triangles": 5860,
+      "lod_triangles": [
+        732,
+        366,
+        90
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "57dfa6303eadd768b641bb0f1f0dea6ad49de23eb640d1b705553e4f58f2ca01",
+      "blend_sha256": "1f7abe9f0299adfd404e814d50733cae8fa4c22b6d6922fc7844f30daf5516e8",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/goliath_tigerfish/fish.blend",
+      "game_glb_path": "game/assets/models/fish/goliath_tigerfish.glb",
+      "evidence_path": "evidence/goliath_tigerfish.md"
+    },
+    "grass_carp": {
+      "chinese_name": "草鱼",
+      "real_length_cm": 76.0,
+      "triangles": 3852,
+      "lod_triangles": [
+        832
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "4c2792e2be9ba5ddf5eaf5bbdb68322b8b21427d6fd379fc51f32910ba1693ff",
+      "blend_sha256": "74988369b38f3ee47a8506881ee820a9c3960e8288aaf4779ff77c782765a322",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/grass_carp/fish.blend",
+      "game_glb_path": "game/assets/models/fish/grass_carp.glb",
+      "evidence_path": "evidence/grass_carp.md"
+    },
+    "great_barracuda": {
+      "chinese_name": "大梭鱼",
+      "real_length_cm": 150.0,
+      "triangles": 6192,
+      "lod_triangles": [
+        718,
+        358,
+        88
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "8eb52609bd52f8538ea6edd3e0cd35cf7e33133ded34ab73b986562d504e77aa",
+      "blend_sha256": "3efc4c4c26035db8147614e6cf258b4f5c01cbf2ba9eaf7b7d59b6f7aad40d53",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/great_barracuda/fish.blend",
+      "game_glb_path": "game/assets/models/fish/great_barracuda.glb",
+      "evidence_path": "evidence/great_barracuda.md"
+    },
+    "great_hammerhead": {
+      "chinese_name": "大双髻鲨",
+      "real_length_cm": 400.0,
+      "triangles": 5496,
+      "lod_triangles": [
+        1902
+      ],
+      "logical_fins": 9,
+      "glb_sha256": "68d1b544e90284340c947d60a4ca97d7b777f3f7a2d4cdaa9d0224d0c443e4dd",
+      "blend_sha256": "dacb8131ea9fb14e8b09210e9e001769e4cbfb9955d7b6c29ef063d9c2ddc736",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/great_hammerhead/fish.blend",
+      "game_glb_path": "game/assets/models/fish/great_hammerhead.glb",
+      "evidence_path": "evidence/great_hammerhead.md"
+    },
+    "great_white_shark": {
+      "chinese_name": "大白鲨",
+      "real_length_cm": 500.0,
+      "triangles": 9846,
+      "lod_triangles": [
+        2102,
+        1012
+      ],
+      "logical_fins": 9,
+      "glb_sha256": "e2cc7f272d7f693682158024be380bd16a13223477713be678f00a97e556fef8",
+      "blend_sha256": "52010e14f107b18ee5ee69af78cac95636e0cd8cf9d4278c6031035aedb9ed03",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/great_white_shark/fish.blend",
+      "game_glb_path": "game/assets/models/fish/great_white_shark.glb",
+      "evidence_path": "evidence/great_white_shark.md"
+    },
+    "greenland_shark": {
+      "chinese_name": "格陵兰睡鲨",
+      "real_length_cm": 450.0,
+      "triangles": 7636,
+      "lod_triangles": [
+        1908,
+        476,
+        238
+      ],
+      "logical_fins": 5,
+      "glb_sha256": "5d5741c086a01f24777304f8c19d1ac171ecb4ba62e7c38935eee4adc326b98b",
+      "blend_sha256": "4650c154120ac9a10910b73c6df1e0ac7bcfe257bf86f8e7e973280824aef3af",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/greenland_shark/fish.blend",
+      "game_glb_path": "game/assets/models/fish/greenland_shark.glb",
+      "evidence_path": "evidence/greenland_shark.md"
+    },
+    "hairtail": {
+      "chinese_name": "带鱼",
+      "real_length_cm": 100.0,
+      "triangles": 3204,
+      "lod_triangles": [
+        1602
+      ],
+      "logical_fins": 42,
+      "glb_sha256": "dfe6de4d8153b065863e6af8a6620db200d4b5dce48234ef29d5de937324abf6",
+      "blend_sha256": "4d82f7e58c13f78550df2e8633170f8476fc3d2d8361390dfe730a5a84f4229b",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/hairtail/fish.blend",
+      "game_glb_path": "game/assets/models/fish/hairtail.glb",
+      "evidence_path": "evidence/hairtail.md"
+    },
+    "humpback_whale": {
+      "chinese_name": "座头鲸",
+      "real_length_cm": 1200.0,
+      "triangles": 12652,
+      "lod_triangles": [
+        3162,
+        790,
+        196
+      ],
+      "logical_fins": 4,
+      "glb_sha256": "0fb5864bdd0848fd9d317c6743d1778351d8ac362c17d5a93ec3d4870ea5a5d7",
+      "blend_sha256": "27d4c5d91e0b6c6235284a43ba760007879df86be807c94de884a56a73ce9381",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/humpback_whale/fish.blend",
+      "game_glb_path": "game/assets/models/fish/humpback_whale.glb",
+      "evidence_path": "evidence/humpback_whale.md"
+    },
+    "humphead_wrasse": {
+      "chinese_name": "曲纹唇鱼",
+      "real_length_cm": 160.0,
+      "triangles": 6036,
+      "lod_triangles": [
+        754,
+        376,
+        94
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "67af848308ffe2325e5a255f145b9fa21c4cad3d7ec9dcbe567d09768467c065",
+      "blend_sha256": "becc1578ee187f3532df0c09a0fb0e381721674b7eaf6083066d6689b63a0ac4",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/humphead_wrasse/fish.blend",
+      "game_glb_path": "game/assets/models/fish/humphead_wrasse.glb",
+      "evidence_path": "evidence/humphead_wrasse.md"
+    },
+    "japanese_anchovy": {
+      "chinese_name": "日本鳀",
+      "real_length_cm": 15.0,
+      "triangles": 4676,
+      "lod_triangles": [
+        584,
+        146,
+        36
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "952cc07a2b70d4cd59349bc60cc671df1c57096b567b9d223dad9fa4fb547994",
+      "blend_sha256": "e0babe2f7671ab556c42bb3a9e9013e49b9ea8cf3b72f8e4c17329ae551b517f",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/japanese_anchovy/fish.blend",
+      "game_glb_path": "game/assets/models/fish/japanese_anchovy.glb",
+      "evidence_path": "evidence/japanese_anchovy.md"
+    },
+    "japanese_scad": {
+      "chinese_name": "蓝圆鲹",
+      "real_length_cm": 28.0,
+      "triangles": 4636,
+      "lod_triangles": [
+        504,
+        126,
+        36
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "3b7cb2826c85ad3a6179b6e2e1eb20b6ae3a10fb9bf645dc556e07c0efc05517",
+      "blend_sha256": "08023bc7d50b5301d325ad14786496c4a73256c02d1d8b30c71f4d9cb90b4a4e",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/japanese_scad/fish.blend",
+      "game_glb_path": "game/assets/models/fish/japanese_scad.glb",
+      "evidence_path": "evidence/japanese_scad.md"
+    },
+    "koi": {
+      "chinese_name": "锦鲤",
+      "real_length_cm": 65.0,
+      "triangles": 4896,
+      "lod_triangles": [
+        612,
+        152,
+        38
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "f39a4904bbbdde19eee8f6ddffb802ced42c4262b6951c000be97e8658b37bea",
+      "blend_sha256": "6f522d87f2c1733f7dfac28d1f4efe3923196b7fb4910e3bce15c2fe7380a4ed",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/koi/fish.blend",
+      "game_glb_path": "game/assets/models/fish/koi.glb",
+      "evidence_path": "evidence/koi.md"
+    },
+    "largemouth_bass": {
+      "chinese_name": "大口黑鲈",
+      "real_length_cm": 55.0,
+      "triangles": 4420,
+      "lod_triangles": [
+        552,
+        138,
+        34
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "0d28b7a2085aec1fe9dbf0a37c5176c0ee18213aa6d0926509742ab5f3426f8b",
+      "blend_sha256": "ec3b2394ee4ed4ae29420792fefb7efdfd115085b585c24d0a283ef89db11698",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/largemouth_bass/fish.blend",
+      "game_glb_path": "game/assets/models/fish/largemouth_bass.glb",
+      "evidence_path": "evidence/largemouth_bass.md"
+    },
+    "leopard_coralgrouper": {
+      "chinese_name": "豹纹鳃棘鲈",
+      "real_length_cm": 65.0,
+      "triangles": 4420,
+      "lod_triangles": [
+        552,
+        138,
+        34
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "ca5e0d2d08a9a92345fe8bd19d05aec4e9defa45facb18d357d60f836c5fec72",
+      "blend_sha256": "f4c730ea75b2ade5da0b820abb84089dcfb827ed40ce74b9548be5841456e70c",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/leopard_coralgrouper/fish.blend",
+      "game_glb_path": "game/assets/models/fish/leopard_coralgrouper.glb",
+      "evidence_path": "evidence/leopard_coralgrouper.md"
+    },
+    "lionfish": {
+      "chinese_name": "魔鬼蓑鲉",
+      "real_length_cm": 35.0,
+      "triangles": 6516,
+      "lod_triangles": [
+        1628,
+        384,
+        96
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "4eff2450662998b32fa6498fad70ef0ae5f94f18abfc1c3f857ab0c01343118d",
+      "blend_sha256": "74216771f0e6a813c9ca338f8ae831fa0a423f2a09669eb497fefc05574e5f58",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/lionfish/fish.blend",
+      "game_glb_path": "game/assets/models/fish/lionfish.glb",
+      "evidence_path": "evidence/lionfish.md"
+    },
+    "loggerhead": {
+      "chinese_name": "红海龟",
+      "real_length_cm": 95.0,
+      "triangles": 4518,
+      "lod_triangles": [
+        1128,
+        498,
+        108
+      ],
+      "logical_fins": 4,
+      "glb_sha256": "926391d55dd44da8bd1c49a9a67881962f742b3a977360e308b6aad2ec17739c",
+      "blend_sha256": "4ffe7bbeb194d9002756531e136f26cf8eab57953ed8978165137808c6d90f89",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/loggerhead/fish.blend",
+      "game_glb_path": "game/assets/models/fish/loggerhead.glb",
+      "evidence_path": "evidence/loggerhead.md"
+    },
+    "longnose_butterflyfish": {
+      "chinese_name": "长吻蝴蝶鱼",
+      "real_length_cm": 20.0,
+      "triangles": 4696,
+      "lod_triangles": [
+        586,
+        146,
+        36
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "0791390eb421b6f5211207be7cc75d2437827a0e2fa5d0dcfef0cf9baaac7fdf",
+      "blend_sha256": "ce2b17700109d28a973fa66804966cd419c1775ec3b1b575249d7f68edd91d25",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/longnose_butterflyfish/fish.blend",
+      "game_glb_path": "game/assets/models/fish/longnose_butterflyfish.glb",
+      "evidence_path": "evidence/longnose_butterflyfish.md"
+    },
+    "mahi_mahi": {
+      "chinese_name": "鲯鳅",
+      "real_length_cm": 120.0,
+      "triangles": 3896,
+      "lod_triangles": [
+        842
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "63d70fed252da9392d72cd1cc6c10b460e5affd3c3fd73b10d7694bac448195b",
+      "blend_sha256": "91cfb4203ee29520f1bb18532e7cd615a0f3681954dcd20911d49984914026cc",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/mahi_mahi/fish.blend",
+      "game_glb_path": "game/assets/models/fish/mahi_mahi.glb",
+      "evidence_path": "evidence/mahi_mahi.md"
+    },
+    "mandarin_fish": {
+      "chinese_name": "翘嘴鳜",
+      "real_length_cm": 50.0,
+      "triangles": 4696,
+      "lod_triangles": [
+        586,
+        146,
+        36
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "68394a87f3ae17191d8df75b694e6ea39b1b798dcb46607eab6e25b07722d23f",
+      "blend_sha256": "6db9e63df9badc31362128036011c42397d2429d87dcd2355628df5ab18d83c0",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/mandarin_fish/fish.blend",
+      "game_glb_path": "game/assets/models/fish/mandarin_fish.glb",
+      "evidence_path": "evidence/mandarin_fish.md"
+    },
+    "murray_cod": {
+      "chinese_name": "墨瑞鳕",
+      "real_length_cm": 110.0,
+      "triangles": 4696,
+      "lod_triangles": [
+        586,
+        146,
+        36
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "2c50d4ff67d3bf2859c8db2359d2f3b43b2b4e79ed6c14212fde3eb2c0a0d1c9",
+      "blend_sha256": "6e2f1155f68232461c54719b43d65b96592fdd751f6a246fa54465a8bdc33c55",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/murray_cod/fish.blend",
+      "game_glb_path": "game/assets/models/fish/murray_cod.glb",
+      "evidence_path": "evidence/murray_cod.md"
+    },
+    "neon_tetra": {
+      "chinese_name": "霓虹灯鱼",
+      "real_length_cm": 4.0,
+      "triangles": 4852,
+      "lod_triangles": [
+        606,
+        150,
+        38
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "af5da38a0276102e55a301c5c38abe879ac1dbef87ab043e80c986fbd3638e2e",
+      "blend_sha256": "e71f66812e02e848949fa70934a443212d352eae5da6b89efd047c2c912e3769",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/neon_tetra/fish.blend",
+      "game_glb_path": "game/assets/models/fish/neon_tetra.glb",
+      "evidence_path": "evidence/neon_tetra.md"
+    },
+    "nile_perch": {
+      "chinese_name": "尼罗尖吻鲈",
+      "real_length_cm": 150.0,
+      "triangles": 5808,
+      "lod_triangles": [
+        698,
+        348,
+        86
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "ec348825bed049175c128dde276cf71e96bb4607bdb423b6e9d0c7b93a637342",
+      "blend_sha256": "6045a3b19cfbad426d9f82d0a472418cbb060d80b93776eeef0162af542a256d",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/nile_perch/fish.blend",
+      "game_glb_path": "game/assets/models/fish/nile_perch.glb",
+      "evidence_path": "evidence/nile_perch.md"
+    },
+    "nile_tilapia": {
+      "chinese_name": "尼罗罗非鱼",
+      "real_length_cm": 40.0,
+      "triangles": 3778,
+      "lod_triangles": [
+        462
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "ffa3b39e3b051d29b7a97c4d9d724f5033972c03158b822143ed4c911ec32a81",
+      "blend_sha256": "ce7cbd2f1ec92ac859ae51de7d97ed3f248b3238fd0d31f4d1ff4839ddb5b5b2",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/nile_tilapia/fish.blend",
+      "game_glb_path": "game/assets/models/fish/nile_tilapia.glb",
+      "evidence_path": "evidence/nile_tilapia.md"
+    },
+    "northern_pike": {
+      "chinese_name": "白斑狗鱼",
+      "real_length_cm": 110.0,
+      "triangles": 4696,
+      "lod_triangles": [
+        586,
+        146,
+        36
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "78f29f3a282ff659da83e50ef02c0c4712e5e80454a99cdde7271e55aab25000",
+      "blend_sha256": "678fdacee79c9ce1f69d0a9877e10000db9df979a9db16d3c8d8ffc5790383cd",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/northern_pike/fish.blend",
+      "game_glb_path": "game/assets/models/fish/northern_pike.glb",
+      "evidence_path": "evidence/northern_pike.md"
+    },
+    "nurse_shark": {
+      "chinese_name": "护士鲨",
+      "real_length_cm": 250.0,
+      "triangles": 6842,
+      "lod_triangles": [
+        854,
+        212,
+        154
+      ],
+      "logical_fins": 5,
+      "glb_sha256": "655eaf6d048a48e488d3430e82b5994b2cc959f7ab38a878316f39b8e13056c5",
+      "blend_sha256": "f24be849d58c8849f39e0d674fc357c3bf8e6a4eb46bd5b77927e75950300f7a",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/nurse_shark/fish.blend",
+      "game_glb_path": "game/assets/models/fish/nurse_shark.glb",
+      "evidence_path": "evidence/nurse_shark.md"
+    },
+    "nursehound": {
+      "chinese_name": "大斑猫鲨",
+      "real_length_cm": 110.0,
+      "triangles": 6358,
+      "lod_triangles": [
+        794,
+        396,
+        198
+      ],
+      "logical_fins": 5,
+      "glb_sha256": "7f27207cb609132c1536fbdc65459a4d36856e0aeb854b4829008e4176474c71",
+      "blend_sha256": "256d6505214cf85730e8d328d00fc53561af430d9f43eb004681c1184617e2f0",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/nursehound/fish.blend",
+      "game_glb_path": "game/assets/models/fish/nursehound.glb",
+      "evidence_path": "evidence/nursehound.md"
+    },
+    "ocean_sunfish": {
+      "chinese_name": "翻车鱼",
+      "real_length_cm": 220.0,
+      "triangles": 5644,
+      "lod_triangles": [
+        1410,
+        352,
+        88
+      ],
+      "logical_fins": 8,
+      "glb_sha256": "6ae4e6d766366604819556707d1dfda578fad50f4243e2fc5daa6e208ec9f538",
+      "blend_sha256": "70e3044d6a5fb2b1e38ef4d67a2fbe6261fac5dc596ca6f3b2f8129bdab260f8",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/ocean_sunfish/fish.blend",
+      "game_glb_path": "game/assets/models/fish/ocean_sunfish.glb",
+      "evidence_path": "evidence/ocean_sunfish.md"
+    },
+    "pacific_bluefin_tuna": {
+      "chinese_name": "太平洋蓝鳍金枪鱼",
+      "real_length_cm": 180.0,
+      "triangles": 6320,
+      "lod_triangles": [
+        790,
+        368,
+        184
+      ],
+      "logical_fins": 24,
+      "glb_sha256": "905dd1c155651596d94d2530cfd96698a4e3e2e53ac331e7549553ba4ef90882",
+      "blend_sha256": "5faee3cee992753293b0c43145f58562baff8a4c90cb0573738e4d7d6737d62f",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/pacific_bluefin_tuna/fish.blend",
+      "game_glb_path": "game/assets/models/fish/pacific_bluefin_tuna.glb",
+      "evidence_path": "evidence/pacific_bluefin_tuna.md"
+    },
+    "pacific_halibut": {
+      "chinese_name": "太平洋庸鲽",
+      "real_length_cm": 150.0,
+      "triangles": 3220,
+      "lod_triangles": [
+        1609,
+        402,
+        276
+      ],
+      "logical_fins": 1,
+      "glb_sha256": "1b0c927cbc1f072866d19f0a714d3727979355bbeaaeebdeaea62858e146f6cd",
+      "blend_sha256": "533976b47548c072a48910dcd04e716685980b2a4ab0798199ccf5d8ca96fe54",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/pacific_halibut/fish.blend",
+      "game_glb_path": "game/assets/models/fish/pacific_halibut.glb",
+      "evidence_path": "evidence/pacific_halibut.md"
+    },
+    "peacock_bass": {
+      "chinese_name": "孔雀鲈",
+      "real_length_cm": 50.0,
+      "triangles": 4738,
+      "lod_triangles": [
+        586,
+        202
+      ],
+      "logical_fins": 8,
+      "glb_sha256": "fc087a2908857bc4fa315b4d5cf52596ddc2b0c6fc72dd9758868b9d7a32d2bc",
+      "blend_sha256": "a2157388d07c71473072eac52c95d32445098186dc004c20407e703446089453",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/peacock_bass/fish.blend",
+      "game_glb_path": "game/assets/models/fish/peacock_bass.glb",
+      "evidence_path": "evidence/peacock_bass.md"
+    },
+    "piranha": {
+      "chinese_name": "食人鱼",
+      "real_length_cm": 17.75,
+      "triangles": 4174,
+      "lod_triangles": [
+        432
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "5501fa3c26018d27b1986fb3721f513ff0c9d100a6caa227b6f31c2a00dcd014",
+      "blend_sha256": "bc390f5f8dda4c2b2ce9564f5f872c6a48a3c70a5d59f0b4cfc5aa6fb4cf5b41",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/piranha/fish.blend",
+      "game_glb_path": "game/assets/models/fish/piranha.glb",
+      "evidence_path": "evidence/piranha.md"
+    },
+    "rainbow_trout": {
+      "chinese_name": "虹鳟",
+      "real_length_cm": 60.0,
+      "triangles": 4198,
+      "lod_triangles": [
+        384
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "3d1a1716b30df76d2bf8c5a6ab12e920e282185ec1c5ae9c5d508185aabc81a3",
+      "blend_sha256": "e7eca8fbd1fd8b095bbe0fa285cefda0f878cef8a7a80be83c1d183faea92022",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/rainbow_trout/fish.blend",
+      "game_glb_path": "game/assets/models/fish/rainbow_trout.glb",
+      "evidence_path": "evidence/rainbow_trout.md"
+    },
+    "red_emperor": {
+      "chinese_name": "红皇帝鱼",
+      "real_length_cm": 60.0,
+      "triangles": 4344,
+      "lod_triangles": [
+        1086
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "bd0d29d4f8ab1e5bd702a24236a0fd4bdc9935880b927fb4f3d8b87b2f8714f0",
+      "blend_sha256": "11ba7e6d861ebdf9524d8e128adf073e798646606fed001f5554a8d333408f47",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/red_emperor/fish.blend",
+      "game_glb_path": "game/assets/models/fish/red_emperor.glb",
+      "evidence_path": "evidence/red_emperor.md"
+    },
+    "red_seabream": {
+      "chinese_name": "真鲷",
+      "real_length_cm": 30.0,
+      "triangles": 2930,
+      "lod_triangles": [
+        660,
+        190
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "1427586d96a25aac6bd8ef7b02228b79d00ce49cd5c1485337fcfc6d0ca39e7b",
+      "blend_sha256": "9863b407c55dbebaeef38c1489e6431fa4cab0b0ebd1556943ac49bf98c498d2",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/red_seabream/fish.blend",
+      "game_glb_path": "game/assets/models/fish/red_seabream.glb",
+      "evidence_path": "evidence/red_seabream.md"
+    },
+    "redtail_catfish": {
+      "chinese_name": "红尾鲶",
+      "real_length_cm": 110.0,
+      "triangles": 4984,
+      "lod_triangles": [
+        622,
+        154,
+        38
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "584a95338679a76af70edba54193696430fc9b1645fffa82a7eec0012e7a8b3e",
+      "blend_sha256": "403ba9bb863b8538efdbd6b7f4bc744d1482de7bbe4284b095c7dfea325a11e8",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/redtail_catfish/fish.blend",
+      "game_glb_path": "game/assets/models/fish/redtail_catfish.glb",
+      "evidence_path": "evidence/redtail_catfish.md"
+    },
+    "sardine": {
+      "chinese_name": "沙丁鱼",
+      "real_length_cm": 22.0,
+      "triangles": 4696,
+      "lod_triangles": [
+        514,
+        128,
+        64
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "340284fbd54f251c8a347db5c16df8b93f9069f7e46f09430898aa0990c1a4b4",
+      "blend_sha256": "7591092daccb091a9042a58d564bd98798883f624ebc887ec382b8f8179110af",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/sardine/fish.blend",
+      "game_glb_path": "game/assets/models/fish/sardine.glb",
+      "evidence_path": "evidence/sardine.md"
+    },
+    "scalloped_hammerhead": {
+      "chinese_name": "路氏双髻鲨",
+      "real_length_cm": 250.0,
+      "triangles": 3994,
+      "lod_triangles": [
+        2416
+      ],
+      "logical_fins": 9,
+      "glb_sha256": "6298668ccf439a3b3b0b8bbfc3e34af5a8ffd5fad8fbec5cec29366b9801f77f",
+      "blend_sha256": "bacba23c39538cbe216f1d7195b19b280a4c8511de0e2e86ac76106b69d6ebaf",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/scalloped_hammerhead/fish.blend",
+      "game_glb_path": "game/assets/models/fish/scalloped_hammerhead.glb",
+      "evidence_path": "evidence/scalloped_hammerhead.md"
+    },
+    "sea_bass": {
+      "chinese_name": "海鲈",
+      "real_length_cm": 60.0,
+      "triangles": 4784,
+      "lod_triangles": [
+        532
+      ],
+      "logical_fins": 8,
+      "glb_sha256": "8d17711fec24cfc9fa6f5fb8fc1a6fe8ac83452662d7316fade5bcd12cb94bba",
+      "blend_sha256": "43e017818f573697978814299e4d066878b5c30daae8fe46908890de7339a0b1",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/sea_bass/fish.blend",
+      "game_glb_path": "game/assets/models/fish/sea_bass.glb",
+      "evidence_path": "evidence/sea_bass.md"
+    },
+    "sea_goldie_anthias": {
+      "chinese_name": "金花鲈",
+      "real_length_cm": 12.0,
+      "triangles": 4420,
+      "lod_triangles": [
+        500,
+        124,
+        62
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "bc47903153820084d7e5b86875dd525a792aa2bccd93b489a315f847bd7b635b",
+      "blend_sha256": "faa5244727c497fdee51abbdcc02405abf2e6b99728b822aae323c4633d29674",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/sea_goldie_anthias/fish.blend",
+      "game_glb_path": "game/assets/models/fish/sea_goldie_anthias.glb",
+      "evidence_path": "evidence/sea_goldie_anthias.md"
+    },
+    "sharpbelly": {
+      "chinese_name": "餐条",
+      "real_length_cm": 16.0,
+      "triangles": 4420,
+      "lod_triangles": [
+        516,
+        128,
+        64
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "0551c212163f107230bb41fea74e48d719aaa8ee678b12c3f40b4214f7e29606",
+      "blend_sha256": "486c616fe8d324256e9e62ceff166b0dccbd5640f5aaa2e273ad6f2049285eec",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/sharpbelly/fish.blend",
+      "game_glb_path": "game/assets/models/fish/sharpbelly.glb",
+      "evidence_path": "evidence/sharpbelly.md"
+    },
+    "shortfin_mako_shark": {
+      "chinese_name": "短鳍灰鲭鲨",
+      "real_length_cm": 320.0,
+      "triangles": 8518,
+      "lod_triangles": [
+        2128,
+        532,
+        266
+      ],
+      "logical_fins": 3,
+      "glb_sha256": "78a47cb3025f2312bb46e5df2a2927503d86479239891aa59bd7e14d97f0c0a9",
+      "blend_sha256": "2de0b79147f5536541abb39f126cd9a57cbb70e3a14bc48b85e92bdcdfd92851",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/shortfin_mako_shark/fish.blend",
+      "game_glb_path": "game/assets/models/fish/shortfin_mako_shark.glb",
+      "evidence_path": "evidence/shortfin_mako_shark.md"
+    },
+    "silver_arowana": {
+      "chinese_name": "银龙鱼",
+      "real_length_cm": 70.0,
+      "triangles": 3672,
+      "lod_triangles": [
+        1836
+      ],
+      "logical_fins": 25,
+      "glb_sha256": "4c8653fc31077220baca7580d2cf7d290dafc6fac5ea35a6876544b5076f2693",
+      "blend_sha256": "4baf2d7ecaec09f056448c7967945d56672646f848f01d95021eacc3d81bb165",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/silver_arowana/fish.blend",
+      "game_glb_path": "game/assets/models/fish/silver_arowana.glb",
+      "evidence_path": "evidence/silver_arowana.md"
+    },
+    "silver_carp": {
+      "chinese_name": "鲢鱼",
+      "real_length_cm": 80.0,
+      "triangles": 4696,
+      "lod_triangles": [
+        532,
+        132,
+        32
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "ab5077c585ec691905711143a63f47278f5f466b385bac473a1a4fe1cece05c3",
+      "blend_sha256": "8a3520f890c0199334a69a70cf77bb5c14f243eb8b77b3c9ebfa1afd5c7954ca",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/silver_carp/fish.blend",
+      "game_glb_path": "game/assets/models/fish/silver_carp.glb",
+      "evidence_path": "evidence/silver_carp.md"
+    },
+    "skye_manta": {
+      "chinese_name": "巨型蝠鲼",
+      "real_length_cm": 320.0,
+      "triangles": 4952,
+      "lod_triangles": [
+        2476,
+        1238
+      ],
+      "logical_fins": 6,
+      "glb_sha256": "db19a669f7789d916d753dae65223e44d18a9334251e16f7a914ed5e72874816",
+      "blend_sha256": "2c9f5b31bc8c1b8d558d5ba627b8ff1ef6b42311b8efb77c9de59f08995725b5",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/skye_manta/fish.blend",
+      "game_glb_path": "game/assets/models/fish/skye_manta.glb",
+      "evidence_path": "evidence/skye_manta.md"
+    },
+    "smooth_hammerhead": {
+      "chinese_name": "无沟双髻鲨",
+      "real_length_cm": 300.0,
+      "triangles": 4602,
+      "lod_triangles": [
+        2300
+      ],
+      "logical_fins": 9,
+      "glb_sha256": "04bcd579ee1dd401d01bcb8e81ccbeeb3c3c4e70cc72d35859ab4cf34129b406",
+      "blend_sha256": "6fde3ef7ee77a3ca2d049372fc30e4fdb12377df7e16bfebe3eca74aa91c86f5",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/smooth_hammerhead/fish.blend",
+      "game_glb_path": "game/assets/models/fish/smooth_hammerhead.glb",
+      "evidence_path": "evidence/smooth_hammerhead.md"
+    },
+    "snakehead": {
+      "chinese_name": "乌鳢",
+      "real_length_cm": 80.0,
+      "triangles": 4696,
+      "lod_triangles": [
+        586,
+        146,
+        36
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "2d077e5836389dffbbcf2e26264dd1a16ea2ddd8b3268a36b6f1c0370407e47d",
+      "blend_sha256": "60b03a02b0a19d52d8b3acb6fee0e304bd0c67b2f3bed3c56e03e0a504e9946f",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/snakehead/fish.blend",
+      "game_glb_path": "game/assets/models/fish/snakehead.glb",
+      "evidence_path": "evidence/snakehead.md"
+    },
+    "spotted_eagle_ray": {
+      "chinese_name": "斑点鹰魟",
+      "real_length_cm": 200.0,
+      "triangles": 4916,
+      "lod_triangles": [
+        1228,
+        306,
+        152
+      ],
+      "logical_fins": 4,
+      "glb_sha256": "457c99c03783fd02b6a326329ffeb935b32ed17b4c50a3aa8b99c243a511d8b0",
+      "blend_sha256": "6a73b05ecf1c93818caa991a58023e3e53825cc590797909490d845c47e6e0f7",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/spotted_eagle_ray/fish.blend",
+      "game_glb_path": "game/assets/models/fish/spotted_eagle_ray.glb",
+      "evidence_path": "evidence/spotted_eagle_ray.md"
+    },
+    "swordfish": {
+      "chinese_name": "剑鱼",
+      "real_length_cm": 300.0,
+      "triangles": 6124,
+      "lod_triangles": [
+        764,
+        382,
+        94
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "f839b1eb14c4a5d1fd588793d7f853d6f8ca71b947afce8939572b152f623592",
+      "blend_sha256": "d373bf3bfafad97a879f1213ae6980e6267ec69eb5a75b1d0dcf296a638b25f9",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/swordfish/fish.blend",
+      "game_glb_path": "game/assets/models/fish/swordfish.glb",
+      "evidence_path": "evidence/swordfish.md"
+    },
+    "thresher_shark": {
+      "chinese_name": "长尾鲨",
+      "real_length_cm": 450.0,
+      "triangles": 7750,
+      "lod_triangles": [
+        1930,
+        482,
+        254
+      ],
+      "logical_fins": 5,
+      "glb_sha256": "f99254a597e9db862913ceb5fa23218801fdfd23c907f2347271834b0efd9bef",
+      "blend_sha256": "2002fdec3cb1efdc3945479eb32a5fd7da680acdec8019bff009515fc991187a",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/thresher_shark/fish.blend",
+      "game_glb_path": "game/assets/models/fish/thresher_shark.glb",
+      "evidence_path": "evidence/thresher_shark.md"
+    },
+    "tiger_shark": {
+      "chinese_name": "虎鲨",
+      "real_length_cm": 400.0,
+      "triangles": 7594,
+      "lod_triangles": [
+        1898,
+        474,
+        236
+      ],
+      "logical_fins": 5,
+      "glb_sha256": "f027d6fbbbc2b5a0e05ec1d7ac68f1aea68b93928a3421a3a04740412da7ef9c",
+      "blend_sha256": "5a64205bd0db24021404d8d834ebdf0b4977b8a378b3f4a598283f0e9edf8a1f",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/tiger_shark/fish.blend",
+      "game_glb_path": "game/assets/models/fish/tiger_shark.glb",
+      "evidence_path": "evidence/tiger_shark.md"
+    },
+    "whale_shark": {
+      "chinese_name": "鲸鲨",
+      "real_length_cm": 800.0,
+      "triangles": 10054,
+      "lod_triangles": [
+        2510,
+        1254,
+        626
+      ],
+      "logical_fins": 1,
+      "glb_sha256": "b32c41cc2fcbb949d60f82c34485cd4fa3ec25001fb0ca1e75ce95c605c260ce",
+      "blend_sha256": "d5d0681293e070cef6c6ea3c9d61e93238f2c215f5dc49ee7c7455aa8a0c2c0b",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/whale_shark/fish.blend",
+      "game_glb_path": "game/assets/models/fish/whale_shark.glb",
+      "evidence_path": "evidence/whale_shark.md"
+    },
+    "yellow_croaker": {
+      "chinese_name": "大黄鱼",
+      "real_length_cm": 60.0,
+      "triangles": 3918,
+      "lod_triangles": [
+        392
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "875e874748c380afa2254fda606b5c036f384aa469c8a6b119e37016307bdf6d",
+      "blend_sha256": "8452a069c3560304d0749249c966e1d6747569c02325fc687405b1190fa6d1ed",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/yellow_croaker/fish.blend",
+      "game_glb_path": "game/assets/models/fish/yellow_croaker.glb",
+      "evidence_path": "evidence/yellow_croaker.md"
+    },
+    "yellow_perch": {
+      "chinese_name": "黄鲈",
+      "real_length_cm": 30.0,
+      "triangles": 4528,
+      "lod_triangles": [
+        566,
+        140,
+        34
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "9e7bdde2a928598728c87b44d198e3f39ba1733c126f8fe365c60730ea03a4fd",
+      "blend_sha256": "ccab2cabbfb72c6ad66534210b1767e812bc62c9610e007416f9f0ae1ce72ae8",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/yellow_perch/fish.blend",
+      "game_glb_path": "game/assets/models/fish/yellow_perch.glb",
+      "evidence_path": "evidence/yellow_perch.md"
+    },
+    "yellowback_fusilier": {
+      "chinese_name": "黄背梅鲷",
+      "real_length_cm": 28.0,
+      "triangles": 4696,
+      "lod_triangles": [
+        556,
+        138,
+        38
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "d48ab0e7b37f5b4e39f84b43f6cce4f8305fe5954720113769c75f390a1a310d",
+      "blend_sha256": "e42bc9eade8c6fe3ee01718444f340757214cec2830a41b93ffb72d014e65004",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/yellowback_fusilier/fish.blend",
+      "game_glb_path": "game/assets/models/fish/yellowback_fusilier.glb",
+      "evidence_path": "evidence/yellowback_fusilier.md"
+    },
+    "yellowfin_tuna": {
+      "chinese_name": "黄鳍金枪鱼",
+      "real_length_cm": 180.0,
+      "triangles": 6192,
+      "lod_triangles": [
+        774,
+        386,
+        96
+      ],
+      "logical_fins": 7,
+      "glb_sha256": "749655b9e0387ba83458cb43925ae8ab3a1419dd47581280024cc439b46616ab",
+      "blend_sha256": "02d6176d8637bcf89294773fe45b586873d5b5e96f3871cf0c3d0c7bb891a50a",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/yellowfin_tuna/fish.blend",
+      "game_glb_path": "game/assets/models/fish/yellowfin_tuna.glb",
+      "evidence_path": "evidence/yellowfin_tuna.md"
+    },
+    "zander": {
+      "chinese_name": "梭鲈",
+      "real_length_cm": 50.0,
+      "triangles": 3816,
+      "lod_triangles": [
+        300
+      ],
+      "logical_fins": 8,
+      "glb_sha256": "c07a36549781b1da2fc8c6ce6fde30bb9c7da1a54945a097c3fa6435fb656369",
+      "blend_sha256": "52772b82dbded534ae9516e1eae84702aee930d079f39c49f7d12fa6cc179ed0",
+      "blend_path": "resources/volume-fish/pbr-84-catalog-20261208/source/zander/fish.blend",
+      "game_glb_path": "game/assets/models/fish/zander.glb",
+      "evidence_path": "evidence/zander.md"
+    }
+  }
+}

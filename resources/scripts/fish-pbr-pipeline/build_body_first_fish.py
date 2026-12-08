@@ -210,6 +210,7 @@ class FishContext:
         # Optional per-species painted lip-band polygons (`upper_outer/upper_inner`, `lower_inner/lower_outer` in side.png px!)
         lip_bands = self.extra_cfg.get("lip_bands") or self.meta.get("lip_bands")
         self.lip_band_mask_2d = None
+        self.lip_dome_2d = None
         if lip_bands and "upper_outer" in lip_bands and "upper_inner" in lip_bands:
             sr_im = load_image_rgba(donors_dir / "side_ref.png")
             sh_l, sw_l = sr_im.shape[:2]
@@ -221,13 +222,62 @@ class FishContext:
                 m_lo = rasterize_polygon_mask(sh_l, sw_l, lo_poly)
             self.lip_band_mask_2d = gaussian_blur_2d((m_up | m_lo).astype(np.float32), 1.05)
 
+            def _convex_lip_dome(mask_b: np.ndarray) -> np.ndarray:
+                if not np.any(mask_b):
+                    return np.zeros((sh_l, sw_l), dtype=np.float32)
+                ys_m, xs_m = np.where(mask_b)
+                y0, y1 = max(0, int(ys_m.min()) - 4), min(sh_l, int(ys_m.max()) + 5)
+                x0, x1 = max(0, int(xs_m.min()) - 4), min(sw_l, int(xs_m.max()) + 5)
+                sub = mask_b[y0:y1, x0:x1]
+                hh, ww = sub.shape
+                dist = np.where(sub, 999.0, 0.0).astype(np.float32)
+                for r in range(1, hh):
+                    dist[r, :] = np.minimum(dist[r, :], dist[r - 1, :] + 1.0)
+                for r in range(hh - 2, -1, -1):
+                    dist[r, :] = np.minimum(dist[r, :], dist[r + 1, :] + 1.0)
+                for c in range(1, ww):
+                    dist[:, c] = np.minimum(dist[:, c], dist[:, c - 1] + 1.0)
+                for c in range(ww - 2, -1, -1):
+                    dist[:, c] = np.minimum(dist[:, c], dist[:, c + 1] + 1.0)
+                # Diagonal chamfer refinement for smooth rounded cylindrical lip pillow
+                for r in range(1, hh):
+                    dist[r, 1:] = np.minimum(dist[r, 1:], dist[r - 1, :-1] + 1.414)
+                    dist[r, :-1] = np.minimum(dist[r, :-1], dist[r - 1, 1:] + 1.414)
+                for r in range(hh - 2, -1, -1):
+                    dist[r, 1:] = np.minimum(dist[r, 1:], dist[r + 1, :-1] + 1.414)
+                    dist[r, :-1] = np.minimum(dist[r, :-1], dist[r + 1, 1:] + 1.414)
+                d_peak = max(3.5, float(np.percentile(dist[sub], 92)))
+                t_arch = np.clip(dist / d_peak, 0.0, 1.0)
+                # Steep overhanging convex rise at outer lip margin + plump outward-rounded lip cushion!
+                dome_sub = np.where(sub, np.sin(0.5 * math.pi * (t_arch ** 0.58)), 0.0).astype(np.float32)
+                dome_sub = gaussian_blur_2d(dome_sub, 0.85)
+                out = np.zeros((sh_l, sw_l), dtype=np.float32)
+                out[y0:y1, x0:x1] = dome_sub
+                return out
+
+            self.lip_dome_2d = np.maximum(_convex_lip_dome(m_up), _convex_lip_dome(m_lo))
+
+        # SOP v4.0 HARD SCRIPT-LEVEL GATE:
+        # Refuse to build any bony fish without 2x-grid verified lip_bands (or explicit lipless_beak_override).
+        # Physically prevents regressing to old blind uncalibrated `closed_slit` hole-poking!
+        _mouth = self.meta.get("mouth", {})
+        _lipless_ok = bool(self.extra_cfg.get("lipless_beak_override", False) or _mouth.get("lipless_beak_override", False))
+        if not _lipless_ok:
+            if not (_mouth.get("mouth_verified") is True and _mouth.get("from_lip_bands") is True and self.lip_dome_2d is not None):
+                raise RuntimeError(
+                    f"SOP v4.0 HARD GATE [{self.meta.get('species', '?')}]: build_body_first_fish.py refuses unverified/blind mouth! "
+                    f"Required: mouth_verified=True, from_lip_bands=True, and valid 4-curve lip_bands (lip_dome_2d != None). "
+                    f"Run prepare_body_first_donors.py --prep-grid-only, mark lip_bands on head_lip_gill_grid_2x.png, re-run donors, then build."
+                )
+
     def sample_lip_band(self, px_val: float, py_val: float) -> float:
-        if self.lip_band_mask_2d is None:
+        src = self.lip_dome_2d if self.lip_dome_2d is not None else self.lip_band_mask_2d
+        if src is None:
             return 0.0
-        h, w = self.lip_band_mask_2d.shape
+        h, w = src.shape
         ix = int(np.clip(round(px_val), 0, w - 1))
         iy = int(np.clip(round(py_val), 0, h - 1))
-        return float(self.lip_band_mask_2d[iy, ix])
+        return float(src[iy, ix])
 
     def real_gill_x_at_z(self, z_val):
         if self.gill_z_pts is not None:
@@ -262,18 +312,49 @@ class FishContext:
 
 # ========================== STAGE 1: WATERTIGHT BODY + SCULPTED LIPS + SEPARATED JAWS ==========================
 
-def build_body_and_mouth(ctx: FishContext):
-    """Watertight 24-seg bare body locked to bare_side.png + local .obj full width profile,
+def get_budget_profile(species: str, tier_override: str = "auto") -> tuple[int, int, int, float, str]:
+    """Return (n_ang, n_rear, n_head, fin_scale, tier_name) from roster LOD0 budget."""
+    tier = tier_override
+    if tier == "auto":
+        roster_p = Path(__file__).resolve().parent / "expansion-80-roster-20261129.json"
+        hard_max = 5000
+        if roster_p.exists():
+            try:
+                roster = json.loads(roster_p.read_text())
+                for s in roster.get("species", []):
+                    if s.get("species") == species:
+                        hard_max = int(s.get("lod0_hard_max_tris", 5000))
+                        break
+            except Exception:
+                pass
+        if hard_max <= 5500:
+            tier = "schooling"
+        elif hard_max <= 8500:
+            tier = "predator"
+        else:
+            tier = "high"
+    if tier == "schooling":
+        return 28, 13, 9, 0.62, "schooling(<=5k)"
+    elif tier == "predator":
+        return 36, 17, 12, 0.78, "predator(<=8k)"
+    return 48, 26, 18, 1.00, "high(<=12k)"
+
+
+def build_body_and_mouth(ctx: FishContext, n_ang: int = 40, n_rear: int = 20, n_head: int = 14):
+    """Watertight bare body locked to bare_side.png + local .obj full width profile,
     with 3D sculpted rolled lips, 100% separated Upper & Lower Jaw Shells, and 3-ring hollow oral cavity!
     """
-    n_ang = 48
+    q = n_ang // 4
+    n_jaw_seg = n_ang // 2
+    n_jaw_pts = n_jaw_seg + 1
     thetas = np.linspace(0.0, 2.0 * math.pi, n_ang, endpoint=False)
 
     mouth = ctx.meta["mouth"]
     mouth_mode = mouth.get("mode", "closed_slit")
     mcx, mcy = float(mouth["corner_px"][0]), float(mouth["corner_px"][1])
     mtx, mty = float(mouth["tip_px"][0]), float(mouth["tip_px"][1])
-    mcx = float(np.clip(mcx, ctx.bx0 + 0.76 * ctx.body_len_px, ctx.bx1 - max(18.0, 0.024 * ctx.body_len_px)))
+    min_mcx_frac = 0.50 if mouth.get("from_lip_bands", False) else 0.76
+    mcx = float(np.clip(mcx, ctx.bx0 + min_mcx_frac * ctx.body_len_px, ctx.bx1 - max(18.0, 0.024 * ctx.body_len_px)))
 
     x_ped, _, _, _ = ctx.sample_bounds(ctx.bx0)
     x_snout, _, _, _ = ctx.sample_bounds(ctx.bx1)
@@ -344,8 +425,6 @@ def build_body_and_mouth(ctx: FishContext):
     x0, zt0, zb0, _ = ctx.sample_bounds(ctx.bx0)
     rear_center_idx = add_vert(Vector((x0 - 0.004, 0.0, 0.5 * (zt0 + zb0))), 0.0)
 
-    n_rear = 26
-    n_head = 18
     s_rear_arr = np.linspace(0.0, 1.0, n_rear)
     s_rear_arr = 0.78 * s_rear_arr + 0.22 * (0.5 - 0.5 * np.cos(math.pi * s_rear_arr))
     s_head_sub = np.linspace(0.055, 1.0, n_head - 1)
@@ -355,16 +434,42 @@ def build_body_and_mouth(ctx: FishContext):
     ring_uv_x = []  # strictly monotonic X for clean fold-free body_u UVs!
 
     # Real species vertical cross-section egg asymmetry from local .obj (>0 = narrower dorsal crown, fuller lower cheek & belly!)
-    egg_skew = float(ctx.meta.get("obj_stats", {}).get("egg_skew", 0.0))
+    egg_skew = float((ctx.meta.get("obj_stats") or {}).get("egg_skew", 0.0))
+    use_obj_cs = bool(ctx.extra_cfg.get("use_obj_cross_section", False))
+    obj_cs_raw = (ctx.meta.get("obj_stats") or {}).get("obj_cross_section") if use_obj_cs else None
+    if obj_cs_raw and "y_ratio" in obj_cs_raw:
+        _cs_s = np.asarray(obj_cs_raw["s_grid"], dtype=np.float64)
+        _cs_z = np.asarray(obj_cs_raw["zf_grid"], dtype=np.float64)
+        _cs_y = np.asarray(obj_cs_raw["y_ratio"], dtype=np.float64)
+    else:
+        _cs_s = _cs_z = _cs_y = None
+    disable_gill = bool(ctx.extra_cfg.get("disable_gill_step", False))
+    clavus_feather = bool(ctx.extra_cfg.get("clavus_rear_feather", False))
+    lip_bulge_scale = float(ctx.extra_cfg.get("lip_bulge_scale", 1.0))
+
+    def sample_obj_cs(s_u: float, zf: float) -> float:
+        ns, nz = _cs_y.shape
+        fs = float(np.clip(s_u, 0.0, 1.0)) * (ns - 1)
+        fz = float(np.clip(zf, 0.0, 1.0)) * (nz - 1)
+        i0 = min(ns - 2, max(0, int(fs)))
+        j0 = min(nz - 2, max(0, int(fz)))
+        ds = fs - i0
+        dz = fz - j0
+        v0 = _cs_y[i0, j0] * (1.0 - dz) + _cs_y[i0, j0 + 1] * dz
+        v1 = _cs_y[i0 + 1, j0] * (1.0 - dz) + _cs_y[i0 + 1, j0 + 1] * dz
+        return float(v0 * (1.0 - ds) + v1 * ds)
 
     def eval_ring_vertex(px_v: float, ai: int, si_global: int, is_head_plate: bool, bulge_fac: float):
         ct = math.cos(thetas[ai])
         st = math.sin(thetas[ai])
         x, z_top, z_bot, hw = ctx.sample_bounds(px_v)
-        # Smoothly feather peduncle thickness into caudal fin root blade (ZERO fat sausage step at tail base!)
-        if si_global <= 4:
+        # Smoothly feather peduncle thickness right into caudal fin root blade (ZERO rear step at tail base!)
+        if clavus_feather and si_global <= 6:
+            t_ped = si_global / 6.0
+            hw *= 0.06 + 0.94 * (t_ped ** 0.78)
+        elif si_global <= 4:
             t_ped = si_global / 4.0
-            hw *= 0.44 + 0.56 * (t_ped ** 0.75)
+            hw *= 0.24 + 0.76 * (t_ped ** 0.72)
         zc_nat = 0.5 * (z_top + z_bot)
         t_eq = float(smoothstep(mcx - 0.09 * ctx.body_len_px, mcx, px_v))
         z_eq_target = float(np.clip(mouth_z_corner, z_bot + 0.18 * (z_top - z_bot), z_top - 0.18 * (z_top - z_bot)))
@@ -373,21 +478,28 @@ def build_body_and_mouth(ctx: FishContext):
             vz = z_eq + (ct ** 0.92) * max(0.002, z_top - z_eq)
         else:
             vz = z_eq - ((-ct) ** 0.92) * max(0.002, z_eq - z_bot)
-        # Pure C-infinity lateral width modulated by local .obj egg cross-section (上窄下宽蛋形截面!)
-        egg_fac = 1.0 - egg_skew * ct * (0.72 + 0.28 * (1.0 - ct * ct))
-        vy = st * hw * egg_fac
+        if _cs_y is not None:
+            zf = float(np.clip((vz - z_bot) / max(1e-4, z_top - z_bot), 0.0, 1.0))
+            s_u = float(np.clip((px_v - ctx.bx0) / max(1.0, ctx.body_len_px), 0.0, 1.0))
+            yr = sample_obj_cs(s_u, zf)
+            vy = math.copysign(hw * yr, st) if abs(st) > 1e-6 else 0.0
+        else:
+            # Pure C-infinity lateral width modulated by local .obj egg cross-section (上窄下宽蛋形截面!)
+            egg_fac = 1.0 - egg_skew * ct * (0.72 + 0.28 * (1.0 - ct * ct))
+            vy = st * hw * egg_fac
 
         if is_head_plate:
             # Exact local-.obj opercular bulge: crisp overhanging crest -> rounded bevel peak -> smooth taper across cheek to 0.0!
-            fz = float(fade_z_ai[ai])
-            step_out = (0.082 * hw + 0.0028) * fz * (abs(st) ** 0.52)
-            vy += math.copysign(step_out * bulge_fac, st)
+            if not disable_gill:
+                fz = float(fade_z_ai[ai])
+                step_out = (0.042 * hw + 0.0018) * fz * (abs(st) ** 0.52)
+                vy += math.copysign(step_out * bulge_fac, st)
 
-            # Subtle 3D lip-band plate elevation where painted lip band extends behind mcx (anchovy / tigerfish!)
+            # Convex 3D lip-band cushion where painted lip band extends behind mcx (matches overhanging gill cover edge!)
             py_v = ctx.cy - vz * ctx.scale
             lb_w = ctx.sample_lip_band(px_v, py_v)
-            if lb_w > 0.02 and abs(st) > 0.15:
-                vy += math.copysign(0.0012 * lb_w * (abs(st) ** 0.65), st)
+            if lb_w > 0.02 and abs(st) > 0.12 and lip_bulge_scale > 0.0:
+                vy += math.copysign((0.0026 + 0.014 * hw) * lb_w * lip_bulge_scale * (abs(st) ** 0.58), st)
 
         jw = 0.0
         if is_head_plate and px_v >= mcx - 0.045 * ctx.body_len_px and ct < -0.22:
@@ -440,15 +552,16 @@ def build_body_and_mouth(ctx: FishContext):
     # Record exact sharp-crease edge pairs along `ring_gill_inner` (n_rear - 1) and `ring_gill_crest` (n_rear),
     # leaving `ring_gill_peak` (n_rear + 1) smooth so the 3mm rear opercular bevel catches front-side & rear-oblique light identically to local .obj!
     sharp_edge_pairs: set[tuple[int, int]] = set()
-    r_in = ring_indices[n_rear - 1]
-    r_out = ring_indices[n_rear]
-    for ai in range(n_ang):
-        aj = (ai + 1) % n_ang
-        if 0.5 * (fade_z_ai[ai] + fade_z_ai[aj]) > 0.08:
-            a1, b1 = r_in[ai], r_in[aj]
-            a2, b2 = r_out[ai], r_out[aj]
-            sharp_edge_pairs.add((min(a1, b1), max(a1, b1)))
-            sharp_edge_pairs.add((min(a2, b2), max(a2, b2)))
+    if not disable_gill:
+        r_in = ring_indices[n_rear - 1]
+        r_out = ring_indices[n_rear]
+        for ai in range(n_ang):
+            aj = (ai + 1) % n_ang
+            if 0.5 * (fade_z_ai[ai] + fade_z_ai[aj]) > 0.08:
+                a1, b1 = r_in[ai], r_in[aj]
+                a2, b2 = r_out[ai], r_out[aj]
+                sharp_edge_pairs.add((min(a1, b1), max(a1, b1)))
+                sharp_edge_pairs.add((min(a2, b2), max(a2, b2)))
 
     # Rear cap faces (outward -X winding)
     r0 = ring_indices[0]
@@ -479,21 +592,22 @@ def build_body_and_mouth(ctx: FishContext):
 
     # 2) SPLIT UPPER & LOWER JAW SHELLS WITH 3D SCULPTED ROLLED LIPS (真鲷-grade lip relief!)
     def upper_m_vv(m: int) -> float:
-        return 0.58 + 0.36 * ((m - 12) / 24.0)
+        return 0.58 + 0.36 * ((m - q) / float(n_jaw_seg))
 
     def lower_pair_vv(m: int):
-        if m < 12:
-            return 0.76 + 0.18 * (m / 12.0), 0.76 + 0.18 * ((m + 1) / 12.0)
-        return 0.22 + 0.18 * ((m - 12) / 12.0), 0.22 + 0.18 * ((m + 1 - 12) / 12.0)
+        if m < q:
+            return 0.76 + 0.18 * (m / float(q)), 0.76 + 0.18 * ((m + 1) / float(q))
+        return 0.22 + 0.18 * ((m - q) / float(q)), 0.22 + 0.18 * ((m + 1 - q) / float(q))
 
     last_ring = ring_indices[-1]
-    upper_arcs = [[last_ring[(36 + m) % n_ang] for m in range(25)]]
-    lower_arcs = [[last_ring[12 + m] for m in range(25)]]
+    upper_arcs = [[last_ring[(3 * q + m) % n_ang] for m in range(n_jaw_pts)]]
+    lower_arcs = [[last_ring[q + m] for m in range(n_jaw_pts)]]
 
     gap_ratio = float(mouth.get("gap_max_px", 0)) / ctx.body_len_px
     open_prof = np.asarray(mouth.get("open_profile", []), dtype=np.float32)
     has_open_prof = len(open_prof) >= 2 and mouth_mode in ("open_jaw", "anchovy_jaw", "subterminal_jaw")
-    is_fanged_open = (mouth_mode == "open_jaw") and (gap_ratio >= 0.045)
+    allow_fangs = bool(mouth.get("has_fangs", ctx.meta.get("has_fangs", ctx.species in ("goliath_tigerfish",))))
+    is_fanged_open = allow_fangs and (mouth_mode == "open_jaw") and (gap_ratio >= 0.045)
     n_jaw_st = 6 if is_fanged_open else 8
 
     upper_tip_px = float(mouth.get("upper_tip_px", [ctx.bx1, mty])[0])
@@ -502,6 +616,8 @@ def build_body_and_mouth(ctx: FishContext):
     lower_tip_px = max(mcx + 10.0, min(ctx.bx1, lower_tip_px))
     upper_tip_py = float(mouth.get("upper_tip_px", [ctx.bx1, mty])[1])
     lower_tip_py = float(mouth.get("lower_tip_px", [ctx.bx1, mty])[1])
+    is_billfish = (upper_tip_px - lower_tip_px) > 40.0
+    x_lower_tip = (lower_tip_px - ctx.cx) / ctx.scale
 
     def sample_jaw_bounds(px_st: float, is_upper: bool):
         # CRITICAL C1 HEAD-TO-SNOUT CONTINUITY FIX:
@@ -514,12 +630,15 @@ def build_body_and_mouth(ctx: FishContext):
                 _, z_lip = ctx.px_to_xz(px_st, y_u_bot)
                 t_o = float(smoothstep(mcx, float(open_prof[0, 0]) + 4.0, px_st))
                 z_lip = mouth_z_corner * (1.0 - t_o) + z_lip * t_o
+                # For overhanging billfish spears/swords (px_st past lower_tip_px), z_bot_st IS the true underside of the bill!
+                z_lip = max(z_lip, z_bot_st)
                 if is_fanged_open:
                     y_u_top = float(np.interp(px_st, open_prof[:, 0], open_prof[:, 3]))
                     _, z_crest_o = ctx.px_to_xz(px_st, y_u_top)
                     z_crest = max(z_crest_o, z_lip + 0.0035)
                 else:
-                    z_crest = max(z_top_st, z_lip + 0.0014)
+                    min_thick = 0.00045 if (is_billfish and px_st > lower_tip_px + 6.0) else 0.0014
+                    z_crest = max(z_top_st, z_lip + min_thick)
                 return x_st, z_lip, z_crest, hw_st
             else:
                 y_l_top = float(np.interp(px_st, open_prof[:, 0], open_prof[:, 2]))
@@ -534,8 +653,20 @@ def build_body_and_mouth(ctx: FishContext):
                     z_keel = min(z_bot_st, z_lip - 0.0014)
                 return x_st, z_lip, z_keel, hw_st
         else:
-            # Compact sculpted reef/bony fish mouth (e.g. blue_tang, red_seabream):
-            # Snug hairline lip contact from corners across front center (ZERO exposed brown oral strip at rest!)
+            # Compact sculpted or curved closed-slit bony fish mouth:
+            # Follow exact `slit_curve_pts` (derived from `upper_inner` & `lower_inner` lip lines!) when available!
+            slit_pts = mouth.get("slit_curve_pts", [])
+            if len(slit_pts) >= 2:
+                slit_arr = np.asarray(slit_pts, dtype=np.float64)
+                py_mid = float(np.interp(px_st, slit_arr[:, 0], slit_arr[:, 1]))
+                if is_upper:
+                    py_u = py_mid - 0.35
+                    _, z_lip = ctx.px_to_xz(px_st, py_u)
+                    return x_st, z_lip, max(z_top_st, z_lip + 0.0012), hw_st
+                else:
+                    py_l = py_mid + 0.35
+                    _, z_lip = ctx.px_to_xz(px_st, py_l)
+                    return x_st, z_lip, min(z_bot_st, z_lip - 0.0012), hw_st
             if is_upper:
                 t_m = float(np.clip((px_st - mcx) / max(1.0, upper_tip_px - mcx), 0.0, 1.0))
                 py_mid = 0.5 * (upper_tip_py + lower_tip_py) if abs(upper_tip_py - lower_tip_py) <= 3.0 else upper_tip_py
@@ -552,14 +683,12 @@ def build_body_and_mouth(ctx: FishContext):
                 return x_st, z_lip_clean, min(z_bot_st, z_lip_clean - 0.0012), hw_st
 
     # Build Upper Jaw Shell — C1-continuous with fuller cheek + TRUE 3D CARVED & EXTRUDED LIP BAND (立体裁切唇带, 真鲷标杆同款!)
-    # Stations k=5(0.82) -> k=6(0.855, carved front lip groove) -> k=7(0.935, extruded 3D lip band) -> k=8(1.00, lip rim),
-    # and angular indices m=0..3 / 12..9 trace the lateral extruded 3D lip band + sharp carved lip-line undercut!
     u_fracs = [0.18, 0.38, 0.58, 0.76, 0.90, 1.00] if is_fanged_open else [0.14, 0.30, 0.50, 0.70, 0.83, 0.87, 0.94, 1.00]
     _xs13 = np.arange(13, dtype=np.float64)
-    _xs25 = np.linspace(0.0, 12.0, 25)
-    lip_deg_profile = np.interp(_xs25, _xs13, [-90.0, -83.0, -75.5, -71.0, -52.0, -26.0, 0.0, 26.0, 52.0, 71.0, 75.5, 83.0, 90.0]).tolist()
-    lat_band_y = np.interp(_xs25, _xs13, [0.00035, 0.00125, 0.00095, -0.00030, 0.0, 0.0, 0.0, 0.0, 0.0, -0.00030, 0.00095, 0.00125, 0.00035]).tolist()
-    lat_band_z = np.interp(_xs25, _xs13, [0.0000, 0.00035, 0.00025, -0.00025, 0.0, 0.0, 0.0, 0.0, 0.0, -0.00025, 0.00025, 0.00035, 0.0000]).tolist()
+    _xs_jaw = np.linspace(0.0, 12.0, n_jaw_pts)
+    lip_deg_profile = np.interp(_xs_jaw, _xs13, [-90.0, -83.0, -75.5, -71.0, -52.0, -26.0, 0.0, 26.0, 52.0, 71.0, 75.5, 83.0, 90.0]).tolist()
+    lat_band_y = np.interp(_xs_jaw, _xs13, [0.00035, 0.00125, 0.00095, -0.00030, 0.0, 0.0, 0.0, 0.0, 0.0, -0.00030, 0.00095, 0.00125, 0.00035]).tolist()
+    lat_band_z = np.interp(_xs_jaw, _xs13, [0.0000, 0.00035, 0.00025, -0.00025, 0.0, 0.0, 0.0, 0.0, 0.0, -0.00025, 0.00025, 0.00035, 0.0000]).tolist()
 
     ulip_profile_xz = [(x_corner, mouth_z_corner)]
     llip_profile_xz = [(x_corner, mouth_z_corner)]
@@ -575,22 +704,29 @@ def build_body_and_mouth(ctx: FishContext):
             hw_here = max(hw_st * tip_round, 0.014)
         else:
             if k == n_jaw_st:
-                z_crest = z_ulip + 0.00025
-            elif k == n_jaw_st - 1:  # k=7: smooth front upper lip band roll (never overshoots z_crest!)
-                z_crest = min(z_crest, max(z_ulip + 0.0024, 0.42 * z_crest + 0.58 * z_ulip))
-            elif k == n_jaw_st - 2:  # k=6: subtle front upper lip-line step
-                z_crest = min(z_crest, max(z_ulip + 0.0032, 0.62 * z_crest + 0.38 * z_ulip))
-            # Silky continuous U-arc snout width taper (eliminates left/right hard square mouth corners!)
+                z_crest = min(z_crest, z_ulip + 0.00115)
+            elif k == n_jaw_st - 1:  # k=7: plump outward-convex front upper lip cushion
+                z_crest = min(z_crest, max(z_ulip + 0.0030, 0.48 * z_crest + 0.52 * z_ulip))
+            elif k == n_jaw_st - 2:  # k=6: smooth upper lip-line transition
+                z_crest = min(z_crest, max(z_ulip + 0.0036, 0.66 * z_crest + 0.34 * z_ulip))
+            # Silky continuous U-arc snout width taper (or crisp V-taper for pointed-rostrum / overhanging billfish!)
+            is_pointed_snout = bool(ctx.extra_cfg.get("pointed_snout", False)) or is_billfish
             u_tip = max(0.0, (fr - 0.58) / 0.42)
-            tip_round = math.sqrt(max(0.30, 1.0 - (u_tip ** 2.15) * 0.62))
-            hw_here = max(hw_st * tip_round, 0.0062)
+            if is_pointed_snout:
+                tip_round = max(0.18 if is_billfish else 0.22, 1.0 - (0.82 if is_billfish else 0.76) * (u_tip ** 1.15))
+                hw_floor_u = 0.0013 if is_billfish else 0.0018
+            else:
+                tip_round = math.sqrt(max(0.30, 1.0 - (u_tip ** 2.15) * 0.62))
+                hw_floor_u = 0.0062
+            hw_here = max(hw_st * tip_round, hw_floor_u)
 
         t_focus = 0.0 if (ctx.lip_band_mask_2d is not None) else float(smoothstep(0.0, 0.26, fr))
         band_env = 0.0 if (ctx.lip_band_mask_2d is not None) else (float(smoothstep(0.04, 0.22, fr)) * (1.0 - 0.55 * (fr ** 3)))
-        arc_depth_u = min(0.46 * hw_here, 0.36 * L_jaw_u)
+        is_pointed_snout = bool(ctx.extra_cfg.get("pointed_snout", False)) or is_billfish
+        arc_depth_u = min((0.14 if is_pointed_snout else 0.46) * hw_here, (0.10 if is_billfish else (0.14 if is_pointed_snout else 0.36)) * L_jaw_u)
         arc = []
-        for m in range(25):
-            ang_u = (m - 12) * (math.pi / 24.0)
+        for m in range(n_jaw_pts):
+            ang_u = (m - q) * (math.pi / float(n_jaw_seg))
             if is_fanged_open:
                 ct = math.cos(ang_u)
                 st = math.sin(ang_u)
@@ -613,29 +749,29 @@ def build_body_and_mouth(ctx: FishContext):
                 if recede > 1e-4:
                     _, z_ulip_v, z_crest_v, hw_v = sample_jaw_bounds(float(np.clip(ctx.cx + vx * ctx.scale, mcx, upper_tip_px)), True)
                     if k == n_jaw_st:
-                        z_crest_v = z_ulip_v + 0.00025
+                        z_crest_v = min(z_crest_v, z_ulip_v + 0.00115)
                     elif k == n_jaw_st - 1:
-                        z_crest_v = min(z_crest_v, max(z_ulip_v + 0.0024, 0.42 * z_crest_v + 0.58 * z_ulip_v))
+                        z_crest_v = min(z_crest_v, max(z_ulip_v + 0.0030, 0.48 * z_crest_v + 0.52 * z_ulip_v))
                     elif k == n_jaw_st - 2:
-                        z_crest_v = min(z_crest_v, max(z_ulip_v + 0.0032, 0.62 * z_crest_v + 0.38 * z_ulip_v))
-                    hw_use = hw_here * (1.0 - st * st) + max(hw_v * tip_round, 0.0062) * (st * st)
+                        z_crest_v = min(z_crest_v, max(z_ulip_v + 0.0036, 0.66 * z_crest_v + 0.34 * z_ulip_v))
+                    hw_use = hw_here * (1.0 - st * st) + max(hw_v * tip_round, 0.0018 if is_pointed_snout else 0.0062) * (st * st)
                 else:
                     z_ulip_v, z_crest_v, hw_use = z_ulip, z_crest, hw_here
                 vz = z_ulip_v + (ct ** 0.92) * max(0.0002, z_crest_v - z_ulip_v) + lat_band_z[m] * band_env
                 egg_u = 1.0 - egg_skew * ct * (0.72 + 0.28 * (1.0 - ct * ct))
                 lip_y_out = lat_band_y[m] * band_env + front_step_y
                 vy = st * (hw_use * egg_u + lip_y_out)
-            if ctx.lip_band_mask_2d is not None and abs(st) > 0.12:
+            if ctx.lip_band_mask_2d is not None and abs(st) > 0.08 and lip_bulge_scale > 0.0:
                 lb_w = ctx.sample_lip_band(ctx.cx + vx * ctx.scale, ctx.cy - vz * ctx.scale)
                 if lb_w > 0.02:
-                    vy += math.copysign(0.0012 * lb_w * (abs(st) ** 0.65) * (1.0 - 0.30 * (fr ** 4)), st)
+                    vy += math.copysign((0.0028 + 0.016 * hw_here) * lb_w * lip_bulge_scale * (abs(st) ** 0.55) * (1.0 - 0.18 * (fr ** 4)), st)
             arc.append(add_vert(Vector((vx, vy, vz)), 0.0))
         upper_arcs.append(arc)
 
     for k in range(len(upper_arcs) - 1):
         ua = upper_arcs[k]
         ub = upper_arcs[k + 1]
-        for m in range(24):
+        for m in range(n_jaw_seg):
             v_m, v_n = upper_m_vv(m), upper_m_vv(m + 1)
             ua_m, ua_n = body_u(verts[ua[m]].x), body_u(verts[ua[m + 1]].x)
             ub_m, ub_n = body_u(verts[ub[m]].x), body_u(verts[ub[m + 1]].x)
@@ -664,22 +800,29 @@ def build_body_and_mouth(ctx: FishContext):
             hw_here = max(hw_st * tip_round, 0.013) * 0.95
         else:
             if k == n_jaw_st:
-                z_keel = z_llip - 0.00025
+                z_keel = max(z_keel, z_llip - 0.00115)
             elif k == n_jaw_st - 1:
-                z_keel = max(z_keel, min(z_llip - 0.0023, 0.42 * z_keel + 0.58 * z_llip))
+                z_keel = max(z_keel, min(z_llip - 0.0029, 0.48 * z_keel + 0.52 * z_llip))
             elif k == n_jaw_st - 2:
-                z_keel = max(z_keel, min(z_llip - 0.0031, 0.62 * z_keel + 0.38 * z_llip))
+                z_keel = max(z_keel, min(z_llip - 0.0035, 0.66 * z_keel + 0.34 * z_llip))
             tuck = 1.0 - 0.045 * float(smoothstep(0.0, 0.55, fr))
+            is_pointed_snout = bool(ctx.extra_cfg.get("pointed_snout", False)) or is_billfish
             u_tip = max(0.0, (fr - 0.58) / 0.42)
-            tip_round = math.sqrt(max(0.30, 1.0 - (u_tip ** 2.15) * 0.62))
-            hw_here = max(hw_st * tip_round * tuck, 0.0058)
+            if is_pointed_snout:
+                tip_round = max(0.18 if is_billfish else 0.22, 1.0 - (0.80 if is_billfish else 0.76) * (u_tip ** 1.15))
+                hw_floor_l = 0.0018
+            else:
+                tip_round = math.sqrt(max(0.30, 1.0 - (u_tip ** 2.15) * 0.62))
+                hw_floor_l = 0.0058
+            hw_here = max(hw_st * tip_round * tuck, hw_floor_l)
 
         t_focus = 0.0 if (ctx.lip_band_mask_2d is not None) else float(smoothstep(0.0, 0.26, fr))
         band_env = 0.0 if (ctx.lip_band_mask_2d is not None) else (float(smoothstep(0.04, 0.22, fr)) * (1.0 - 0.55 * (fr ** 3)))
-        arc_depth_l = min(0.46 * hw_here, 0.36 * L_jaw_l)
+        is_pointed_snout = bool(ctx.extra_cfg.get("pointed_snout", False)) or is_billfish
+        arc_depth_l = min((0.15 if is_pointed_snout else 0.46) * hw_here, (0.14 if is_pointed_snout else 0.36) * L_jaw_l)
         arc = []
-        for m in range(25):
-            ang_u = (m - 12) * (math.pi / 24.0)
+        for m in range(n_jaw_pts):
+            ang_u = (m - q) * (math.pi / float(n_jaw_seg))
             if is_fanged_open:
                 ct = math.cos(ang_u)
                 st = -math.sin(ang_u)
@@ -700,22 +843,22 @@ def build_body_and_mouth(ctx: FishContext):
                 if recede > 1e-4:
                     _, z_llip_v, z_keel_v, hw_v = sample_jaw_bounds(float(np.clip(ctx.cx + vx * ctx.scale, mcx, lower_tip_px)), False)
                     if k == n_jaw_st:
-                        z_keel_v = z_llip_v - 0.00025
+                        z_keel_v = max(z_keel_v, z_llip_v - 0.00115)
                     elif k == n_jaw_st - 1:
-                        z_keel_v = max(z_keel_v, min(z_llip_v - 0.0023, 0.42 * z_keel_v + 0.58 * z_llip_v))
+                        z_keel_v = max(z_keel_v, min(z_llip_v - 0.0029, 0.48 * z_keel_v + 0.52 * z_llip_v))
                     elif k == n_jaw_st - 2:
-                        z_keel_v = max(z_keel_v, min(z_llip_v - 0.0031, 0.62 * z_keel_v + 0.38 * z_llip_v))
-                    hw_use = hw_here * (1.0 - st * st) + max(hw_v * tip_round * tuck, 0.0058) * (st * st)
+                        z_keel_v = max(z_keel_v, min(z_llip_v - 0.0035, 0.66 * z_keel_v + 0.34 * z_llip_v))
+                    hw_use = hw_here * (1.0 - st * st) + max(hw_v * tip_round * tuck, 0.0018 if is_pointed_snout else 0.0058) * (st * st)
                 else:
                     z_llip_v, z_keel_v, hw_use = z_llip, z_keel, hw_here
                 vz = z_llip_v - (ct ** 0.92) * max(0.0002, z_llip_v - z_keel_v) - lat_band_z[m] * band_env
                 egg_l = 1.0 + egg_skew * ct * (0.72 + 0.28 * (1.0 - ct * ct))
                 lip_y_out = lat_band_y[m] * band_env + front_step_y
                 vy = st * (hw_use * egg_l + lip_y_out)
-            if ctx.lip_band_mask_2d is not None and abs(st) > 0.12:
+            if ctx.lip_band_mask_2d is not None and abs(st) > 0.08 and lip_bulge_scale > 0.0:
                 lb_w = ctx.sample_lip_band(ctx.cx + vx * ctx.scale, ctx.cy - vz * ctx.scale)
                 if lb_w > 0.02:
-                    vy += math.copysign(0.0012 * lb_w * (abs(st) ** 0.65) * (1.0 - 0.30 * (fr ** 4)), st)
+                    vy += math.copysign((0.0028 + 0.016 * hw_here) * lb_w * lip_bulge_scale * (abs(st) ** 0.55) * (1.0 - 0.18 * (fr ** 4)), st)
             jw = jw_rim * (1.0 - ct) + jw_chin * ct
             arc.append(add_vert(Vector((vx, vy, vz)), jw))
         lower_arcs.append(arc)
@@ -723,7 +866,7 @@ def build_body_and_mouth(ctx: FishContext):
     for k in range(len(lower_arcs) - 1):
         la = lower_arcs[k]
         lb = lower_arcs[k + 1]
-        for m in range(24):
+        for m in range(n_jaw_seg):
             v_m, v_n = lower_pair_vv(m)
             la_m, la_n = body_u(verts[la[m]].x), body_u(verts[la[m + 1]].x)
             lb_m, lb_n = body_u(verts[lb[m]].x), body_u(verts[lb[m + 1]].x)
@@ -739,17 +882,17 @@ def build_body_and_mouth(ctx: FishContext):
     mouth_loop.append((upper_arcs[0][0], 0))  # Right mouth corner
     for k in range(1, n_jaw_st):
         mouth_loop.append((upper_arcs[k][0], +1))
-    for m in range(25):
+    for m in range(n_jaw_pts):
         mouth_loop.append((upper_arcs[n_jaw_st][m], +1))
     for k in range(n_jaw_st - 1, 0, -1):
-        mouth_loop.append((upper_arcs[k][24], +1))
-    mouth_loop.append((upper_arcs[0][24], 0))  # Left mouth corner
+        mouth_loop.append((upper_arcs[k][n_jaw_seg], +1))
+    mouth_loop.append((upper_arcs[0][n_jaw_seg], 0))  # Left mouth corner
     for k in range(1, n_jaw_st):
         mouth_loop.append((lower_arcs[k][0], -1))
-    for m in range(25):
+    for m in range(n_jaw_pts):
         mouth_loop.append((lower_arcs[n_jaw_st][m], -1))
     for k in range(n_jaw_st - 1, 0, -1):
-        mouth_loop.append((lower_arcs[k][24], -1))
+        mouth_loop.append((lower_arcs[k][n_jaw_seg], -1))
 
     n_loop = len(mouth_loop)
     mouth_ring0 = [vi for vi, _ in mouth_loop]
@@ -757,33 +900,50 @@ def build_body_and_mouth(ctx: FishContext):
     x_chamber_max = x_corner + 0.005
 
     oral_rings = []
-    # Ring 1: rounded inner lip rim rolling strictly into upper palate (+Z) / lower oral floor (-Z)!
+    # Ring 1: rounded inner lip rim strictly tucked INSIDE upper jaw crest & lower jaw keel
+    # (NEVER pokes above upper_arcs[n_jaw_st] z_crest = z_ulip + 0.00025 -> ZERO red snout tip on nile_perch/perch/grouper!)
     r_inner = []
     for vi, tag in mouth_loop:
         p = verts[vi]
         jw_p = vert_jaw_w[vi]
+        x_in = p.x - 0.0065
+        px_in = float(np.clip(ctx.cx + x_in * ctx.scale, mcx, ctx.bx1))
+        t_tip_p = float(smoothstep(x_snout - 0.025, x_snout - 0.002, p.x))
         if tag == +1:
-            r_inner.append(add_vert(Vector((p.x - 0.006, p.y * 0.78, p.z + 0.0005)), 0.0))
+            _, z_ul_in, z_cr_in, _ = sample_jaw_bounds(px_in, True)
+            if is_billfish and p.x > x_lower_tip + 0.004:
+                # Keep underside of projecting spear/sword flush inside the slim bill envelope (never poking downward!)
+                z_in = min(z_cr_in - 0.0003, max(p.z, z_ul_in + 0.0001))
+                r_inner.append(add_vert(Vector((p.x - 0.002, p.y * 0.55, z_in)), 0.0))
+            else:
+                z_safe_hi = min(z_cr_in - 0.0024, p.z - 0.0008 * t_tip_p)
+                z_in = min(p.z - 0.0003, z_safe_hi)
+                r_inner.append(add_vert(Vector((x_in, p.y * 0.72, z_in)), 0.0))
         elif tag == -1:
-            r_inner.append(add_vert(Vector((p.x - 0.006, p.y * 0.78, p.z - 0.0005)), jw_p))
+            _, z_ll_in, z_kl_in, _ = sample_jaw_bounds(px_in, False)
+            z_safe_lo = max(z_kl_in + 0.0024, p.z + 0.0008 * t_tip_p)
+            z_in = max(p.z + 0.0003, z_safe_lo)
+            r_inner.append(add_vert(Vector((x_in, p.y * 0.72, z_in)), jw_p))
         else:
-            r_inner.append(add_vert(Vector((p.x - 0.005, p.y * 0.74, p.z)), 0.25))
+            r_inner.append(add_vert(Vector((p.x - 0.0055, p.y * 0.72, p.z)), 0.25))
     oral_rings.append(r_inner)
 
-    # Ring 2: deep hollow oral chamber
+    # Ring 2: deep hollow oral chamber strictly clamped inside outer jaw envelope!
     r_chamber = []
     for vi, tag in mouth_loop:
         p = verts[vi]
         jw_p = vert_jaw_w[vi]
         x_ch = min(p.x - 0.020, x_chamber_max)
+        px_ch = float(np.clip(ctx.cx + x_ch * ctx.scale, ctx.bx0, ctx.bx1))
+        _, z_top_ch, z_bot_ch, _ = ctx.sample_bounds(px_ch)
         if tag == +1:
-            z_ch = max(p.z + 0.004, mouth_z_corner + 0.012)
-            r_chamber.append(add_vert(Vector((x_ch, p.y * 0.62, z_ch)), 0.0))
+            z_ch = min(max(p.z + 0.003, mouth_z_corner + 0.010), z_top_ch - 0.006)
+            r_chamber.append(add_vert(Vector((x_ch, p.y * 0.60, z_ch)), 0.0))
         elif tag == -1:
-            z_ch = min(p.z - 0.004, mouth_z_corner - 0.012)
-            r_chamber.append(add_vert(Vector((x_ch, p.y * 0.62, z_ch)), 0.55 * jw_p))
+            z_ch = max(min(p.z - 0.003, mouth_z_corner - 0.010), z_bot_ch + 0.006)
+            r_chamber.append(add_vert(Vector((x_ch, p.y * 0.60, z_ch)), 0.55 * jw_p))
         else:
-            r_chamber.append(add_vert(Vector((x_ch, p.y * 0.58, mouth_z_corner)), 0.15))
+            r_chamber.append(add_vert(Vector((x_ch, p.y * 0.56, mouth_z_corner)), 0.15))
     oral_rings.append(r_chamber)
 
     # Ring 3: dark throat
@@ -822,8 +982,7 @@ def build_body_and_mouth(ctx: FishContext):
 
     # 4) 3D Conical Predatory Fangs for wide-open toothed predators (e.g. goliath_tigerfish)
     # Upper fangs strictly rigid (jaw_w=0.0), lower fangs 100% bound to jaw_lower (jaw_w=1.0) so they interlock cleanly when biting!
-    gap_ratio = float(mouth.get("gap_max_px", 0)) / ctx.body_len_px
-    if mouth_mode == "open_jaw" and gap_ratio >= 0.045:
+    if is_fanged_open:
         gap_3d = float(mouth["gap_max_px"]) / ctx.scale
 
         def add_tooth(base_pt: Vector, tip_pt: Vector, r_base: float, jw_val: float):
@@ -850,16 +1009,16 @@ def build_body_and_mouth(ctx: FishContext):
 
         for k_st in (1, 2, 3, 4, 5):
             for sgn in (+1.0, -1.0):
-                pu = verts[upper_arcs[k_st][24 if sgn > 0 else 0]]
-                pl = verts[lower_arcs[k_st][0 if sgn > 0 else 24]]
+                pu = verts[upper_arcs[k_st][n_jaw_seg if sgn > 0 else 0]]
+                pl = verts[lower_arcs[k_st][0 if sgn > 0 else n_jaw_seg]]
                 tooth_h = gap_3d * (0.18 + 0.16 * (k_st / 5.0))
                 r_b = tooth_h * 0.22
                 add_tooth(Vector((pu.x, pu.y * 0.84, pu.z + 0.001)),
                           Vector((pu.x - 0.001, pu.y * 0.76, pu.z - tooth_h)), r_b, 0.0)
                 add_tooth(Vector((pl.x, pl.y * 0.84, pl.z - 0.001)),
                           Vector((pl.x - 0.001, pl.y * 0.76, pl.z + tooth_h * 0.90)),
-                          r_b * 0.92, vert_jaw_w[lower_arcs[k_st][0 if sgn > 0 else 24]])
-        for m_idx in (8, 16):
+                          r_b * 0.92, vert_jaw_w[lower_arcs[k_st][0 if sgn > 0 else n_jaw_seg]])
+        for m_idx in (n_jaw_seg // 3, (2 * n_jaw_seg) // 3):
             pu = verts[upper_arcs[n_jaw_st][m_idx]]
             pl = verts[lower_arcs[n_jaw_st][m_idx]]
             tooth_h = gap_3d * 0.30
@@ -872,7 +1031,7 @@ def build_body_and_mouth(ctx: FishContext):
     n_chk = (verts[d_tri[1]] - verts[d_tri[0]]).cross(verts[d_tri[2]] - verts[d_tri[0]])
     assert n_chk.z > 0.0, f"Trunk dorsal normal inverted! {n_chk}"
 
-    upper_lip_idx = upper_arcs[n_jaw_st][12]
+    upper_lip_idx = upper_arcs[n_jaw_st][q]
     return verts, faces, part_ids, face_uvs, vert_jaw_w, upper_lip_idx, (x_corner, mouth_z_corner, gill_px_base, ulip_profile_xz, llip_profile_xz, sharp_edge_pairs)
 
 
@@ -972,6 +1131,137 @@ def build_3d_eyes(ctx: FishContext, body_verts, body_faces):
     return verts, faces, uvs, normals, (eye_cx, eye_cz, r_eye, r_eye)
 
 
+def build_3d_barbels(ctx: FishContext):
+    """Build watertight tapered 3D tube barbels (part_id=14) traced from local .obj barbel islands.
+
+    Each entry in `config.json["barbels"]` specifies:
+      - `pts`: list of [x, y, z] 3D centerline points from root to tip (in normalized fish 3D coords)
+      - `r_base`, `r_tip`: radii at root and near-tip (closed conical point at tip + closed root cap!)
+      - `jaw_w`: 0.0 (maxillary/rostrum, rigid to body_00) or 1.0 (chin, moves with jaw_lower)
+      - `mirror`: bool (default True -> emits both +Y and mirrored -Y barbels)
+      - `n_sides`: int (default 5), `n_seg`: int (default 5), `root_embed`: float (default 0.004)
+    """
+    specs = ctx.extra_cfg.get("barbels", [])
+    if not specs:
+        return [], [], [], []
+
+    verts: list[Vector] = []
+    faces: list[tuple[int, int, int]] = []
+    uvs: list[tuple[float, float]] = []
+    jaw_ws: list[float] = []
+
+    def resample_polyline(pts_in: list[Vector], n_out: int) -> list[Vector]:
+        if len(pts_in) < 2:
+            return pts_in
+        dists = [0.0]
+        for a, b in zip(pts_in[:-1], pts_in[1:]):
+            dists.append(dists[-1] + (b - a).length)
+        tot = max(1e-6, dists[-1])
+        res = []
+        for k in range(n_out):
+            target = tot * (k / float(max(1, n_out - 1)))
+            seg = 0
+            while seg < len(dists) - 2 and dists[seg + 1] < target:
+                seg += 1
+            span = max(1e-6, dists[seg + 1] - dists[seg])
+            a_f = (target - dists[seg]) / span
+            res.append(pts_in[seg].lerp(pts_in[seg + 1], a_f))
+        return res
+
+    def emit_one_tube(pts_raw: list[Vector], r_base: float, r_tip: float, jw_val: float, n_sides: int, n_seg: int, root_embed: float, u_band: float):
+        if len(pts_raw) < 2:
+            return
+        p_ext = list(pts_raw)
+        if root_embed > 1e-5:
+            t0 = (p_ext[1] - p_ext[0])
+            if t0.length > 1e-6:
+                p_ext[0] = p_ext[0] - t0.normalized() * root_embed
+        pts = resample_polyline(p_ext, n_seg + 1)
+
+        # Parallel-transport right-handed frames (N, B, T) with N x B = T
+        tangents = []
+        for k in range(len(pts)):
+            if k == 0:
+                t = pts[1] - pts[0]
+            elif k == len(pts) - 1:
+                t = pts[-1] - pts[-2]
+            else:
+                t = pts[k + 1] - pts[k - 1]
+            tangents.append(t.normalized() if t.length > 1e-6 else Vector((1.0, 0.0, 0.0)))
+
+        t0 = tangents[0]
+        ref = Vector((1.0, 0.0, 0.0)) if abs(t0.x) < 0.85 else Vector((0.0, 0.0, 1.0))
+        n_cur = (ref - t0 * ref.dot(t0)).normalized()
+        frames = []
+        for k, tk in enumerate(tangents):
+            if k > 0:
+                n_proj = n_cur - tk * n_cur.dot(tk)
+                if n_proj.length > 1e-6:
+                    n_cur = n_proj.normalized()
+            bk = tk.cross(n_cur).normalized()
+            frames.append((n_cur.copy(), bk, tk))
+
+        # Rings for stations 0 .. n_seg - 1, then closed conical tip at station n_seg!
+        rings = []
+        for k in range(n_seg):
+            frac = k / float(n_seg)
+            r_k = r_base * ((1.0 - frac) ** 0.72) + r_tip * (frac ** 0.72)
+            nk, bk, _ = frames[k]
+            ring = []
+            v_uv = 0.03 + 0.14 * frac
+            for si in range(n_sides):
+                ang = 2.0 * math.pi * si / float(n_sides)
+                pt = pts[k] + (nk * math.cos(ang) + bk * math.sin(ang)) * r_k
+                ring.append(len(verts))
+                verts.append(pt)
+                uvs.append((u_band, v_uv))
+                jaw_ws.append(jw_val)
+            rings.append(ring)
+
+        # Closed root center cap (outward -T)
+        root_idx = len(verts)
+        verts.append(pts[0].copy())
+        uvs.append((u_band, 0.03))
+        jaw_ws.append(jw_val)
+        r0 = rings[0]
+        for si in range(n_sides):
+            sj = (si + 1) % n_sides
+            faces.append((root_idx, r0[sj], r0[si]))
+
+        # Side quads (outward +N)
+        for ra, rb in zip(rings[:-1], rings[1:]):
+            for si in range(n_sides):
+                sj = (si + 1) % n_sides
+                faces.append((ra[si], ra[sj], rb[sj]))
+                faces.append((ra[si], rb[sj], rb[si]))
+
+        # Closed pointed tip cap (outward +N/+T)
+        tip_idx = len(verts)
+        verts.append(pts[-1].copy())
+        uvs.append((u_band, 0.17))
+        jaw_ws.append(jw_val)
+        rl = rings[-1]
+        for si in range(n_sides):
+            sj = (si + 1) % n_sides
+            faces.append((rl[si], rl[sj], tip_idx))
+
+    for b_idx, bcfg in enumerate(specs):
+        pts_plus = [Vector((float(p[0]), float(p[1]), float(p[2]))) for p in bcfg["pts"]]
+        r_base = float(bcfg.get("r_base", 0.0045))
+        r_tip = float(bcfg.get("r_tip", 0.0012))
+        jw_val = float(bcfg.get("jaw_w", 0.0))
+        n_sides = int(bcfg.get("n_sides", 5))
+        n_seg = int(bcfg.get("n_seg", 5))
+        root_embed = float(bcfg.get("root_embed", 0.004))
+        u_band = 0.355 + (b_idx % 4) * 0.030
+        emit_one_tube(pts_plus, r_base, r_tip, jw_val, n_sides, n_seg, root_embed, u_band)
+        if bool(bcfg.get("mirror", True)):
+            pts_minus = [Vector((p.x, -p.y, p.z)) for p in pts_plus]
+            emit_one_tube(pts_minus, r_base, r_tip, jw_val, n_sides, n_seg, root_embed, u_band)
+
+    return verts, faces, uvs, jaw_ws
+
+
 # ========================== STAGE 3: REAL 3D VOLUMETRIC THICK FINS (CLOSED SOLID!) ==========================
 
 def build_volumetric_fin(
@@ -986,48 +1276,23 @@ def build_volumetric_fin(
     kind: str,
     side: float = 0.0,
 ):
-    """Build a CLOSED 3D VOLUMETRIC FIN (Left surface + Right surface + stitched solid perimeter edge!).
+    """Build a TRUE 100% SOLID CLOSED SILHOUETTE-CONFORMING 3D FIN SLAB (like local .obj / red_seabream / shark!).
 
-    Gives EVERY fin real anatomical 3D thickness (thick fin-ray base tapering smoothly to a crisp
-    rounded trailing edge — NEVER a 0-thickness flat paper sheet!) while preserving 100% pixel-exact
-    side silhouette and Side+Top pectoral sweep angle!
+    NO rectangular grid + alpha_scissor hollow cuts! The mesh boundary ITSELF traces the exact 2D fin silhouette:
+      - Caudal: row-wise [x_left(y) .. x_right(y)] -> handles BOTH forked sickle tails & rounded paddle tails 1:1!
+      - Dorsal / Dorsal2 / Adipose / Anal / Pectoral / Pelvic: column-wise [y_top(x) .. y_bot(x)] -> exact contour!
+    Full thickness matches red_seabream & local .obj exactly:
+      - Anatomical root (embedded in body): 4.4–5.2 mm (caudal root matches peduncle)
+      - Mid-blade: 1.8–2.6 mm (sleek solid airfoil, ZERO 20mm puffy pillow!)
+      - Outer perimeter rim: 0.8–0.9 mm closed solid stitched bevel walls all around (ZERO split sheets, ZERO alpha holes!)
     """
     x0, y0, x1, y1 = fin_info["bbox"]
     fh, fw = fin_rgba.shape[:2]
-    us = np.linspace(0.0, 1.0, nx + 1)
-    vs = np.linspace(0.0, 1.0, ny + 1)
-
     tx0, ty0, tw, th = tile_uv
     alpha = fin_rgba[:, :, 3]
-
-    # CRITICAL FIX: Compute interior distance (in pixels) to exact alpha silhouette (alpha <= 0.48)
-    # using pure-NumPy 2-pass Chamfer distance! Pinching half_t -> 0.0 right at the visible alpha rim
-    # WELDS the left & right faces into ONE SINGLE SEAMLESS TAPERED BLADE (ZERO split double caudal/fin sheets!!).
-    inside_a = alpha > 0.48
-    dist_px = np.where(inside_a, 999.0, 0.0).astype(np.float32)
-    # Forward & backward chamfer passes (8-connected Euclidean approximation, exact to <3%!)
-    for y_i in range(1, fh):
-        dist_px[y_i, :] = np.minimum(dist_px[y_i, :], dist_px[y_i - 1, :] + 1.0)
-    for y_i in range(fh - 2, -1, -1):
-        dist_px[y_i, :] = np.minimum(dist_px[y_i, :], dist_px[y_i + 1, :] + 1.0)
-    for x_i in range(1, fw):
-        dist_px[:, x_i] = np.minimum(dist_px[:, x_i], dist_px[:, x_i - 1] + 1.0)
-    for x_i in range(fw - 2, -1, -1):
-        dist_px[:, x_i] = np.minimum(dist_px[:, x_i], dist_px[:, x_i + 1] + 1.0)
-    # Second diagonal pass for smooth rounded distance contours
-    dist_px = gaussian_blur_2d(np.minimum(dist_px, 48.0), 1.5)
-    # Wider smooth taper band so thickness presses down cleanly BEFORE reaching the alpha=0.5 scissor contour!
-    pinch_width_px = max(12.0, min(fh, fw) * 0.16)
-
-    active_set = set()
-    for iy in range(ny):
-        for ix in range(nx):
-            px0 = int(us[ix] * (fw - 1))
-            px1 = min(fw, int(us[ix + 1] * (fw - 1)) + 2)
-            py0 = int(vs[iy] * (fh - 1))
-            py1 = min(fh, int(vs[iy + 1] * (fh - 1)) + 2)
-            if alpha[py0:py1, px0:px1].max() > 0.16:
-                active_set.add((ix, iy))
+    mask = alpha >= 0.45
+    if not np.any(mask):
+        mask = alpha > 0.20
 
     pec_3d = ctx.meta.get("pectoral_3d", {})
     _, _, _, hw_ped = ctx.sample_bounds(ctx.bx0)
@@ -1044,46 +1309,291 @@ def build_volumetric_fin(
         flank_y_root = hw_root * math.sqrt(max(0.18, 1.0 - z_rel * z_rel)) * 0.84
         side_reach = max(0.03, math.hypot(x_root - x_tip, z_root - z_tip))
         span_y_top = float(pec_3d.get("pec_span_y_over_L", 0.10))
-        span_y_target = float(np.clip(span_y_top, side_reach * 0.52, side_reach * 1.45))
+        if "pec_span_y_over_L_override" in ctx.extra_cfg:
+            span_y_target = float(ctx.extra_cfg["pec_span_y_over_L_override"])
+        else:
+            span_y_target = float(np.clip(span_y_top, side_reach * 0.52, side_reach * 1.45))
     elif kind == "pelvic":
         prx, pry = fin_info.get("root_px", [0.65 * x1 + 0.35 * x0, y0 + 6.0])
         x_root, z_root = ctx.px_to_xz(prx, pry)
         _, _, _, hw_root = ctx.sample_bounds(prx)
 
-    def center_pos_and_thickness(ix: int, iy: int) -> tuple[Vector, Vector, float, tuple[float, float]]:
-        """Return (center_xyz, thickness_normal_dir, half_thickness, uv)."""
-        u = float(us[ix])
-        v = float(vs[iy])
+    # 1) Build exact silhouette-conforming (nu+1) x (nv+1) normalized fin-pixel UV grid (U_grid, V_grid in [0..1])
+    use_row_grid = (fin_name == "caudal") or (fin_name == "pectoral" and bool(ctx.extra_cfg.get("pectoral_row_grid", False)))
+    if use_row_grid:
+        nu = max(5, int(round(nx * 0.58))) if fin_name == "caudal" else max(6, nx)
+        nv = max(10, int(round(ny * 0.80))) if fin_name == "caudal" else max(8, ny)
+        row_valid = np.where(mask.any(axis=1))[0]
+        ry0, ry1 = int(row_valid[0]), int(row_valid[-1])
+        ys_samp = np.linspace(ry0, ry1, nv + 1)
+        xL = np.zeros(nv + 1, dtype=np.float64)
+        xR = np.zeros(nv + 1, dtype=np.float64)
+        for iy, yf in enumerate(ys_samp):
+            yi = int(np.clip(round(yf), 0, fh - 1))
+            xs_r = np.where(mask[yi, :])[0]
+            if len(xs_r) == 0:
+                xs_r = np.where(mask[max(0, yi - 2):min(fh, yi + 3), :].any(axis=0))[0]
+            if len(xs_r) >= 2:
+                xL[iy], xR[iy] = float(xs_r[0]), float(xs_r[-1])
+            elif len(xs_r) == 1:
+                xL[iy], xR[iy] = max(0.0, float(xs_r[0]) - 1.0), min(float(fw - 1), float(xs_r[0]) + 1.0)
+            else:
+                xL[iy], xR[iy] = float(fw) * 0.5, float(fw) * 0.5 + 2.0
+        # Ensure minimum 2px horizontal span so lobe tips never collapse
+        mid_x = 0.5 * (xL + xR)
+        half_x = np.maximum(1.5, 0.5 * (xR - xL))
+        xL, xR = np.clip(mid_x - half_x, 0.0, fw - 1.0), np.clip(mid_x + half_x, 0.0, fw - 1.0)
+        U_grid = np.zeros((nv + 1, nu + 1), dtype=np.float64)
+        V_grid = np.zeros((nv + 1, nu + 1), dtype=np.float64)
+        for iy in range(nv + 1):
+            t_u = np.linspace(0.0, 1.0, nu + 1)
+            U_grid[iy, :] = (xL[iy] + t_u * (xR[iy] - xL[iy])) / max(1.0, float(fw - 1))
+            V_grid[iy, :] = ys_samp[iy] / max(1.0, float(fh - 1))
+    else:
+        # Column-wise exact silhouette for dorsal, dorsal2, adipose, anal, pectoral, pelvic!
+        nu = max(12, nx) if fin_name in ("dorsal", "anal") else max(9, nx)
+        nv = max(3, ny - 1)
+        col_valid = np.where(mask.any(axis=0))[0]
+        cx0, cx1 = int(col_valid[0]), int(col_valid[-1])
+        xs_samp = np.linspace(cx0, cx1, nu + 1)
+        # Snap nearest interior column directly onto the true sharp peak/tip of dorsal, dorsal2, adipose, anal, pelvic
+        # so narrow tall peaks (e.g. yellowfin_tuna dorsal2 peak, sharp pelvic tips) are NEVER flat-topped!
+        if nu >= 4 and (cx1 - cx0) >= 6:
+            peak_x = None
+            if fin_name in ("dorsal", "dorsal2", "adipose"):
+                ys_all, xs_all = np.where(mask)
+                if len(ys_all):
+                    top_y = int(ys_all.min())
+                    peak_x = float(np.median(xs_all[ys_all <= top_y + 1]))
+            elif fin_name in ("anal", "anal2", "pelvic"):
+                ys_all, xs_all = np.where(mask)
+                if len(ys_all):
+                    bot_y = int(ys_all.max())
+                    peak_x = float(np.median(xs_all[ys_all >= bot_y - 1]))
+            if peak_x is not None and (cx0 + 1.5) < peak_x < (cx1 - 1.5):
+                k_near = int(np.argmin(np.abs(xs_samp[1:-1] - peak_x))) + 1
+                xs_samp[k_near] = peak_x
+                xs_samp = np.sort(xs_samp)
+        yT = np.zeros(nu + 1, dtype=np.float64)
+        yB = np.zeros(nu + 1, dtype=np.float64)
+        for ix, xf in enumerate(xs_samp):
+            xi = int(np.clip(round(xf), 0, fw - 1))
+            ys_c = np.where(mask[:, xi])[0]
+            if len(ys_c) == 0:
+                ys_c = np.where(mask[:, max(0, xi - 2):min(fw, xi + 3)].any(axis=1))[0]
+            if len(ys_c) >= 2:
+                yT[ix], yB[ix] = float(ys_c[0]), float(ys_c[-1])
+            elif len(ys_c) == 1:
+                yT[ix], yB[ix] = max(0.0, float(ys_c[0]) - 1.0), min(float(fh - 1), float(ys_c[0]) + 1.0)
+            else:
+                yT[ix], yB[ix] = float(fh) * 0.5, float(fh) * 0.5 + 2.0
+        mid_y = 0.5 * (yT + yB)
+        half_y = np.maximum(1.5, 0.5 * (yB - yT))
+        yT, yB = np.clip(mid_y - half_y, 0.0, fh - 1.0), np.clip(mid_y + half_y, 0.0, fh - 1.0)
+        U_grid = np.zeros((nv + 1, nu + 1), dtype=np.float64)
+        V_grid = np.zeros((nv + 1, nu + 1), dtype=np.float64)
+        for ix in range(nu + 1):
+            t_v = np.linspace(0.0, 1.0, nv + 1)
+            U_grid[:, ix] = xs_samp[ix] / max(1.0, float(fw - 1))
+            V_grid[:, ix] = (yT[ix] + t_v * (yB[ix] - yT[ix])) / max(1.0, float(fh - 1))
+
+    # 2) Evaluate 3D center position, blade normal, and EXACT local-.OBJ proportional multi-point thickness!
+    # User spec: match local .obj's multi-point (front/mid/rear x root/mid/tip) fin-to-body width ratio
+    # `t_fin_ours(u, v) = (t_fin_obj(u, v) / W_body_max_obj) * W_body_max_ours`!
+    W_body_max_ours = float(2.0 * np.max(ctx.top_hw_pts[:, 1]) / max(ctx.scale, 1e-4))
+    fin_ratios_all = (ctx.meta.get("obj_stats") or {}).get("fin_thickness_ratios", {}) or {}
+
+    def _get_fin_grid(fn: str) -> tuple[np.ndarray | None, float]:
+        if fn in fin_ratios_all:
+            return np.asarray(fin_ratios_all[fn], dtype=np.float64), 1.0
+        if fn in ("dorsal2", "adipose") and "dorsal" in fin_ratios_all:
+            return np.asarray(fin_ratios_all["dorsal"], dtype=np.float64), 0.85
+        if fn == "pelvic":
+            if "pectoral" in fin_ratios_all:
+                return np.asarray(fin_ratios_all["pectoral"], dtype=np.float64), 0.82
+            if "anal" in fin_ratios_all:
+                return np.asarray(fin_ratios_all["anal"], dtype=np.float64), 0.85
+        if fn == "pectoral" and "dorsal" in fin_ratios_all:
+            return np.asarray(fin_ratios_all["dorsal"], dtype=np.float64), 0.90
+        return None, 1.0
+
+    ratio_grid, ratio_scale = _get_fin_grid(fin_name)
+
+    def sample_obj_ht(t_span_tip: float, t_long: float, fallback_ht: float) -> float:
+        """Bilinearly sample 3x3 (root/mid/tip x col0/col1/col2) local-.OBJ ratio grid -> half-thickness ht."""
+        if ratio_grid is None or ratio_grid.shape != (3, 3):
+            return fallback_ht
+        rs = float(np.clip(t_span_tip, 0.0, 1.0)) * 2.0
+        cs = float(np.clip(t_long, 0.0, 1.0)) * 2.0
+        r0 = min(1, int(math.floor(rs)))
+        c0 = min(1, int(math.floor(cs)))
+        fr = rs - r0
+        fc = cs - c0
+        val = (
+            ratio_grid[r0, c0] * (1.0 - fr) * (1.0 - fc)
+            + ratio_grid[r0, c0 + 1] * (1.0 - fr) * fc
+            + ratio_grid[r0 + 1, c0] * fr * (1.0 - fc)
+            + ratio_grid[r0 + 1, c0 + 1] * fr * fc
+        )
+        return float(0.5 * val * ratio_scale * W_body_max_ours)
+
+    # Pure-NumPy interior alpha-cutout proximity check:
+    # Only pinch thickness at interior concave transparent valleys (e.g. sickle notches / serrated dorsal valleys)
+    # so alpha_scissor NEVER reveals a hollow split gap while solid blades keep 100% OBJ-matched thickness!
+    def near_interior_cutout(u_n: float, v_n: float) -> float:
+        """Return 0.0 inside deep opaque fin interior, 1.0 right on/in an interior transparent cutout pixel."""
+        ix_p = int(np.clip(round(u_n * (fw - 1)), 0, fw - 1))
+        iy_p = int(np.clip(round(v_n * (fh - 1)), 0, fh - 1))
+        r_chk = 3
+        y_a, y_b = max(0, iy_p - r_chk), min(fh, iy_p + r_chk + 1)
+        x_a, x_b = max(0, ix_p - r_chk), min(fw, ix_p + r_chk + 1)
+        patch = mask[y_a:y_b, x_a:x_b]
+        frac_opaq = float(np.mean(patch)) if patch.size else 1.0
+        if not mask[iy_p, ix_p]:
+            return 1.0
+        return float(np.clip((0.88 - frac_opaq) / 0.50, 0.0, 1.0))
+
+    def eval_node(ix: int, iy: int) -> tuple[Vector, Vector, float, tuple[float, float]]:
+        u = float(U_grid[iy, ix])
+        v = float(V_grid[iy, ix])
         px = x0 + u * (x1 - x0)
         py = y0 + v * (y1 - y0)
         x, z = ctx.px_to_xz(px, py)
-        uv_u = tx0 + (0.02 + 0.96 * u) * tw
-        uv_v = ty0 + (0.02 + 0.96 * (1.0 - v)) * th
+
+        tu = ix / float(nu)  # 0..1 along grid columns
+        tv = iy / float(nv)  # 0..1 along grid rows
+        is_perim = (ix == 0 or ix == nu or iy == 0 or iy == nv)
+        # For smooth-margined solid fins (caudal, pectoral, pelvic), pull perimeter UV slightly inward
+        # toward the solid interior (alpha=1.0) so alpha_scissor NEVER clips closed perimeter walls in top view!
+        u_uv, v_uv = u, v
+        if is_perim and fin_name in ("caudal", "pectoral", "pelvic"):
+            ix_in = min(nu, max(0, ix + (1 if ix == 0 else (-1 if ix == nu else 0))))
+            iy_in = min(nv, max(0, iy + (1 if iy == 0 else (-1 if iy == nv else 0))))
+            u_tgt, v_tgt = float(U_grid[iy_in, ix_in]), float(V_grid[iy_in, ix_in])
+            ix_t = int(np.clip(round(u_tgt * (fw - 1)), 0, fw - 1))
+            iy_t = int(np.clip(round(v_tgt * (fh - 1)), 0, fh - 1))
+            if fin_rgba[iy_t, ix_t, 3] >= 0.85:
+                du_s, dv_s = (u_tgt - u) * (fw - 1), (v_tgt - v) * (fh - 1)
+                dist_px = max(1e-4, math.hypot(du_s, dv_s))
+                # Pull 3.0px inward along grid interior direction (capped to 45% of one cell)
+                step_f = min(0.45, 3.0 / dist_px)
+                u_uv = float(np.clip(u + (u_tgt - u) * step_f, 0.0, 1.0))
+                v_uv = float(np.clip(v + (v_tgt - v) * step_f, 0.0, 1.0))
+                ix_c = int(np.clip(round(u_uv * (fw - 1)), 0, fw - 1))
+                iy_c = int(np.clip(round(v_uv * (fh - 1)), 0, fh - 1))
+                if fin_rgba[iy_c, ix_c, 3] < 0.85:
+                    u_uv = 0.55 * u_uv + 0.45 * u_tgt
+                    v_uv = 0.55 * v_uv + 0.45 * v_tgt
+
+        uv_u = tx0 + (0.02 + 0.96 * u_uv) * tw
+        uv_v = ty0 + (0.02 + 0.96 * (1.0 - v_uv)) * th
+        cut_w = 0.0 if is_perim else near_interior_cutout(u, v)
 
         if kind == "median":
-            # Measure normalized distance from anatomical root (0=root, 1=outer tip!)
             if fin_name == "caudal":
-                # Plunge root 30% (u -> 1) an extra +9mm deep inside the 3D peduncle while keeping u < 0.70 (fork & tips) 100% locked!
-                x += 0.009 * float(smoothstep(0.70, 1.0, u))
-                t_tip = float(np.clip(1.0 - u, 0.0, 1.0))  # right u=1 is peduncle root, left u=0 is tail tip
-                # Match peduncle thickness at root, then press down smoothly by mid-fin ((1-t)^2.85) -> ZERO distal bloat!
-                ht_root = float(np.clip(hw_ped * 0.78, 0.0058, 0.0135))
-                ht_tip = 0.0005
-                edge_ray = 1.0 + 0.18 * abs(2.0 * v - 1.0)
-                ht = (ht_tip + (ht_root - ht_tip) * ((1.0 - t_tip) ** 2.85)) * edge_ray
+                # Plunge ONLY the submerged peduncle center root slightly forward (keep exposed upper/lower leading edges 1:1 locked!)
+                _, z_pt_x, z_pb_x, _ = ctx.sample_bounds(ctx.bx0)
+                in_ped_z = float(smoothstep(z_pb_x - 0.010, z_pb_x + 0.008, z)) * (1.0 - float(smoothstep(z_pt_x - 0.008, z_pt_x + 0.010, z)))
+                x += 0.008 * float(smoothstep(0.75, 1.0, u)) * in_ped_z
+                t_tip = float(np.clip(1.0 - tu, 0.0, 1.0))  # tu=1 is peduncle root, tu=0 is fork/lobe tip
+                ht_root_fb = float(np.clip(hw_ped * 0.62, 0.0032, 0.0068))
+                ht_fb = 0.0006 + (ht_root_fb - 0.0006) * ((1.0 - t_tip) ** 1.85)
+                # Col 0=bottom lobe (tv=1), Col 1=center fork (tv=0.5), Col 2=top lobe (tv=0)
+                ht_obj = sample_obj_ht(t_tip, 1.0 - tv, ht_fb)
+                # True hydrofoil caudal profile: sturdy anterior root, slimmed mid-blade,
+                # decisive rearward knife taper (`t_tip -> 1`) AND inward top/bottom lobe margin pinch (`tv -> 0, 1`)!
+                rear_taper = 1.0 - 0.78 * (t_tip ** 1.30)
+                rim_y = 0.24 + 0.76 * (math.sin(tv * math.pi) ** 0.60)
+                ht = ht_obj * 0.76 * rear_taper * rim_y
+                if t_tip < 0.28:
+                    root_blend = (1.0 - t_tip / 0.28) ** 1.35
+                    ht = max(ht, hw_ped * 0.56 * root_blend * (0.32 + 0.68 * (math.sin(tv * math.pi) ** 0.55)))
+                if cut_w > 0.0:
+                    ht = ht * (1.0 - cut_w) + min(ht, 0.00045) * cut_w
+                # Hard razor ceiling right on the rear trailing edge & outer lobe tips
+                if t_tip > 0.85:
+                    ht = min(ht, 0.00048)
+                if t_tip >= 0.99 or tv <= 0.01 or tv >= 0.99:
+                    ht = min(ht, 0.00030)
+                ht = float(np.clip(ht, 0.00024, 0.0078))
             elif fin_name in ("dorsal", "adipose", "dorsal2"):
-                t_tip = float(np.clip(1.0 - v, 0.0, 1.0))  # bottom v=1 is back root, top v=0 is dorsal tip
-                lead_boost = 1.0 + 0.35 * (u ** 1.2)  # anterior dorsal spines are thicker!
-                ht_root = 0.0065 if fin_name == "dorsal" else 0.0045
-                ht_tip = 0.0012
-                ht = (ht_tip + (ht_root - ht_tip) * ((1.0 - t_tip) ** 1.25)) * lead_boost
+                # Plunge ONLY genuine back-root vertices (strictly near body_top contour, never free-hanging tips!)
+                _, z_bt_x, _, _ = ctx.sample_bounds(float(np.clip(px, ctx.bx0, ctx.bx1)))
+                near_back = 1.0 - float(smoothstep(0.006, 0.020, abs(z - z_bt_x)))
+                z -= 0.0045 * float(smoothstep(0.55, 1.0, tv)) * near_back
+                t_tip = float(np.clip(1.0 - tv, 0.0, 1.0))  # tv=1 is back root, tv=0 is dorsal tip
+                ht_fb = 0.0005 + (0.0036 - 0.0005) * ((1.0 - t_tip) ** 1.5)
+                # Col 0=rear (tu=0), Col 1=mid (tu=0.5), Col 2=front (tu=1)
+                ht = sample_obj_ht(t_tip, tu, ht_fb)
+                # True hydrofoil taper to razor knife-edge along free dorsal crest & outer margins (matches local .obj!)
+                if t_tip > 0.72:
+                    ht *= 1.0 - 0.68 * ((t_tip - 0.72) / 0.28)
+                if tv == 0.0:
+                    ht = min(ht, 0.00026)
+                if (tu == 0.0 or tu == 1.0) and t_tip > 0.15:
+                    ht = min(ht, 0.00032)
+                if cut_w > 0.0:
+                    ht = ht * (1.0 - cut_w) + min(ht, 0.00030) * cut_w
+                ht = float(np.clip(ht, 0.00018, 0.0095))
             else:  # anal
-                t_tip = float(np.clip(v, 0.0, 1.0))  # top v=0 is belly root, bottom v=1 is anal tip
-                lead_boost = 1.0 + 0.30 * (u ** 1.2)
-                ht = (0.0012 + (0.0058 - 0.0012) * ((1.0 - t_tip) ** 1.25)) * lead_boost
+                # Plunge ONLY genuine belly-root vertices (strictly near body_bot contour -> NEVER yanks sickle tips like goliath_tigerfish!)
+                _, _, z_bb_x, _ = ctx.sample_bounds(float(np.clip(px, ctx.bx0, ctx.bx1)))
+                near_belly = 1.0 - float(smoothstep(0.006, 0.020, abs(z - z_bb_x)))
+                z += 0.0075 * float(smoothstep(0.55, 1.0, 1.0 - tv)) * near_belly
+                t_tip = float(np.clip(tv, 0.0, 1.0))  # tv=0 is belly root, tv=1 is anal tip
+                ht_fb = 0.0005 + (0.0034 - 0.0005) * ((1.0 - t_tip) ** 1.5)
+                ht = sample_obj_ht(t_tip, tu, ht_fb)
+                if t_tip > 0.72:
+                    ht *= 1.0 - 0.68 * ((t_tip - 0.72) / 0.28)
+                if tv == 1.0:
+                    ht = min(ht, 0.00026)
+                if (tu == 0.0 or tu == 1.0) and t_tip > 0.15:
+                    ht = min(ht, 0.00032)
+                if cut_w > 0.0:
+                    ht = ht * (1.0 - cut_w) + min(ht, 0.00030) * cut_w
+                ht = float(np.clip(ht, 0.00018, 0.0090))
             return Vector((x, 0.0, z)), Vector((0.0, 1.0, 0.0)), ht, (uv_u, uv_v)
 
         elif kind == "pectoral":
+            if bool(ctx.extra_cfg.get("pectoral_seat_on_flank", False)):
+                # Full-chord flank-seated pectoral (use with pectoral_row_grid=true for downward sickle pectorals!):
+                # iy=0 (tv=0) is the EXACT top root chord; iy=nv (tv=1) is the sharp bottom tip!
+                lift_z = float(ctx.extra_cfg.get("pectoral_lift_z_px", 18.0)) / ctx.scale
+                z_use = z + lift_z * ((1.0 - min(1.0, tv / 0.38)) ** 1.45)
+                # Evaluate hull flank width at the lifted root height (constant along tv -> ZERO S-kink in Front view!)
+                _, zt_l, zb_l, hw_l = ctx.sample_bounds(float(np.clip(px, ctx.bx0, ctx.bx1)))
+                zc_l = 0.5 * (zt_l + zb_l)
+                zh_l = max(0.012, 0.5 * (zt_l - zb_l))
+                z_top_row = ctx.px_to_xz(px, float(y0))[1] + lift_z
+                zr_top = float(np.clip((z_top_row - zc_l) / zh_l, -0.94, 0.94))
+                flank_y_top = hw_l * math.sqrt(max(0.10, 1.0 - zr_top * zr_top))
+                t_span = float(np.clip(tv, 0.0, 1.0))
+                y_root_here = max(0.003, flank_y_top - 0.0055)
+                y_tip_here = max(y_root_here + 0.020, flank_y_top + span_y_target)
+                camber = 0.003 * math.sin(t_span * math.pi)
+                y_out = y_root_here + (y_tip_here - y_root_here) * (t_span ** 0.88) + camber
+                y = side * y_out
+                z = z_use
+                ray_dx = max(1e-4, x_root - x_tip)
+                ray_dz = z_tip - z_root
+                n_blade = Vector((1.0, 0.0, 0.0)).cross(Vector((-ray_dx, side * span_y_target, ray_dz)))
+                if n_blade.length < 1e-4:
+                    n_blade = Vector((0.0, side, 0.0))
+                else:
+                    n_blade.normalize()
+                if n_blade.y * (side if side != 0 else 1.0) < 0:
+                    n_blade = -n_blade
+                ht_fb = 0.0004 + (0.0034 - 0.0004) * ((1.0 - t_span) ** 1.45)
+                ht = sample_obj_ht(t_span, tu, ht_fb)
+                if t_span > 0.68:
+                    ht *= 1.0 - 0.75 * ((t_span - 0.68) / 0.32)
+                if tv == 1.0 or (tu == 0.0 and t_span > 0.12) or (tu == 1.0 and t_span > 0.20):
+                    ht = min(ht, 0.00024)
+                if cut_w > 0.0:
+                    ht = ht * (1.0 - cut_w) + min(ht, 0.00026) * cut_w
+                ht = float(np.clip(ht, 0.00018, 0.0080))
+                return Vector((x, y, z)), n_blade, ht, (uv_u, uv_v)
+
             dx = x_root - x
             dz = z - z_root
             t_along = float(np.clip(math.hypot(max(0.0, dx), dz) / side_reach, 0.0, 1.25))
@@ -1091,125 +1601,124 @@ def build_volumetric_fin(
             ray_dz = z_tip - z_root
             ray_len = max(1e-4, math.hypot(ray_dx, ray_dz))
             chord_perp = float(np.clip(((x - x_root) * (-ray_dz) + (z - z_root) * (-ray_dx)) / (ray_len * max(0.04, side_reach * 0.55)), -0.75, 0.75))
-            camber = 0.009 * math.sin(min(1.0, t_along) * math.pi)
-            roll_y = 0.24 * span_y_target * chord_perp * smoothstep(0.08, 0.45, t_along)
+            camber = 0.007 * math.sin(min(1.0, t_along) * math.pi)
+            roll_y = 0.22 * span_y_target * chord_perp * smoothstep(0.08, 0.45, t_along)
             if dx < 0.0:
                 y_out = max(0.004, flank_y_root - (-dx) * 0.45)
             else:
                 y_out = max(flank_y_root * 0.80, flank_y_root + (t_along ** 0.90) * span_y_target + camber + roll_y)
             y = side * y_out
-            # Local blade thickness normal (perpendicular to swept pectoral plane!)
             tang_x = Vector((-ray_dx, side * span_y_target, ray_dz)).normalized()
-            tang_z = Vector((0.0, side * 0.24 * span_y_target / max(0.04, side_reach), 1.0)).normalized()
+            tang_z = Vector((0.0, side * 0.22 * span_y_target / max(0.04, side_reach), 1.0)).normalized()
             n_blade = tang_x.cross(tang_z)
             if n_blade.length < 1e-4:
                 n_blade = Vector((0.0, 1.0, 0.0))
             else:
                 n_blade.normalize()
-            # Ensure n_blade points outward (+side Y) consistently
             if n_blade.y * (side if side != 0 else 1.0) < 0:
                 n_blade = -n_blade
-            # Thick muscular pectoral base & leading edge ray tapering cleanly to thin trailing edge!
-            lead_b = 1.0 + 0.35 * max(0.0, chord_perp)
-            ht = (0.0011 + (0.0055 - 0.0011) * ((1.0 - min(1.0, t_along)) ** 1.3)) * lead_b
+            ht_fb = (0.0006 + (0.0038 - 0.0006) * ((1.0 - min(1.0, t_along)) ** 1.4)) * (1.0 + 0.22 * max(0.0, chord_perp))
+            t_ch = float(np.clip(0.5 + 0.65 * chord_perp, 0.0, 1.0))  # 0=trailing, 1=leading
+            ht = sample_obj_ht(min(1.0, t_along), t_ch, ht_fb)
+            if t_along > 0.75:
+                ht *= 1.0 - 0.65 * min(1.0, (t_along - 0.75) / 0.25)
+            if is_perim and t_along > 0.25:
+                ht = min(ht, 0.00028)
+            if cut_w > 0.0:
+                ht = ht * (1.0 - cut_w) + min(ht, 0.00032) * cut_w
+            ht = float(np.clip(ht, 0.00018, 0.0085))
             return Vector((x, y, z)), n_blade, ht, (uv_u, uv_v)
 
         else:  # pelvic
+            # Plunge ONLY genuine belly-root vertices into lower hull (never yanks free tips!)
+            _, _, z_bb_x, _ = ctx.sample_bounds(float(np.clip(px, ctx.bx0, ctx.bx1)))
+            near_belly = 1.0 - float(smoothstep(0.006, 0.020, abs(z - z_bb_x)))
+            z += 0.0075 * float(smoothstep(0.55, 1.0, 1.0 - tv)) * near_belly
             dz_down = max(0.0, z_root - z)
             dx_back = max(0.0, x_root - x)
             dist_p = math.hypot(dz_down, dx_back * 0.6)
             y_out = max(0.006, hw_root * 0.22) + dist_p * math.sin(math.radians(22.0))
             y = side * y_out
             n_blade = Vector((0.0, math.cos(math.radians(22.0)), -side * math.sin(math.radians(22.0)))).normalized()
-            t_tip = float(np.clip(v, 0.0, 1.0))
-            ht = 0.0010 + (0.0046 - 0.0010) * ((1.0 - t_tip) ** 1.25)
+            t_tip = float(np.clip(tv, 0.0, 1.0))
+            ht_fb = 0.0005 + (0.0032 - 0.0005) * ((1.0 - t_tip) ** 1.4)
+            ht = sample_obj_ht(t_tip, tu, ht_fb)
+            if t_tip > 0.72:
+                ht *= 1.0 - 0.68 * ((t_tip - 0.72) / 0.28)
+            if tv == 1.0:
+                ht = min(ht, 0.00024)
+            if cut_w > 0.0:
+                ht = ht * (1.0 - cut_w) + min(ht, 0.00030) * cut_w
+            ht = float(np.clip(ht, 0.00018, 0.0075))
             return Vector((x, y, z)), n_blade, ht, (uv_u, uv_v)
 
     verts: list[Vector] = []
     uvs: list[tuple[float, float]] = []
     faces: list[tuple[int, int, int]] = []
-    v_plus: dict[tuple[int, int], int] = {}
-    v_minus: dict[tuple[int, int], int] = {}
+    v_plus = np.zeros((nv + 1, nu + 1), dtype=np.int32)
+    v_minus = np.zeros((nv + 1, nu + 1), dtype=np.int32)
+    ctrs = [[None] * (nu + 1) for _ in range(nv + 1)]
+    n_mid = Vector((0.0, 1.0, 0.0))
 
-    def get_pair(ix: int, iy: int) -> tuple[int, int]:
-        key = (ix, iy)
-        if key in v_plus:
-            return v_plus[key], v_minus[key]
-        ctr, n_dir, ht, uv = center_pos_and_thickness(ix, iy)
-        # CRITICAL ZERO-HOLLOW FIX:
-        # 1. Only un-pinch submerged root vertices that lie STRICTLY INSIDE the opaque fish trunk AND >=5px from alpha=0!
-        # 2. Pinch to 0 starting at d_edge <= 4.5px INSIDE the alpha=0.5 contour so wherever alpha_scissor clips a triangle,
-        #    left (+n) and right (-n) sheets are ALREADY 100% welded shut (0.02mm -> ZERO hollow middle gap on any fin!).
-        fu_i = int(np.clip(round(float(us[ix]) * (fw - 1)), 0, fw - 1))
-        fv_i = int(np.clip(round(float(vs[iy]) * (fh - 1)), 0, fh - 1))
-        d_edge = float(dist_px[fv_i, fu_i])
-        px_v = x0 + float(us[ix]) * (x1 - x0)
-        _, zt_b, zb_b, _ = ctx.sample_bounds(float(np.clip(px_v, ctx.bx0, ctx.bx1)))
-        inside_trunk = (px_v >= ctx.bx0 - 2.0) and (zb_b + 0.004 < ctr.z < zt_b - 0.004)
-        is_root = inside_trunk and (d_edge >= 5.0) and (
-            (fin_name == "caudal" and us[ix] > 0.88)
-            or (fin_name in ("dorsal", "adipose", "dorsal2") and vs[iy] > 0.86)
-            or (fin_name in ("anal", "pelvic") and vs[iy] < 0.14)
-            or (fin_name == "pectoral" and us[ix] > 0.84)
-        )
-        edge_pinch = 1.0 if is_root else float(smoothstep(4.5, pinch_width_px, d_edge))
-        ht_eff = max(ht * edge_pinch, 1.0e-5)
-        ip = len(verts)
-        verts.append(ctr + n_dir * ht_eff)
-        uvs.append(uv)
-        im = len(verts)
-        verts.append(ctr - n_dir * ht_eff)
-        uvs.append(uv)
-        v_plus[key] = ip
-        v_minus[key] = im
-        return ip, im
+    for iy in range(nv + 1):
+        for ix in range(nu + 1):
+            ctr, n_dir, ht, uv = eval_node(ix, iy)
+            ctrs[iy][ix] = ctr
+            if iy == nv // 2 and ix == nu // 2:
+                n_mid = n_dir
+            ip = len(verts)
+            verts.append(ctr + n_dir * ht)
+            uvs.append(uv)
+            im = len(verts)
+            verts.append(ctr - n_dir * ht)
+            uvs.append(uv)
+            v_plus[iy, ix] = ip
+            v_minus[iy, ix] = im
 
-    # Determine outward winding orientation by testing a single active quad's geometric cross product vs n_dir!
+    # Determine outward winding orientation at grid center
     flip_winding = False
-    if active_set:
-        ix0, iy0 = next(iter(active_set))
-        c00, n00, _, _ = center_pos_and_thickness(ix0, iy0)
-        c10, _, _, _ = center_pos_and_thickness(ix0 + 1, iy0)
-        c01, _, _, _ = center_pos_and_thickness(ix0, iy0 + 1)
-        g_nrm = (c10 - c00).cross(c01 - c00)
-        if g_nrm.dot(n00) < 0.0:
-            flip_winding = True
+    ic_y, ic_x = max(0, nv // 2 - 1), max(0, nu // 2 - 1)
+    g_nrm = (ctrs[ic_y][ic_x + 1] - ctrs[ic_y][ic_x]).cross(ctrs[ic_y + 1][ic_x] - ctrs[ic_y][ic_x])
+    if g_nrm.dot(n_mid) < 0.0:
+        flip_winding = True
 
-    # Build BOTH faces (+side and -side) with strictly outward-facing winding!
-    for ix, iy in sorted(active_set):
-        p00, m00 = get_pair(ix, iy)
-        p10, m10 = get_pair(ix + 1, iy)
-        p11, m11 = get_pair(ix + 1, iy + 1)
-        p01, m01 = get_pair(ix, iy + 1)
+    # Build BOTH solid faces (+side and -side) cleanly across the full silhouette-conforming grid!
+    for iy in range(nv):
+        for ix in range(nu):
+            p00, m00 = int(v_plus[iy, ix]), int(v_minus[iy, ix])
+            p10, m10 = int(v_plus[iy, ix + 1]), int(v_minus[iy, ix + 1])
+            p11, m11 = int(v_plus[iy + 1, ix + 1]), int(v_minus[iy + 1, ix + 1])
+            p01, m01 = int(v_plus[iy + 1, ix]), int(v_minus[iy + 1, ix])
+            if not flip_winding:
+                faces.append((p00, p10, p11))
+                faces.append((p00, p11, p01))
+                faces.append((m00, m11, m10))
+                faces.append((m00, m01, m11))
+            else:
+                faces.append((p00, p11, p10))
+                faces.append((p00, p01, p11))
+                faces.append((m00, m10, m11))
+                faces.append((m00, m11, m01))
+
+    # Stitch 100% CLOSED SOLID PERIMETER WALLS all the way around the 4 silhouette edges!
+    def stitch_wall(pa: int, pb: int, ma: int, mb: int):
         if not flip_winding:
-            # +n_dir face outward
-            faces.append((p00, p10, p11))
-            faces.append((p00, p11, p01))
-            # -n_dir face outward (reversed!)
-            faces.append((m00, m11, m10))
-            faces.append((m00, m01, m11))
+            faces.append((pa, ma, mb))
+            faces.append((pa, mb, pb))
         else:
-            faces.append((p00, p11, p10))
-            faces.append((p00, p01, p11))
-            faces.append((m00, m10, m11))
-            faces.append((m00, m11, m01))
+            faces.append((pa, mb, ma))
+            faces.append((pa, pb, mb))
 
-        # Stitch solid perimeter walls on any boundary edge (creates closed 3D fin edge thickness!)
-        # Directed boundary edges around quad (ccw in +face orientation):
-        b_edges = [
-            ((ix, iy - 1), (p00, p10, m00, m10)),  # top edge (v00 -> v10)
-            ((ix + 1, iy), (p10, p11, m10, m11)),  # right edge (v10 -> v11)
-            ((ix, iy + 1), (p11, p01, m11, m01)),  # bottom edge (v11 -> v01)
-            ((ix - 1, iy), (p01, p00, m01, m00)),  # left edge (v01 -> v00)
-        ]
-        for nbr, (pa, pb, ma, mb) in b_edges:
-            if nbr not in active_set:
-                if not flip_winding:
-                    faces.append((pa, ma, mb))
-                    faces.append((pa, mb, pb))
-                else:
-                    faces.append((pa, mb, ma))
-                    faces.append((pa, pb, mb))
+    for ix in range(nu):
+        # Top boundary edge (iy=0, ix -> ix+1)
+        stitch_wall(int(v_plus[0, ix]), int(v_plus[0, ix + 1]), int(v_minus[0, ix]), int(v_minus[0, ix + 1]))
+        # Bottom boundary edge (iy=nv, ix+1 -> ix)
+        stitch_wall(int(v_plus[nv, ix + 1]), int(v_plus[nv, ix]), int(v_minus[nv, ix + 1]), int(v_minus[nv, ix]))
+    for iy in range(nv):
+        # Right boundary edge (ix=nu, iy -> iy+1)
+        stitch_wall(int(v_plus[iy, nu]), int(v_plus[iy + 1, nu]), int(v_minus[iy, nu]), int(v_minus[iy + 1, nu]))
+        # Left boundary edge (ix=0, iy+1 -> iy)
+        stitch_wall(int(v_plus[iy + 1, 0]), int(v_plus[iy, 0]), int(v_minus[iy + 1, 0]), int(v_minus[iy, 0]))
 
     return verts, faces, uvs, [part_id] * len(faces)
 
@@ -1224,9 +1733,18 @@ def pack_fin_tiles(fin_names: list[str]) -> dict[str, tuple[float, float, float,
         "pectoral": (0.75, 0.02, 0.23, 0.28),
         "pelvic":   (0.51, 0.02, 0.23, 0.24),
         "adipose":  (0.84, 0.64, 0.14, 0.14),
-        "dorsal2":  (0.76, 0.64, 0.22, 0.22),
+        "dorsal2":  (0.76, 0.64, 0.22, 0.34),
+        "anal2":    (0.90, 0.32, 0.09, 0.24),
     }
-    if "adipose" in fin_names or "dorsal2" in fin_names:
+    if "anal2" in fin_names:
+        slots["anal"] = (0.75, 0.32, 0.14, 0.30)
+    if "dorsal2" in fin_names and "adipose" in fin_names:
+        slots["dorsal"] = (0.51, 0.64, 0.20, 0.34)
+        slots["dorsal2"] = (0.72, 0.64, 0.14, 0.34)
+        slots["adipose"] = (0.87, 0.64, 0.11, 0.20)
+    elif "dorsal2" in fin_names:
+        slots["dorsal"] = (0.51, 0.64, 0.24, 0.34)
+    elif "adipose" in fin_names:
         slots["dorsal"] = (0.51, 0.64, 0.32, 0.34)
     return {fn: slots[fn] for fn in fin_names if fn in slots}
 
@@ -1342,15 +1860,25 @@ def bake_pbr_atlas(ctx: FishContext, mesh, fin_images: dict, fin_tiles: dict, ey
         part_map[vy, vx] = pid
 
         if pid == 5:
-            # Deep throat -> dark oral crimson -> outer 5mm inner-lip bevel shaded in species' own lip skin color!
+            # Deep throat -> dark oral crimson -> outer 7mm inner-lip bevel shaded in species' own lip skin color
+            # (eliminates any bright red pixel bleed at the upper/lower snout tip when closed or open!)
+            t_rim = smoothstep(x_snout - 0.011, x_snout - 0.0015, p3[:, 0])[:, None]
             if mouth.get("mode") == "closed_slit":
-                t_rim = smoothstep(x_snout - 0.016, x_snout - 0.004, p3[:, 0])[:, None]
                 t_mid = smoothstep(x_snout - 0.055, x_snout - 0.014, p3[:, 0])[:, None]
                 deep_col = np.array([0.08, 0.035, 0.045], dtype=np.float32) * (1.0 - t_mid) + (lip_skin_tint * 0.42)[None, :] * t_mid
                 albedo[vy, vx, :3] = deep_col * (1.0 - t_rim) + (lip_skin_tint * 0.76)[None, :] * t_rim
             else:
-                t_in = smoothstep(x_snout - 0.08, x_snout - 0.005, p3[:, 0])[:, None]
-                albedo[vy, vx, :3] = np.array([0.09, 0.032, 0.036], dtype=np.float32) * (1.0 - t_in) + np.array([0.34, 0.13, 0.12], dtype=np.float32) * t_in
+                t_in = smoothstep(x_snout - 0.08, x_snout - 0.010, p3[:, 0])[:, None]
+                oral_col = np.array([0.09, 0.032, 0.036], dtype=np.float32) * (1.0 - t_in) + np.array([0.28, 0.11, 0.10], dtype=np.float32) * t_in
+                base_oral = oral_col * (1.0 - t_rim) + (lip_skin_tint * 0.58)[None, :] * t_rim
+                # Underside of overhanging billfish spear/sword past lower_tip_px is outer bill skin, NOT red palate!
+                l_tip_px = float(mouth.get("lower_tip_px", [ctx.bx1, 0])[0])
+                u_tip_px = float(mouth.get("upper_tip_px", [ctx.bx1, 0])[0])
+                if u_tip_px - l_tip_px > 40.0:
+                    x_lt = (l_tip_px - ctx.cx) / ctx.scale
+                    t_bill = smoothstep(x_lt - 0.006, x_lt + 0.012, p3[:, 0])[:, None]
+                    base_oral = base_oral * (1.0 - t_bill) + (lip_skin_tint * 0.62)[None, :] * t_bill
+                albedo[vy, vx, :3] = base_oral
             albedo[vy, vx, 3] = 1.0
         elif pid == 13:
             albedo[vy, vx, :3] = np.array([0.92, 0.89, 0.82], dtype=np.float32)
@@ -1369,12 +1897,15 @@ def bake_pbr_atlas(ctx: FishContext, mesh, fin_images: dict, fin_tiles: dict, ey
             z_mid_px = 0.5 * (yt_local + yb_local)
             theta = np.arctan2(np.abs(p3[:, 1]) / hw_local, (z_mid_px - s_py) / (0.5 * h_local))  # 0=top, pi/2=side, pi=belly
 
-            s_py_c = np.clip(s_py, yt_local + 4.5, yb_local - 4.5)
+            pad_m = np.minimum(4.5, 0.22 * np.maximum(1.0, yb_local - yt_local))
+            lo_y = yt_local + pad_m
+            hi_y = yb_local - pad_m
+            s_py_c = np.clip(s_py, lo_y, hi_y)
             w_top_wrap = 1.0 - smoothstep(0.05 * math.pi, 0.22 * math.pi, theta)
             w_bot_wrap = smoothstep(0.78 * math.pi, 0.95 * math.pi, theta)
-            py_top_ref = yt_local + 4.8 + 0.055 * h_local * (1.0 - theta / (0.24 * math.pi))
-            py_bot_ref = yb_local - 4.8 - 0.075 * h_local * (1.0 - (math.pi - theta) / (0.24 * math.pi))
-            s_py_final = s_py_c * (1.0 - w_top_wrap - w_bot_wrap) + np.clip(py_top_ref, yt_local + 4.5, yb_local - 4.5) * w_top_wrap + np.clip(py_bot_ref, yt_local + 4.5, yb_local - 4.5) * w_bot_wrap
+            py_top_ref = lo_y + 0.055 * h_local * (1.0 - theta / (0.24 * math.pi))
+            py_bot_ref = hi_y - 0.075 * h_local * (1.0 - (math.pi - theta) / (0.24 * math.pi))
+            s_py_final = s_py_c * (1.0 - w_top_wrap - w_bot_wrap) + np.clip(py_top_ref, lo_y, hi_y) * w_top_wrap + np.clip(py_bot_ref, lo_y, hi_y) * w_bot_wrap
             col = sample_bilinear(side_img, s_px, s_py_final)
 
             # Clean orbital bed behind 3D eye (samples at 1.62x radius outside painted 2D eye shadow!)
@@ -1397,6 +1928,26 @@ def bake_pbr_atlas(ctx: FishContext, mesh, fin_images: dict, fin_tiles: dict, ey
     albedo[ty_i0:ty_i1, tx_i0:tx_i1, :3] = np.array([0.92, 0.89, 0.82], dtype=np.float32)
     albedo[ty_i0:ty_i1, tx_i0:tx_i1, 3] = 1.0
     part_map[ty_i0:ty_i1, tx_i0:tx_i1] = np.where(part_map[ty_i0:ty_i1, tx_i0:tx_i1] == 0, 13, part_map[ty_i0:ty_i1, tx_i0:tx_i1])
+
+    # Dedicated Barbel UV Swatches (u in [0.34, 0.47], v in [0.02, 0.18]) — smooth gradient or banded rings!
+    barbel_specs = ctx.extra_cfg.get("barbels", [])
+    for b_idx, bcfg in enumerate(barbel_specs[:4]):
+        u0_b = 0.340 + b_idx * 0.030
+        u1_b = u0_b + 0.030
+        bx0_p, bx1_p = int(W * u0_b), int(W * u1_b)
+        by0_p, by1_p = int(H * (1.0 - 0.18)), int(H * (1.0 - 0.02))
+        c_root = np.asarray(bcfg.get("color_root", lip_skin_tint.tolist()), dtype=np.float32)
+        c_tip = np.asarray(bcfg.get("color_tip", np.clip(c_root * 1.12 + 0.06, 0.0, 1.0).tolist()), dtype=np.float32)
+        t_v = np.linspace(1.0, 0.0, max(1, by1_p - by0_p), dtype=np.float32)[:, None, None]
+        if bool(bcfg.get("banded", False)):
+            freq = float(bcfg.get("band_freq", 4.0))
+            band_w = (0.5 + 0.5 * np.sin(t_v * freq * 2.0 * math.pi)) > 0.45
+            grad_b = np.where(band_w, c_tip[None, None, :], c_root[None, None, :])
+        else:
+            grad_b = c_root[None, None, :] * (1.0 - t_v) + c_tip[None, None, :] * t_v
+        albedo[by0_p:by1_p, bx0_p:bx1_p, :3] = grad_b
+        albedo[by0_p:by1_p, bx0_p:bx1_p, 3] = 1.0
+        part_map[by0_p:by1_p, bx0_p:bx1_p] = 14
 
     # Dedicated 2x high-res 1:1 Original-Art Eye Cutout Tile!
     # Preserves 100% of art/side.png's crisp specular catchlight, metallic silver/gold iris, scleral ring, and pupil
@@ -1436,8 +1987,12 @@ def bake_pbr_atlas(ctx: FishContext, mesh, fin_images: dict, fin_tiles: dict, ey
         su = (fx_g - px0 + 0.5) / max(1, px1 - px0) * (fw - 1)
         sv = (fy_g - py0 + 0.5) / max(1, py1 - py0) * (fh - 1)
         sampled = sample_bilinear(f_rgba, su, sv)
-        albedo[py0:py1, px0:px1] = sampled
-        valid_f = sampled[:, :, 3] > 0.25
+        valid_f = sampled[:, :, 3] > 0.35
+        # Sleek 0.6-2.5mm solid silhouette-conforming fin slabs (matching red_seabream / arapaima):
+        # keep padded_f_rgb for halo-free edges + exact original-art alpha cutout for serrated dorsal spines & concave sickle notches!
+        padded_f_rgb = nearest_pad(sampled[:, :, :3], valid_f, iters=18)
+        albedo[py0:py1, px0:px1, :3] = padded_f_rgb
+        albedo[py0:py1, px0:px1, 3] = sampled[:, :, 3]
         fin_mask[py0:py1, px0:px1] = valid_f
         part_map[py0:py1, px0:px1] = np.where(valid_f, 6, part_map[py0:py1, px0:px1])
 
@@ -1451,7 +2006,7 @@ def bake_pbr_atlas(ctx: FishContext, mesh, fin_images: dict, fin_tiles: dict, ey
         elif fname in ("dorsal", "adipose", "dorsal2"):
             ray_wave = np.sin((fu_n * 24.0 + fv_n * 6.0) * math.pi)
             ray_env = smoothstep(0.02, 0.18, 1.0 - fv_n)
-        elif fname == "anal":
+        elif fname in ("anal", "anal2"):
             ray_wave = np.sin((fu_n * 20.0 - fv_n * 5.0) * math.pi)
             ray_env = smoothstep(0.02, 0.18, fv_n)
         elif fname == "pectoral":
@@ -1465,7 +2020,7 @@ def bake_pbr_atlas(ctx: FishContext, mesh, fin_images: dict, fin_tiles: dict, ey
             ray_wave = np.sin(ang_r * 24.0)
             ray_env = smoothstep(0.06, 0.22, dist_r)
 
-        f_luma = sampled[:, :, 0] * 0.213 + sampled[:, :, 1] * 0.715 + sampled[:, :, 2] * 0.072
+        f_luma = padded_f_rgb[:, :, 0] * 0.213 + padded_f_rgb[:, :, 1] * 0.715 + padded_f_rgb[:, :, 2] * 0.072
         f_hp = f_luma - gaussian_blur_2d(f_luma, 3.0)
         tile_h = (0.072 * ray_wave * ray_env + 0.70 * np.clip(f_hp, -0.18, 0.18)) * valid_f.astype(np.float32)
         fin_ray_height[py0:py1, px0:px1] = tile_h
@@ -1480,6 +2035,7 @@ def bake_pbr_atlas(ctx: FishContext, mesh, fin_images: dict, fin_tiles: dict, ey
     is_oral = (part_map == 5)
     is_eye = (part_map == 12)
     is_tooth = (part_map == 13)
+    is_barbel = (part_map == 14)
 
     L = albedo[:, :, 0] * 0.213 + albedo[:, :, 1] * 0.715 + albedo[:, :, 2] * 0.072
     L_blur = gaussian_blur_2d(L, 2.4)
@@ -1530,13 +2086,17 @@ def bake_pbr_atlas(ctx: FishContext, mesh, fin_images: dict, fin_tiles: dict, ey
     # True 3D overhanging split-normal gill cover ALREADY produces 100% authentic local-.obj opercular shading -> ZERO normal-map gill groove!
     operc_relief = np.zeros_like(X)
 
-    # Subtle clean orbital socket rim + Polygon-Exact Lip Band Relief (or fallback lip curve)!
-    orb_rim = is_skin.astype(np.float32) * 0.022 * np.exp(-((eye_dist - 1.12) / 0.14) ** 2)
-    if ctx.lip_band_mask_2d is not None:
+    # Subtle clean orbital socket rim + Convex Outward-Arched Overhanging Lip Cushion (matching overhanging gill cover!)
+    orb_rim = is_skin.astype(np.float32) * 0.028 * np.exp(-((eye_dist - 1.12) / 0.14) ** 2)
+    if ctx.lip_dome_2d is not None:
+        s_py_all = ctx.cy - Z * ctx.scale
+        lb_dome = sample_bilinear(ctx.lip_dome_2d[..., None], s_px_all, s_py_all)[:, :, 0]
+        # True convex arched lip pillow rising crisply at the outer cheek/chin lip border (+dy_h OpenGL normal!)
+        lip_roll = is_skin.astype(np.float32) * 0.195 * lb_dome * smoothstep(0.03 * hw_all, 0.16 * hw_all, np.abs(Y) + 0.005)
+    elif ctx.lip_band_mask_2d is not None:
         s_py_all = ctx.cy - Z * ctx.scale
         lb_tex = sample_bilinear(ctx.lip_band_mask_2d[..., None], s_px_all, s_py_all)[:, :, 0]
-        # Single-sided positive lip-band plateau (ZERO negative trench outside!) matching exact confirmed Cyan/Green lip borders!
-        lip_roll = is_skin.astype(np.float32) * 0.095 * lb_tex * smoothstep(0.12 * hw_all, 0.35 * hw_all, np.abs(Y) + 0.008)
+        lip_roll = is_skin.astype(np.float32) * 0.165 * lb_tex * smoothstep(0.03 * hw_all, 0.16 * hw_all, np.abs(Y) + 0.005)
     else:
         mcx_m, mcy_m = float(mouth["corner_px"][0]), float(mouth["corner_px"][1])
         x_mc_3d, _ = ctx.px_to_xz(mcx_m, mcy_m)
@@ -1555,20 +2115,42 @@ def bake_pbr_atlas(ctx: FishContext, mesh, fin_images: dict, fin_tiles: dict, ey
         d_ulip = Z - z_ulip_line
         d_llip = z_llip_line - Z
         lip_roll = lip_mask * (
-            0.120 * np.exp(-((d_ulip - 0.0022) / 0.0022) ** 2)
-            + 0.110 * np.exp(-((d_llip - 0.0022) / 0.0022) ** 2)
+            0.165 * np.exp(-((d_ulip - 0.0028) / 0.0026) ** 2)
+            + 0.155 * np.exp(-((d_llip - 0.0028) / 0.0026) ** 2)
         )
 
-    # BOLD Arched Lateral Line along upper flank (user specifically asked for visible lateral-line clay relief!)
-    t_ll = np.clip((X - x_ped) / max(0.20, x_gill - x_ped), 0.0, 1.0)
-    ll_z = z_g_mid + h_g_half * (0.06 + 0.34 * np.sin(t_ll * math.pi * 0.85))
-    d_ll = Z - ll_z
-    lat_line = trunk_mask * (
-        -0.072 * np.exp(-((d_ll) / 0.0048) ** 2)
-        + 0.042 * np.exp(-((np.abs(d_ll) - 0.0078) / 0.0042) ** 2)
-    )
+    # BOLD Arched Lateral Line along upper flank (disabled for scaleless/sunfish/shark species when requested!)
+    if bool(ctx.extra_cfg.get("disable_gill_step", False)):
+        operc_relief = np.zeros_like(X)
+    if bool(ctx.extra_cfg.get("disable_lateral_line", False)):
+        lat_line = np.zeros_like(X)
+        if bool(ctx.extra_cfg.get("disable_gill_step", False)):
+            flank_relief = (micro_amp * micro * not_stripe) * is_skin.astype(np.float32)
+    else:
+        t_ll = np.clip((X - x_ped) / max(0.20, x_gill - x_ped), 0.0, 1.0)
+        ll_z = z_g_mid + h_g_half * (0.06 + 0.34 * np.sin(t_ll * math.pi * 0.85))
+        d_ll = Z - ll_z
+        lat_line = trunk_mask * (
+            -0.072 * np.exp(-((d_ll) / 0.0048) ** 2)
+            + 0.042 * np.exp(-((np.abs(d_ll) - 0.0078) / 0.0042) ** 2)
+        )
 
-    height = flank_relief + operc_relief + orb_rim + lip_roll + lat_line + fin_ray_height
+    # Optional 5 sculpted curved shark gill slits (`shark_gill_slits: [x0_px, x1_px, y0_px, y1_px]`)
+    shark_gill_relief = np.zeros_like(X)
+    sgs = ctx.extra_cfg.get("shark_gill_slits")
+    if sgs and len(sgs) == 4:
+        gx0_px, gx1_px, gy0_px, gy1_px = [float(v) for v in sgs]
+        gx0_3d, gz_hi = ctx.px_to_xz(gx0_px, gy0_px)
+        gx1_3d, gz_lo = ctx.px_to_xz(gx1_px, gy1_px)
+        if gz_lo > gz_hi:
+            gz_lo, gz_hi = gz_hi, gz_lo
+        g_z_env = smoothstep(gz_lo - 0.008, gz_lo + 0.008, Z) * (1.0 - smoothstep(gz_hi - 0.008, gz_hi + 0.008, Z))
+        g_side = is_skin.astype(np.float32) * smoothstep(0.010, 0.028, np.abs(Y))
+        for gxv in np.linspace(gx0_3d, gx1_3d, 5):
+            dx_g = X - (gxv - 0.004 * np.sin(np.clip((Z - gz_lo) / max(0.01, gz_hi - gz_lo), 0.0, 1.0) * math.pi))
+            shark_gill_relief -= 0.095 * np.exp(-((dx_g / 0.0028) ** 2)) * g_z_env * g_side
+
+    height = flank_relief + operc_relief + orb_rim + lip_roll + lat_line + fin_ray_height + shark_gill_relief
 
     dy_h, dx_h = np.gradient(height)
     seam = np.zeros((H, W), dtype=bool)
@@ -1582,20 +2164,29 @@ def bake_pbr_atlas(ctx: FishContext, mesh, fin_images: dict, fin_tiles: dict, ey
     slope_body = 14.5 * guard
     slope_fin = 16.0 * guard
     slope = np.where(fin_mask, slope_fin, slope_body)
-    n_vec = np.dstack((-dx_h * slope, -dy_h * slope, np.ones((H, W), dtype=np.float32)))
-    n_vec[is_eye | is_oral | is_tooth] = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+    # CRITICAL OpenGL / glTF tangent-space normal convention:
+    # `height[row, col]` is top-down (`row` increases downward = `-v_blender`), whereas OpenGL +G points UP (`+v_blender` = `-row`),
+    # so a positive convex bump MUST have `n = (-dH/dcol, +dH/drow, 1)` -> lips, scales & orbital rims render 100% CONVEX!
+    n_vec = np.dstack((-dx_h * slope, +dy_h * slope, np.ones((H, W), dtype=np.float32)))
+    n_vec[is_eye | is_oral | is_tooth | is_barbel] = np.array([0.0, 0.0, 1.0], dtype=np.float32)
     n_vec /= np.maximum(np.linalg.norm(n_vec, axis=2, keepdims=True), 1e-8)
     nrm_out = np.clip(n_vec * 0.5 + 0.5, 0.0, 1.0)
 
-    ao = np.clip(1.0 - 0.22 * np.abs(height) - 0.16 * np.clip(-operc_relief * 7.0, 0.0, 1.0), 0.70, 1.0)
-    is_metallic_fish = ctx.preset in ("medium_scale", "coarse_scale")
-    base_rough = 0.44 if is_metallic_fish else 0.50
-    rough = np.clip(base_rough - 0.18 * scale_shingle * trunk_mask - 0.12 * micro * trunk_mask, 0.32, 0.78)
-    rough = np.where(fin_mask, 0.58, rough)
-    rough = np.where(is_oral, 0.85, rough)
-    rough = np.where(is_tooth, 0.26, rough)
-    metal = np.where(is_skin, (0.14 if is_metallic_fish else 0.04) * trunk_mask, 0.0)
-    metal = np.where(fin_mask, 0.02, metal)
+    # Match 真鲷 (`red_seabream`) benchmark ORM: satin-matte painted pixel-art feel (Roughness ~0.58-0.66, Metallic ~0.02-0.05)
+    # — eliminates blown-out wet-plastic glare so every original pixel spot, stripe, and scale stays razor sharp!
+    ao = np.clip(1.0 - 0.24 * np.abs(height) - 0.16 * np.clip(-operc_relief * 7.0, 0.0, 1.0) - 0.22 * np.clip(-shark_gill_relief * 7.0, 0.0, 1.0), 0.72, 1.0)
+    ao = np.where(is_barbel, 0.94, ao)
+    is_silvery = ctx.preset == "medium_scale"
+    base_rough = float(ctx.extra_cfg.get("base_roughness", 0.60 if is_silvery else 0.64))
+    rough = np.clip(base_rough - 0.10 * scale_shingle * trunk_mask - 0.08 * micro * trunk_mask, 0.50, 0.78)
+    rough = np.where(fin_mask, 0.64, rough)
+    rough = np.where(is_oral, 0.86, rough)
+    rough = np.where(is_tooth, 0.32, rough)
+    rough = np.where(is_barbel, 0.56, rough)
+    base_metal = float(ctx.extra_cfg.get("base_metallic", 0.055 if is_silvery else 0.025))
+    metal = np.where(is_skin, base_metal * trunk_mask, 0.0)
+    metal = np.where(fin_mask, 0.015, metal)
+    metal = np.where(is_barbel, 0.020, metal)
 
     orm = np.stack((ao, rough, metal), axis=2)
     eye_rough_patch = 0.18 + 0.28 * smoothstep(0.66, 0.98, er)
@@ -1666,6 +2257,50 @@ def create_armature_and_weights(ctx: FishContext, mesh_obj, vert_jaw_w, upper_li
     add_bone("dorsal_01", (-0.10, 0.0, 0.10), (-0.22, 0.0, 0.18), "body_03")
     add_bone("anal_00", (-0.12, 0.0, -0.09), (-0.22, 0.0, -0.15), "body_03")
 
+    from mathutils.bvhtree import BVHTree
+
+    mesh = mesh_obj.data
+    part_attr = mesh.attributes["foundry_logical_part_id"].data
+    v_part = {}
+    body_poly_verts = []
+    body_polys = []
+    for poly in mesh.polygons:
+        pid = int(part_attr[poly.index].value)
+        for vi in poly.vertices:
+            v_part[vi] = pid
+        if pid in (0, 1, 2, 3, 13):
+            body_polys.append(tuple(poly.vertices))
+    body_verts = [v.co.copy() for v in mesh.vertices]
+    body_bvh = BVHTree.FromPolygons(body_verts, body_polys) if body_polys else None
+
+    spine_bone_x = [
+        ("body_01", 0.5 * (float(xs_sp[0]) + float(xs_sp[1]))),
+        ("body_02", 0.5 * (float(xs_sp[1]) + float(xs_sp[2]))),
+        ("body_03", 0.5 * (float(xs_sp[2]) + float(xs_sp[3]))),
+        ("body_04", 0.5 * (float(xs_sp[3]) + float(xs_sp[4]))),
+        ("body_05", 0.5 * (float(xs_sp[4]) + float(xs_sp[5]))),
+    ]
+
+    def _detect_paired_fin_bone(pid_target, fallback_head, fallback_tail, fallback_parent):
+        vis = [vi for vi, p in v_part.items() if p == pid_target]
+        if not vis or body_bvh is None:
+            return fallback_head, fallback_tail, fallback_parent, {}
+        d_map = {}
+        hit_poly_map = {}
+        for vi in vis:
+            loc, _, p_idx, dist = body_bvh.find_nearest(body_verts[vi])
+            d_map[vi] = float(dist) if dist is not None else 0.0
+            hit_poly_map[vi] = int(p_idx) if p_idx is not None else -1
+        sorted_vis = sorted(vis, key=lambda vi: d_map[vi])
+        n_root = max(3, min(12, len(sorted_vis) // 6))
+        n_tip = max(3, min(12, len(sorted_vis) // 6))
+        p_root = np.mean([body_verts[vi] for vi in sorted_vis[:n_root]], axis=0)
+        p_tip = np.mean([body_verts[vi] for vi in sorted_vis[-n_tip:]], axis=0)
+        if np.linalg.norm(p_tip - p_root) < 0.015:
+            p_tip = p_root + np.array([-0.05, 0.03 if p_root[1] >= 0 else -0.03, -0.04])
+        best_parent = min(spine_bone_x, key=lambda kv: abs(float(p_root[0]) - kv[1]))[0]
+        return tuple(float(c) for c in p_root), tuple(float(c) for c in p_tip), best_parent, (d_map, hit_poly_map)
+
     fins = ctx.meta["fins"]
     if "pectoral" in fins and "root_px" in fins["pectoral"]:
         prx, pry = fins["pectoral"]["root_px"]
@@ -1676,10 +2311,23 @@ def create_armature_and_weights(ctx: FishContext, mesh_obj, vert_jaw_w, upper_li
         sy_t = float(ctx.meta.get("pectoral_3d", {}).get("pec_span_y_over_L", 0.10))
     else:
         px_r, pz_r, px_t, pz_t, hw_r, sy_t = 0.20, -0.04, 0.08, -0.06, 0.05, 0.10
-    add_bone("pectoral_l", (px_r, hw_r * 0.85, pz_r), (px_t, hw_r * 0.85 + sy_t, pz_t), "body_01")
-    add_bone("pectoral_r", (px_r, -hw_r * 0.85, pz_r), (px_t, -(hw_r * 0.85 + sy_t), pz_t), "body_01")
-    add_bone("pelvic_l", (0.05, 0.015, -0.09), (-0.04, 0.045, -0.16), "body_02")
-    add_bone("pelvic_r", (0.05, -0.015, -0.09), (-0.04, -0.045, -0.16), "body_02")
+
+    pec_l_h, pec_l_t, pec_l_p, pec_l_info = _detect_paired_fin_bone(
+        8, (px_r, hw_r * 0.85, pz_r), (px_t, hw_r * 0.85 + sy_t, pz_t), "body_01"
+    )
+    pec_r_h, pec_r_t, pec_r_p, pec_r_info = _detect_paired_fin_bone(
+        9, (px_r, -hw_r * 0.85, pz_r), (px_t, -(hw_r * 0.85 + sy_t), pz_t), "body_01"
+    )
+    pel_l_h, pel_l_t, pel_l_p, pel_l_info = _detect_paired_fin_bone(
+        10, (0.05, 0.015, -0.09), (-0.04, 0.045, -0.16), "body_02"
+    )
+    pel_r_h, pel_r_t, pel_r_p, pel_r_info = _detect_paired_fin_bone(
+        11, (0.05, -0.015, -0.09), (-0.04, -0.045, -0.16), "body_02"
+    )
+    add_bone("pectoral_l", pec_l_h, pec_l_t, pec_l_p)
+    add_bone("pectoral_r", pec_r_h, pec_r_t, pec_r_p)
+    add_bone("pelvic_l", pel_l_h, pel_l_t, pel_l_p)
+    add_bone("pelvic_r", pel_r_h, pel_r_t, pel_r_p)
 
     bpy.ops.object.mode_set(mode="OBJECT")
 
@@ -1687,14 +2335,7 @@ def create_armature_and_weights(ctx: FishContext, mesh_obj, vert_jaw_w, upper_li
     mod = mesh_obj.modifiers.new(name="Armature", type="ARMATURE")
     mod.object = arm_obj
 
-    mesh = mesh_obj.data
     vgroups = {b.name: mesh_obj.vertex_groups.new(name=b.name) for b in arm.bones}
-    part_attr = mesh.attributes["foundry_logical_part_id"].data
-    v_part = {}
-    for poly in mesh.polygons:
-        pid = int(part_attr[poly.index].value)
-        for vi in poly.vertices:
-            v_part[vi] = pid
 
     spine_bones = [
         ("body_00", 0.5 * (float(xs_sp[0]) + x_snout)),
@@ -1707,6 +2348,26 @@ def create_armature_and_weights(ctx: FishContext, mesh_obj, vert_jaw_w, upper_li
         ("tail_01", 0.5 * (x_tmid + x_tail_end)),
     ]
 
+    def _spine_weights_at_x(xq):
+        raw_w = [(bname, math.exp(-((xq - bx) / 0.12) ** 2)) for bname, bx in spine_bones]
+        raw_w.sort(key=lambda kv: kv[1], reverse=True)
+        top4 = raw_w[:4]
+        s_w = sum(w for _, w in top4) or 1.0
+        return [(bname, w / s_w) for bname, w in top4 if w / s_w > 1e-4]
+
+    paired_fin_cfg = {
+        8: ("pectoral_l", pec_l_info),
+        9: ("pectoral_r", pec_r_info),
+        10: ("pelvic_l", pel_l_info),
+        11: ("pelvic_r", pel_r_info),
+    }
+    paired_dmax = {}
+    for pid_k, (_, info_k) in paired_fin_cfg.items():
+        if isinstance(info_k, tuple) and info_k[0]:
+            paired_dmax[pid_k] = max(0.015, float(np.percentile(list(info_k[0].values()), 95)))
+        else:
+            paired_dmax[pid_k] = 0.05
+
     for v in mesh.vertices:
         vi = v.index
         pid = v_part.get(vi, 3)
@@ -1715,23 +2376,33 @@ def create_armature_and_weights(ctx: FishContext, mesh_obj, vert_jaw_w, upper_li
         if pid == 12:
             vgroups["body_00"].add([vi], 1.0, "REPLACE")
             continue
-        if pid == 8:
-            t = float(smoothstep(px_r, px_t, x))
-            vgroups["pectoral_l"].add([vi], 0.25 + 0.75 * t, "REPLACE")
-            vgroups["body_01"].add([vi], 0.75 * (1.0 - t), "REPLACE")
+        if pid == 14:
+            jw_b = vert_jaw_w[vi] if vi < len(vert_jaw_w) else 0.0
+            if jw_b > 0.01:
+                vgroups["jaw_lower"].add([vi], jw_b, "REPLACE")
+            if 1.0 - jw_b > 1e-4:
+                vgroups["body_00"].add([vi], 1.0 - jw_b, "REPLACE")
             continue
-        if pid == 9:
-            t = float(smoothstep(px_r, px_t, x))
-            vgroups["pectoral_r"].add([vi], 0.25 + 0.75 * t, "REPLACE")
-            vgroups["body_01"].add([vi], 0.75 * (1.0 - t), "REPLACE")
-            continue
-        if pid == 10:
-            vgroups["pelvic_l"].add([vi], 0.65, "REPLACE")
-            vgroups["body_02"].add([vi], 0.35, "REPLACE")
-            continue
-        if pid == 11:
-            vgroups["pelvic_r"].add([vi], 0.65, "REPLACE")
-            vgroups["body_02"].add([vi], 0.35, "REPLACE")
+        if pid in paired_fin_cfg:
+            fin_bname, info_k = paired_fin_cfg[pid]
+            if isinstance(info_k, tuple) and vi in info_k[0]:
+                d_body = info_k[0][vi]
+                p_idx = info_k[1].get(vi, -1)
+                t_eff = max(0.0, (d_body - 0.004) / paired_dmax[pid])
+                w_fin = float(smoothstep(0.10, 0.48, t_eff))
+                if p_idx >= 0 and p_idx < len(body_polys):
+                    xq = float(np.mean([body_verts[bvi].x for bvi in body_polys[p_idx]]))
+                else:
+                    xq = x
+            else:
+                w_fin = float(smoothstep(px_r, px_t, x))
+                xq = x
+            if w_fin > 1e-4:
+                vgroups[fin_bname].add([vi], w_fin, "REPLACE")
+            w_body = 1.0 - w_fin
+            if w_body > 1e-4:
+                for bname, sw in _spine_weights_at_x(xq)[:3]:
+                    vgroups[bname].add([vi], w_body * sw, "REPLACE")
             continue
 
         jw = vert_jaw_w[vi] if vi < len(vert_jaw_w) else 0.0
@@ -1741,13 +2412,8 @@ def create_armature_and_weights(ctx: FishContext, mesh_obj, vert_jaw_w, upper_li
                 vgroups["body_00"].add([vi], 1.0 - jw, "REPLACE")
             continue
 
-        raw_w = [(bname, math.exp(-((x - bx) / 0.12) ** 2)) for bname, bx in spine_bones]
-        raw_w.sort(key=lambda kv: kv[1], reverse=True)
-        top4 = raw_w[:4]
-        s_w = sum(w for _, w in top4) or 1.0
-        for bname, w in top4:
-            if w / s_w > 1e-4:
-                vgroups[bname].add([vi], w / s_w, "REPLACE")
+        for bname, sw in _spine_weights_at_x(x):
+            vgroups[bname].add([vi], sw, "REPLACE")
 
     # 1) Swim action (60 frames @ 30fps)
     bpy.context.scene.render.fps = 30
@@ -1770,7 +2436,7 @@ def create_armature_and_weights(ctx: FishContext, mesh_obj, vert_jaw_w, upper_li
         peak_demo_rad = open_pose_rad
     else:
         closed_pose_rad = math.radians(0.8)
-        open_pose_rad = -math.radians(16.0)
+        open_pose_rad = -math.radians(float(ctx.extra_cfg.get("jaw_open_deg", 24.0)))
         peak_demo_rad = open_pose_rad
 
     def build_static_jaw_action(act_name: str, rad_val: float):
@@ -1821,7 +2487,8 @@ def create_armature_and_weights(ctx: FishContext, mesh_obj, vert_jaw_w, upper_li
             else:
                 pb_jaw = arm_obj.pose.bones["jaw_lower"]
                 s_wave = 0.5 - 0.5 * math.cos(ang)
-                jaw_rad = peak_demo_rad * s_wave
+                # User-mandated full open-close cycle: starts & ends at true JawClosed (not open rest pose!)
+                jaw_rad = closed_pose_rad + (open_pose_rad - closed_pose_rad) * s_wave
                 pb_jaw.rotation_euler = Euler((jaw_rad, 0.0, 0.0), "XYZ")
                 pb_jaw.keyframe_insert(data_path="rotation_euler", frame=f)
         bpy.ops.object.mode_set(mode="OBJECT")
@@ -1872,36 +2539,48 @@ def main():
     out_blend = Path(get_arg("--out-blend")).resolve()
     out_glb = Path(get_arg("--out-glb")).resolve()
     preset = get_arg("--preset", "medium_scale")
+    budget_tier = get_arg("--budget-tier", "auto")
     out_blend.parent.mkdir(parents=True, exist_ok=True)
     out_glb.parent.mkdir(parents=True, exist_ok=True)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ctx = FishContext(donors_dir, preset=preset)
+    n_ang, n_rear, n_head, fin_scale, tier_name = get_budget_profile(ctx.species, budget_tier)
+    n_rear = int(ctx.extra_cfg.get("n_rear_override", n_rear))
+    n_head = int(ctx.extra_cfg.get("n_head_override", n_head))
+    fin_scale = float(ctx.extra_cfg.get("fin_scale_override", fin_scale))
+    print(f"BUDGET_TIER [{ctx.species}]: {tier_name} n_ang={n_ang} rings={n_rear}+{n_head} fin_scale={fin_scale}")
 
-    b_verts, b_faces, b_parts, b_face_uvs, vert_jaw_w, upper_lip_idx, (x_corner, mouth_z_corner, gill_px_base, ulip_profile_xz, llip_profile_xz, sharp_edge_pairs) = build_body_and_mouth(ctx)
+    b_verts, b_faces, b_parts, b_face_uvs, vert_jaw_w, upper_lip_idx, (x_corner, mouth_z_corner, gill_px_base, ulip_profile_xz, llip_profile_xz, sharp_edge_pairs) = build_body_and_mouth(ctx, n_ang=n_ang, n_rear=n_rear, n_head=n_head)
     e_verts, e_faces, e_uvs, e_normals, eye_info = build_3d_eyes(ctx, b_verts, b_faces)
+    br_verts, br_faces, br_uvs, br_jws = build_3d_barbels(ctx)
 
     fin_names = list(ctx.meta["fins"].keys())
     fin_tiles = pack_fin_tiles(fin_names)
     fin_images = {k: load_image_rgba(donors_dir / f"fin_{k}.png") for k in fin_tiles}
 
+    def sn(val: int, lo: int = 4) -> int:
+        return max(lo, int(round(val * fin_scale)))
+
     fin_specs = []
     if "dorsal" in fin_tiles:
-        fin_specs.append(("dorsal", 6, 16, 7, "median", 0.0))
+        fin_specs.append(("dorsal", 6, sn(16, 10), sn(7, 5), "median", 0.0))
     if "adipose" in fin_tiles:
-        fin_specs.append(("adipose", 7, 5, 4, "median", 0.0))
+        fin_specs.append(("adipose", 7, sn(5, 4), sn(4, 3), "median", 0.0))
     if "dorsal2" in fin_tiles:
-        fin_specs.append(("dorsal2", 7, 9, 5, "median", 0.0))
+        fin_specs.append(("dorsal2", 7, sn(9, 6), sn(5, 4), "median", 0.0))
     if "caudal" in fin_tiles:
-        fin_specs.append(("caudal", 2, 18, 18, "median", 0.0))
+        fin_specs.append(("caudal", 2, sn(18, 12), sn(18, 12), "median", 0.0))
     if "anal" in fin_tiles:
-        fin_specs.append(("anal", 1, 11, 6, "median", 0.0))
+        fin_specs.append(("anal", 1, sn(11, 7), sn(6, 4), "median", 0.0))
+    if "anal2" in fin_tiles:
+        fin_specs.append(("anal2", 1, sn(5, 4), sn(4, 3), "median", 0.0))
     if "pectoral" in fin_tiles:
-        fin_specs.append(("pectoral", 8, 10, 8, "pectoral", 1.0))
-        fin_specs.append(("pectoral", 9, 10, 8, "pectoral", -1.0))
+        fin_specs.append(("pectoral", 8, sn(10, 7), sn(8, 5), "pectoral", 1.0))
+        fin_specs.append(("pectoral", 9, sn(10, 7), sn(8, 5), "pectoral", -1.0))
     if "pelvic" in fin_tiles:
-        fin_specs.append(("pelvic", 10, 7, 6, "pelvic", 1.0))
-        fin_specs.append(("pelvic", 11, 7, 6, "pelvic", -1.0))
+        fin_specs.append(("pelvic", 10, sn(7, 5), sn(6, 4), "pelvic", 1.0))
+        fin_specs.append(("pelvic", 11, sn(7, 5), sn(6, 4), "pelvic", -1.0))
 
     all_verts = list(b_verts)
     all_faces = list(b_faces)
@@ -1911,11 +2590,22 @@ def main():
 
     eye_off = len(all_verts)
     all_verts.extend(e_verts)
+    vert_jaw_w.extend([0.0] * len(e_verts))
     for tri in e_faces:
         all_faces.append((tri[0] + eye_off, tri[1] + eye_off, tri[2] + eye_off))
         all_parts.append(12)
         all_loop_uvs.append([e_uvs[tri[0]], e_uvs[tri[1]], e_uvs[tri[2]]])
         all_custom_normals.append([e_normals[tri[0]], e_normals[tri[1]], e_normals[tri[2]]])
+
+    if br_verts:
+        br_off = len(all_verts)
+        all_verts.extend(br_verts)
+        vert_jaw_w.extend(br_jws)
+        for tri in br_faces:
+            all_faces.append((tri[0] + br_off, tri[1] + br_off, tri[2] + br_off))
+            all_parts.append(14)
+            all_loop_uvs.append([br_uvs[tri[0]], br_uvs[tri[1]], br_uvs[tri[2]]])
+            all_custom_normals.append([None, None, None])
 
     for fname, pid, nx, ny, kind, side in fin_specs:
         f_verts, f_faces, f_uvs, f_parts = build_volumetric_fin(

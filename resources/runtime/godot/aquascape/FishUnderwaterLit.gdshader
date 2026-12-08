@@ -13,6 +13,7 @@ uniform vec4 albedo_tint : source_color = vec4(1.0);
 uniform bool use_vertex_color = false;
 uniform bool is_fin = false;
 uniform bool is_eye = false;
+uniform bool has_split_atlas_uv = false;
 uniform float alpha_scissor = 0.5;
 
 // Optional PBR channels (auto-bound by FishUnderwaterOptics when present on source material)
@@ -138,17 +139,22 @@ void fragment() {
 		n_w = normalize(t_w * n_ts.x + b_w * n_ts.y + n_w * max(n_ts.z, 0.1));
 	}
 
+	bool pixel_is_fin = has_split_atlas_uv ? (UV.x >= 0.5) : is_fin;
+	float eye_w = is_eye ? 1.0 : 0.0;
+
 	float ao_val = 1.0;
-	float rough_val = is_fin ? 0.88 : wet_roughness;
-	float metal_val = is_fin ? 0.0 : scale_metallic;
+	float rough_val = pixel_is_fin ? 0.88 : wet_roughness;
+	float metal_val = pixel_is_fin ? 0.0 : scale_metallic;
 	if (has_orm_tex) {
 		vec3 orm = texture(orm_tex, UV).rgb;
 		if (has_ao_tex) {
 			ao_val = orm.r;
 		}
-		// Keep underwater skin satin/velvety without harsh plastic glare; keep eyes glossy-wet
-		rough_val = is_eye ? clamp(orm.g, 0.10, 0.55) : clamp(mix(orm.g, 0.68, is_fin ? 0.35 : 0.22), 0.32, 0.94);
-		metal_val = is_eye ? orm.b : clamp(orm.b * 0.85, 0.0, 0.25);
+		float shark_eye_w = (!has_split_atlas_uv && !pixel_is_fin) ? (1.0 - smoothstep(0.24, 0.34, orm.g)) : 0.0;
+		bool atlas_eye = has_split_atlas_uv && !pixel_is_fin && UV.x < 0.09 && UV.y > 0.82 && orm.g < 0.36;
+		eye_w = (is_eye || atlas_eye) ? 1.0 : shark_eye_w;
+		rough_val = mix(clamp(mix(orm.g, 0.62, pixel_is_fin ? 0.32 : 0.14), 0.28, 0.94), clamp(orm.g, 0.12, 0.45), eye_w);
+		metal_val = mix(clamp(orm.b * 0.92, 0.0, 0.28), orm.b, eye_w);
 	}
 
 	vec3 v_w = normalize(CAMERA_POSITION_WORLD - v_world_pos);
@@ -165,13 +171,13 @@ void fragment() {
 	float dorsal_wrap = smoothstep(-0.18, 0.72, dot(n_w, l_dir));
 	float depth_atten = exp(-depth_below * 0.14);
 
-	float c_active = is_eye ? 0.0 : clamp(caustic_strength * reflection_strength, 0.0, 1.2);
+	float c_active = (1.0 - eye_w) * clamp(caustic_strength * reflection_strength, 0.0, 1.2);
 	float dapple_mod = mix(1.0, mix(0.84, 1.22, clamp(c_soft, 0.0, 1.0)), dorsal_wrap * c_active);
 
-	ALBEDO = base_albedo * dapple_mod * mix(1.0, ao_val, 0.55);
+	ALBEDO = base_albedo * dapple_mod * mix(1.0, ao_val, 0.65);
 	AO = ao_val;
 	ROUGHNESS = rough_val;
-	SPECULAR = is_eye ? 0.52 : (is_fin ? 0.10 : (has_orm_tex ? mix(0.28, 0.10, rough_val) : wet_specular));
+	SPECULAR = mix(pixel_is_fin ? 0.12 : (has_orm_tex ? mix(0.36, 0.14, rough_val) : wet_specular), 0.54, eye_w);
 	METALLIC = metal_val;
 
 	// 2) Soft 360-degree underwater scattered ambient hemisphere
@@ -181,28 +187,28 @@ void fragment() {
 	float bounce_soft = 0.85 + 0.22 * soft_fish_caustics(tank_pos.xz * 0.45, clock * 0.65);
 
 	vec3 hemi_ambient = mix(side_water_ambient * 0.85, top_water_light * 0.42, smoothstep(0.35, 0.95, up_factor));
-	vec3 ambient_fill = base_albedo * hemi_ambient * (0.30 + 0.28 * pool) * depth_atten * ao_val;
-	vec3 sand_bounce = base_albedo * sand_bounce_color * down_factor * sand_prox * pool * bounce_soft * (is_eye ? 0.18 : 0.44) * ao_val;
+	vec3 ambient_fill = base_albedo * hemi_ambient * (0.26 + 0.26 * pool) * depth_atten * ao_val;
+	vec3 sand_bounce = base_albedo * sand_bounce_color * down_factor * sand_prox * pool * bounce_soft * mix(0.40, 0.18, eye_w) * ao_val;
 
-	vec3 caustic_lift = is_eye ? vec3(0.0) : (base_albedo * caustic_color * c_soft * dorsal_wrap * depth_atten * pool * caustic_strength * 0.34 * ao_val);
+	vec3 caustic_lift = (1.0 - eye_w) * (base_albedo * caustic_color * c_soft * dorsal_wrap * depth_atten * pool * caustic_strength * 0.34 * ao_val);
 
 	// 3) Per-scale silky satin light roll on silvery bony scales (or crisp subtle corneal catchlight on 3D eye)
 	vec3 half_vec = normalize(l_dir + v_w);
 	float ndoth = clamp(dot(n_w, half_vec), 0.0, 1.0);
 	vec3 satin_roll = vec3(0.0);
-	if (is_eye) {
-		// Soft living corneal catchlight from overhead tank surface
-		float cornea_glint = pow(ndoth, 36.0) * 0.55 + pow(ndoth, 8.0) * 0.12;
-		satin_roll = top_water_light * cornea_glint * pool * depth_atten;
-	} else {
-		float effective_sheen = has_orm_tex ? (scale_sheen * (0.55 + 2.4 * metal_val) * (1.25 - rough_val)) : scale_sheen;
+	if (eye_w < 1.0) {
+		float effective_sheen = has_orm_tex ? (scale_sheen * (0.65 + 2.6 * metal_val) * (1.28 - rough_val)) : scale_sheen;
 		float soft_satin = pow(ndoth, 6.5) * effective_sheen * pool * depth_atten * smoothstep(-0.2, 0.6, n_w.y + 0.35);
-		satin_roll = mix(base_albedo, vec3(0.90, 0.95, 0.97), 0.48) * soft_satin * 0.42 * ao_val;
+		satin_roll = mix(base_albedo, vec3(0.90, 0.95, 0.97), 0.48) * soft_satin * 0.44 * ao_val;
+	}
+	if (eye_w > 0.0) {
+		float cornea_glint = pow(ndoth, 36.0) * 0.55 + pow(ndoth, 8.0) * 0.12;
+		satin_roll = mix(satin_roll, top_water_light * cornea_glint * pool * depth_atten, eye_w);
 	}
 
-	// 4) Delicate thin-fin translucency (stronger on thin membranes between rays, solid along bony spines!)
+	// 4) Delicate thin-fin translucency (ONLY on fin pixels UV.x >= 0.5, never washing out body scales!)
 	vec3 fin_sss = vec3(0.0);
-	if (is_fin && fin_translucency > 0.01) {
+	if (pixel_is_fin && fin_translucency > 0.01) {
 		float membrane_weight = has_orm_tex ? smoothstep(0.45, 0.72, rough_val) : 1.0;
 		float backlit = pow(clamp(dot(-v_w, normalize(l_dir + n_w * 0.4)), 0.0, 1.0), 1.5);
 		vec3 fin_tint = mix(base_albedo * 1.18, top_water_light, 0.34);

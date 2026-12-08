@@ -64,31 +64,41 @@ static func wrap_model(model: Node3D, species: String, waterline := 4.38, sand_y
 			lit.set_shader_parameter("use_vertex_color", base_mat.vertex_color_use_as_albedo)
 
 			var is_eye_surf := "eye" in mat_name
-			var is_fin_surf := (not is_eye_surf) and (
-				"fin" in mat_name
-				or base_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			var has_alpha_cutout := (
+				base_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				or base_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
 			)
+			var is_fin_surf := (not is_eye_surf) and ("fin" in mat_name or has_alpha_cutout)
 			lit.set_shader_parameter("is_eye", is_eye_surf)
 			lit.set_shader_parameter("is_fin", is_fin_surf)
 			lit.set_shader_parameter("alpha_scissor", base_mat.alpha_scissor_threshold if base_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else 0.42)
 
 			# Bind PBR Normal & ORM maps automatically when present on the imported material
-			if base_mat.normal_enabled and base_mat.normal_texture != null:
+			var has_pbr_normal := base_mat.normal_enabled and base_mat.normal_texture != null
+			if has_pbr_normal:
 				lit.set_shader_parameter("has_normal_tex", true)
 				lit.set_shader_parameter("normal_tex", base_mat.normal_texture)
-				lit.set_shader_parameter("normal_depth", base_mat.normal_scale)
+				lit.set_shader_parameter("normal_depth", maxf(base_mat.normal_scale, 1.0) * 1.25)
 			else:
 				lit.set_shader_parameter("has_normal_tex", false)
 
 			var orm_tex: Texture2D = base_mat.roughness_texture if base_mat.roughness_texture != null else base_mat.metallic_texture
-			if orm_tex != null:
+			var has_pbr_orm := orm_tex != null
+			if has_pbr_orm:
 				lit.set_shader_parameter("has_orm_tex", true)
 				lit.set_shader_parameter("orm_tex", orm_tex)
 				lit.set_shader_parameter("has_ao_tex", base_mat.ao_enabled and base_mat.ao_texture != null)
 			else:
 				lit.set_shader_parameter("has_orm_tex", false)
 				lit.set_shader_parameter("has_ao_tex", false)
+
+			# Unified single-material 2:1 PBR atlas: left half (UV.x < 0.5) = Body+Eye, right half (UV.x >= 0.5) = Fins!
+			# Prevents Body pixels from getting fin_sss washout or reduced fin specular when merged into 1 Draw Call.
+			var split_atlas := (
+				has_pbr_normal and has_pbr_orm and has_tex
+				and base_mat.albedo_texture.get_width() == base_mat.albedo_texture.get_height() * 2
+			)
+			lit.set_shader_parameter("has_split_atlas_uv", split_atlas)
 
 			lit.set_shader_parameter("wet_roughness", opt.roughness)
 			lit.set_shader_parameter("wet_specular", opt.specular)
