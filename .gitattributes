@@ -226,3 +226,7 @@ resources/fish-database/references/recovered-history-20261108/**/*.glb filter=lf
 /resources/volume-fish/manta-start-20261119/surface-motion-03/manta-albedo.png filter=lfs diff=lfs merge=lfs -text
 /resources/volume-fish/manta-start-20261119/surface-motion-03/comparison.jpg filter=lfs diff=lfs merge=lfs -text
 /resources/volume-fish/manta-start-20261119/lighting-study-20261120/lighting-comparison.jpg filter=lfs diff=lfs merge=lfs -text
+
+# Planet Zoo 2 code, GPU shaders, and non-art OVL supplement archive (Baidu LFS).
+/resources/aquarium-management-reference/pz2-code-shaders-supplement-20261210/** -text whitespace=cr-at-eol
+/resources/aquarium-management-reference/pz2-code-shaders-supplement-20261210/*.zip filter=lfs diff=lfs merge=lfs -text
