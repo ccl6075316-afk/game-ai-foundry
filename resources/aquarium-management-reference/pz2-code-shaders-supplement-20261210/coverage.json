@@ -1,0 +1,52 @@
+{
+  "supplement_for": "Hall-management-20261125-43dc35932c9e54ef1f6bc91001d77bc99f1ba4adbf44596f058ffb6d28559c55.zip",
+  "game_version": "Planet Zoo 2 1.0.11.1047140",
+  "shaders": {
+    "archives": {
+      "Effects_Final_Win64_SM60.arc": {
+        "compressed_bytes": 31826590,
+        "decompressed_bytes": 76670624,
+        "dxbc_count": 1871,
+        "disassembled_ok": 1871,
+        "disassembled_failed": 0,
+        "water_context_hits": 1006,
+        "unique_metadata_strings": 5192,
+        "water_metadata_strings": 684
+      },
+      "VFXGraph_Final_Win64_SM60.arc": {
+        "compressed_bytes": 148076,
+        "decompressed_bytes": 451848,
+        "dxbc_count": 8,
+        "disassembled_ok": 8,
+        "disassembled_failed": 0,
+        "water_context_hits": 1,
+        "unique_metadata_strings": 487,
+        "water_metadata_strings": 53
+      }
+    },
+    "total_dxbc": 1879,
+    "disassembled_ok": 1879,
+    "disassembled_failed": 0,
+    "water_related": 1007
+  },
+  "ovl_supplement": {
+    "archives_processed": 442,
+    "entries_selected": 4547,
+    "stats": {
+      "native_extracted": 3642,
+      "raw_fields_json": 890,
+      "missing_loader": 15,
+      "ppuipkg_unpacked": 20
+    },
+    "ui_files_extracted": 20,
+    "error_count": 0
+  },
+  "native_pseudocode_supplement": {
+    "scheduled": 2114,
+    "skipped_over_10kb": 71,
+    "prior_already_decompiled": 1248,
+    "decompiled_ok": 1587,
+    "timeouts": 1,
+    "decompiled_failed": 527
+  }
+}

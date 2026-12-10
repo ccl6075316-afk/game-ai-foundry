@@ -204,3 +204,6 @@ cli/fish_budget.py -text
 /resources/fish-database/evidence/fishing-model-comparison-20261114/audit.json -text whitespace=cr-at-eol
 
 # Loggerhead turtle and Skye manta model assets.
+
+# Planet Zoo 2 code, GPU shaders, and non-art OVL supplement archive (Baidu LFS).
+/resources/aquarium-management-reference/pz2-code-shaders-supplement-20261210/** -text whitespace=cr-at-eol
