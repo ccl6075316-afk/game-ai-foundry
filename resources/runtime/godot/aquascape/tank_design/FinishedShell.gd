@@ -9,6 +9,7 @@ const BEDS = {
     "bare": ["裸缸底（无沙）", null]
 }
 const Interior=preload("ShellInterior.gd")
+const FFT_NORMAL_TEX := preload("res://scripts/aquarium/water_textures/water_fft_normal.png")
 const DEFAULT_BED = {"substrate":"fine_sand","depth_cm":5}
 static var finishes := {}
 
@@ -21,7 +22,9 @@ static func paint(id: String) -> Material:
         var transparent := ShaderMaterial.new()
         transparent.shader=preload("ShellGlass.gdshader")
         transparent.set_shader_parameter("water",id=="water")
-        transparent.render_priority=1 if id=="glass" else 0
+        if id=="water":
+            transparent.set_shader_parameter("fft_normal_tex", FFT_NORMAL_TEX)
+        transparent.render_priority=4 if id=="glass" else 3
         finishes[id]=transparent
     else:
         var solid := StandardMaterial3D.new()
@@ -89,6 +92,17 @@ static func build(data: Dictionary) -> ImmediateMesh:
     glass.set_shader_parameter("passage_count",count)
     glass.set_shader_parameter("passage_points",route_points)
     band(mesh,path,base_rim,height,glass)
-    cap(mesh,path,triangles,height-minf(.09,height*.05),paint("water"))
+    var water_cfg: Dictionary = preload("../TankWaterProfile.gd").from_shell_interior(interior)
+    if water_cfg.get("enabled", true):
+        var water_cap: ShaderMaterial = paint("water").duplicate()
+        water_cap.set_shader_parameter("shallow_tint", Color(water_cfg.tint))
+        water_cap.set_shader_parameter("deep_tint", Color(water_cfg.deep_scatter))
+        water_cap.set_shader_parameter("highlight_tint", Color(water_cfg.shaft_color))
+        water_cap.set_shader_parameter("surface_speed", float(water_cfg.current_speed))
+        water_cap.set_shader_parameter("surface_ripple", float(water_cfg.ripple))
+        water_cap.set_shader_parameter("surface_wave", float(water_cfg.wave_amp))
+        water_cap.set_shader_parameter("surface_reflection", float(water_cfg.reflection))
+        water_cap.set_shader_parameter("surface_brightness", float(water_cfg.get("surface_glow", 1.0)))
+        cap(mesh,path,triangles,height-minf(.09,height*.05),water_cap)
     band(mesh,path,height-.018,height,paint("rim"))
     return mesh

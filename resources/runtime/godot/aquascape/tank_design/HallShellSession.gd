@@ -15,12 +15,18 @@ var last_mesh_data: Array=[]
 var camera_before: Dictionary={}
 var last_stroke_usec:=0
 var brushing:=false
+var brush_remembered:=false
 var previous_selection := -1
 var prop_editor: RefCounted
+var gizmo_controller: RefCounted
+var draft_past: Array=[]
+var draft_future: Array=[]
+const MAX_DRAFT_HISTORY := 40
 
 func _init(owner_hall: Control) -> void:
     hall=owner_hall
     prop_editor=preload("HallShellPropEditor.gd").new(hall)
+    gizmo_controller=preload("ShellGizmoController.gd").new(self)
 
 func begin(kind: String,data: Dictionary,existing: Dictionary={}) -> bool:
     if mode!="" or not hall.editor._valid_placement(data,hall.objects,data.id):return false
@@ -32,6 +38,9 @@ func begin(kind: String,data: Dictionary,existing: Dictionary={}) -> bool:
     source=existing
     if not source.is_empty():source.node.hide()
     draft=data.duplicate(true)
+    draft_past.clear()
+    draft_future.clear()
+    brush_remembered=false
     preview=MeshInstance3D.new()
     hall.world.add_child(preview)
     if mode=="shape":preview.material_override=PreviewMesh.material()
@@ -58,19 +67,55 @@ func refresh() -> void:
     if mode=="shape":preview.mesh=PreviewMesh.build(Design.contour(draft.design),draft.design.height)
     else:
         var bed:Dictionary=draft.get("interior",Finished.DEFAULT_BED)
-        var mesh_data:=[draft.design,bed.substrate,bed.depth_cm,bed.get("heights",[]),bed.get("passage",{})]
+        var mesh_data:=[draft.design,bed.substrate,bed.depth_cm,bed.get("heights",[]),bed.get("passage",{}),bed.get("water",{}),bed.get("tint","neutral")]
         if mesh_data!=last_mesh_data:
             preview.mesh=Finished.build(draft)
             last_mesh_data=mesh_data
         contents.sync(draft,bed)
 
-func change(patch: Dictionary) -> bool:
+func remember_draft() -> void:
+    if mode=="" or draft.is_empty():return
+    if not draft_past.is_empty() and draft_past.back()==draft:return
+    draft_past.append(draft.duplicate(true))
+    if draft_past.size()>MAX_DRAFT_HISTORY:draft_past.pop_front()
+    draft_future.clear()
+
+func can_undo() -> bool:
+    return not draft_past.is_empty()
+
+func can_redo() -> bool:
+    return not draft_future.is_empty()
+
+func undo_draft() -> bool:
+    if mode=="" or draft_past.is_empty():return false
+    prop_editor.clear_selection()
+    draft_future.append(draft.duplicate(true))
+    draft=draft_past.pop_back()
+    refresh()
+    hall.build_editor.shell_inspector.bound_data={}
+    hall.build_editor.shell_inspector.bind_row(preview_row())
+    hall.notice="已撤销上一步编辑。"
+    return true
+
+func redo_draft() -> bool:
+    if mode=="" or draft_future.is_empty():return false
+    prop_editor.clear_selection()
+    draft_past.append(draft.duplicate(true))
+    draft=draft_future.pop_back()
+    refresh()
+    hall.build_editor.shell_inspector.bound_data={}
+    hall.build_editor.shell_inspector.bind_row(preview_row())
+    hall.notice="已重做编辑。"
+    return true
+
+func change(patch: Dictionary, remember := true) -> bool:
     if mode=="":return false
-    var proposal:=draft.duplicate()
+    var proposal:=draft.duplicate(true)
     proposal.merge(patch,true)
     if not Design.valid(proposal.design) or not Finished.valid_interior(proposal.get("interior",Finished.DEFAULT_BED)):return false
     if not Interior.fits(proposal.design,proposal.get("interior",Finished.DEFAULT_BED)):return false
     if mode=="shape" and not hall.editor._valid_placement(proposal,hall.objects,proposal.id):return false
+    if remember and proposal!=draft:remember_draft()
     draft=proposal
     refresh()
     return true
@@ -124,6 +169,10 @@ func close() -> void:
     last_mesh_data=[]
     last_stroke_usec=0
     brushing=false
+    brush_remembered=false
+    gizmo_controller.reset()
+    draft_past.clear()
+    draft_future.clear()
     contents=null
     preview.hide();preview.queue_free()
     preview=null;mode="";draft={};source={}
@@ -135,11 +184,11 @@ func frame_height() -> void:
     hall.camera_target=box.get_center()-hall.editor_camera.global_basis.y*(hall.view_size*.1)
     hall._camera()
 
-func update_bed(fields: Dictionary) -> void:
+func update_bed(fields: Dictionary, remember := true) -> void:
     if mode!="interior":return
-    var bed:Dictionary=draft.get("interior",Finished.DEFAULT_BED).duplicate()
+    var bed:Dictionary=draft.get("interior",Finished.DEFAULT_BED).duplicate(true)
     bed.merge(fields,true)
-    if not change({"interior":bed}):
+    if not change({"interior":bed}, remember):
         hall.build_editor.shell_inspector.bound_data={}
         var reason:=preload("ShellPassage.gd").problem(draft.design,bed)
         hall.build_editor.shell_inspector.interior_tools.status.text=reason if reason!="" else "现有鱼只需要更多水深。"
@@ -162,14 +211,25 @@ func available_fish() -> Dictionary:
 
 func interior_input(event: InputEvent) -> bool:
     var panel:Control=hall.build_editor.shell_inspector.interior_tools
+    if panel.tool=="eyedrop_prop":
+        if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+            var screen:Vector2=event.position*Vector2(hall.viewport.size)/hall.canvas.size
+            prop_editor.eyedrop_at(screen)
+            return true
+        return false
     if panel.tool=="move_prop":return prop_editor.handle(event)
+    if panel.tool=="light_edit":return gizmo_controller.handle_light_input(event, panel)
+    if panel.tool=="bubble_edit":return gizmo_controller.handle_bubble_input(event, panel)
     if panel.tool=="passage" and event is InputEventMouseMotion and event.button_mask==0:
         preview_passage(event.position)
         return true
     if event is InputEventMouseButton:
         if event.button_index!=MOUSE_BUTTON_LEFT:return false
         brushing=event.pressed and panel.tool in ["raise","lower"]
-        if not event.pressed:return true
+        if event.pressed and brushing:brush_remembered=false
+        if not event.pressed:
+            brush_remembered=false
+            return true
     elif event is InputEventMouseMotion:
         if not event.button_mask&MOUSE_BUTTON_MASK_LEFT or panel.tool not in ["raise","lower"]:return false
         if Time.get_ticks_usec()-last_stroke_usec<45000:return true
@@ -201,7 +261,7 @@ func tick_brush() -> void:
 
 func apply_pointer(point: Vector2) -> void:
     var panel:Control=hall.build_editor.shell_inspector.interior_tools
-    if panel.tool in ["fish_idle",""]:return
+    if panel.tool in ["fish_idle","light_edit","bubble_edit",""]:return
     var screen:Vector2=point*Vector2(hall.viewport.size)/hall.canvas.size
     if panel.tool in ["remove_prop","remove_fish"]:
         var fish:bool=panel.tool=="remove_fish"

@@ -124,7 +124,9 @@ func _create(data: Dictionary) -> Dictionary:
     else:body=_collision(root,box.get_center(),box.size,2);body.set_meta("hall_id",data.id)
     var row := {"data":data.duplicate(true),"node":root,"body":body,"tank":tank}
     if data.kind=="shell":_update_shell(row,data)
-    if data.kind=="tank":row.data.water=WaterProfile.normalized(data.get("water",{}))
+    if data.kind=="tank":
+        row.data.water=WaterProfile.normalized(data.get("water",{}))
+        tank.sync_water(row.data.water)
     root.transform=_transform(data)
     return row
 
@@ -448,7 +450,9 @@ func apply_layout(objects: Array,state: Dictionary,change: Dictionary={}) -> Arr
             if data.kind=="shell" and (found.data.design!=data.design or found.data.get("interior")!=data.get("interior")):_update_shell(found,data)
             found.data=data.duplicate(true);found.node.transform=_transform(data)
             if data.kind=="wall":walls_changed=true
-        if data.kind=="tank":found.data.water=WaterProfile.normalized(data.get("water",{}))
+        if data.kind=="tank":
+            found.data.water=WaterProfile.normalized(data.get("water",{}))
+            found.tank.sync_water(found.data.water)
         retained.append(found)
     for row in objects:
         if not retained.has(row):

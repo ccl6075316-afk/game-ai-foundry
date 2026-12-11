@@ -4,6 +4,9 @@ const Design = preload("ShellDesign.gd")
 const Fish = preload("../FishDisplayCatalog.gd")
 const PropTransform = preload("../editor/PropTransform.gd")
 const Algae = preload("StoneAlgae.gd")
+const WaterProfile = preload("../TankWaterProfile.gd")
+const LightingRig = preload("ShellLightingRig.gd")
+const BubbleRig = preload("ShellBubbleRig.gd")
 const GRID := 24
 const MIN_PROP_SCALE := .01
 static var decor: Dictionary = {}
@@ -42,6 +45,10 @@ static func valid(bed: Dictionary) -> bool:
         if not Design.number(h) or absf(h)>1:return false
     var intensity = bed.get("brightness",1.0)
     if not Design.number(intensity) or intensity<0 or intensity>3 or bed.get("tint","neutral") not in ["neutral","warm","cool"]:return false
+    if bed.has("water") and not WaterProfile.valid(bed.water):return false
+    if bed.has("lights") and not LightingRig.valid_list(bed.lights):return false
+    if bed.has("bubbles") and not BubbleRig.valid_list(bed.bubbles):return false
+    if bed.has("bubble_fx") and not BubbleRig.valid_fx(bed.bubble_fx):return false
     for key in ["props","fish"]:
         var list = bed.get(key,[])
         if not list is Array:return false

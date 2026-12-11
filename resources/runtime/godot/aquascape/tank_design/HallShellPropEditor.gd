@@ -161,7 +161,7 @@ func select(index: int) -> void:
 
 func set_selected_algae(enabled: bool) -> bool:
     if selected_prop<0 or is_dragging():return false
-    var bed: Dictionary = session.draft.interior.duplicate()
+    var bed: Dictionary = session.draft.interior.duplicate(true)
     var props: Array = bed.props.duplicate()
     var item: Dictionary = props[selected_prop].duplicate()
     if not Interior.supports_algae(item.id):return false
@@ -173,6 +173,54 @@ func set_selected_algae(enabled: bool) -> bool:
     bed.props=props
     if not session.change({"interior":bed}):return false
     select(selected_prop)
+    return true
+
+func duplicate_selected() -> bool:
+    if selected_prop<0 or is_dragging() or session.mode!="interior":return false
+    var bed: Dictionary = session.draft.get("interior",{}).duplicate(true)
+    var props: Array = bed.get("props",[]).duplicate(true)
+    if selected_prop>=props.size():return false
+    var orig: Dictionary = props[selected_prop]
+    var entry: Dictionary = session.contents.props[selected_prop]
+    var box := Interior.bounds(session.draft.design)
+    var path := Design.contour(session.draft.design)
+    var height: float = session.draft.design.height
+    var step_u := clampf(0.28 / maxf(box.size.x, 0.2), 0.02, 0.16)
+    var step_v := clampf(0.28 / maxf(box.size.y, 0.2), 0.02, 0.16)
+    var offsets := [
+        Vector2(step_u, 0), Vector2(-step_u, 0), Vector2(0, step_v), Vector2(0, -step_v),
+        Vector2(step_u, step_v), Vector2(-step_u, -step_v), Vector2(step_u * .5, step_v * .5), Vector2.ZERO
+    ]
+    for delta in offsets:
+        var copy: Dictionary = orig.duplicate(true)
+        copy.u = clampf(float(orig.u) + delta.x, 0.01, 0.99)
+        copy.v = clampf(float(orig.v) + delta.y, 0.01, 0.99)
+        var p := box.position + box.size * Vector2(copy.u, copy.v)
+        if Interior.clearance(p, path) < .01:continue
+        var pose := Interior.prop_pose(copy, box, path, bed, height, entry.bounds)
+        if not Interior.prop_fits(pose, entry.bounds, path, height):continue
+        props.append(copy)
+        bed.props = props
+        if session.change({"interior": bed}):
+            select(props.size() - 1)
+            hall.build_editor.shell_inspector.interior_tools.status.text = "已复制布景，可拖动或用 W/E/R 调整。"
+            return true
+        props.pop_back()
+    hall.build_editor.shell_inspector.interior_tools.status.text = "周围空间不足，无法复制此布景。"
+    return false
+
+func eyedrop_at(screen: Vector2) -> bool:
+    if session.mode!="interior" or session.contents==null:return false
+    var picked := pick_prop(screen)
+    var panel: Control = hall.build_editor.shell_inspector.interior_tools
+    if picked<0:
+        panel.status.text = "请点击缸内已有布景进行取样。"
+        return false
+    var id: String = session.contents.props[picked].item.id
+    panel.select_decor_id(id)
+    panel.choose_prop_tool("place")
+    var label_zh: String = Interior.assets().get(id, {}).get("name_zh", id)
+    panel.status.text = "已吸取「%s」，点击缸底即可摆放。" % label_zh
     return true
 
 func sync_gizmo() -> void:

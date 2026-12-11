@@ -1,0 +1,356 @@
+{
+  "version": "1.0",
+  "counts": {
+    "T1a": 3,
+    "T1b": 4,
+    "T2a": 18,
+    "T2b": 17,
+    "T2c": 8,
+    "T3": 14,
+    "T4": 20,
+    "total": 84
+  },
+  "presets": {
+    "T1a_glass_small_fish": {
+      "mode": "two_pass_body_and_fin",
+      "fin_membrane_alpha": 0.22,
+      "fin_ray_alpha": 0.58,
+      "fin_pigment_opacity": 0.25,
+      "fin_fresnel_boost": 0.28,
+      "fin_translucency": 0.72,
+      "body_translucency": 0.68,
+      "body_pigment_protect": 0.88,
+      "body_trans_x_start": 0.2,
+      "body_trans_tint": [
+        0.86,
+        0.97,
+        0.96
+      ]
+    },
+    "T1b_sheer_schooling_small": {
+      "mode": "two_pass_body_and_fin",
+      "fin_membrane_alpha": 0.26,
+      "fin_ray_alpha": 0.7,
+      "fin_pigment_opacity": 0.35,
+      "fin_fresnel_boost": 0.3,
+      "fin_translucency": 0.66,
+      "body_translucency": 0.26,
+      "body_pigment_protect": 0.9,
+      "body_trans_x_start": 0.08,
+      "body_trans_tint": [
+        0.86,
+        0.96,
+        0.98
+      ]
+    },
+    "T2a_clear_gossamer_fins": {
+      "mode": "two_pass_fin_only",
+      "fin_membrane_alpha": 0.34,
+      "fin_ray_alpha": 0.84,
+      "fin_pigment_opacity": 0.35,
+      "fin_fresnel_boost": 0.32,
+      "fin_translucency": 0.6,
+      "body_translucency": 0.0
+    },
+    "T2b_patterned_gossamer_fins": {
+      "mode": "two_pass_fin_only",
+      "fin_membrane_alpha": 0.3,
+      "fin_ray_alpha": 0.92,
+      "fin_pigment_opacity": 0.8,
+      "fin_fresnel_boost": 0.28,
+      "fin_translucency": 0.58,
+      "body_translucency": 0.0
+    },
+    "T2c_pigmented_reef_fins": {
+      "mode": "two_pass_fin_only",
+      "fin_membrane_alpha": 0.54,
+      "fin_ray_alpha": 0.94,
+      "fin_pigment_opacity": 0.9,
+      "fin_fresnel_boost": 0.24,
+      "fin_translucency": 0.45,
+      "body_translucency": 0.0
+    },
+    "T3_fleshy_opaque": {
+      "mode": "single_pass_opaque",
+      "fin_translucency": 0.22,
+      "body_translucency": 0.0
+    },
+    "T4_solid_opaque": {
+      "mode": "single_pass_opaque",
+      "fin_translucency": 0.1,
+      "body_translucency": 0.0
+    }
+  },
+  "species": {
+    "japanese_anchovy": {
+      "tier": "T1a_glass_small_fish"
+    },
+    "neon_tetra": {
+      "tier": "T1a_glass_small_fish",
+      "overrides": {
+        "fin_membrane_alpha": 0.2,
+        "fin_ray_alpha": 0.54,
+        "body_translucency": 0.76
+      }
+    },
+    "sharpbelly": {
+      "tier": "T1a_glass_small_fish"
+    },
+    "atlantic_herring": {
+      "tier": "T1b_sheer_schooling_small"
+    },
+    "blue_green_chromis": {
+      "tier": "T1b_sheer_schooling_small"
+    },
+    "sardine": {
+      "tier": "T1b_sheer_schooling_small"
+    },
+    "sea_goldie_anthias": {
+      "tier": "T1b_sheer_schooling_small"
+    },
+    "atlantic_tarpon": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "bigeye_trevally": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "black_carp": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "crucian": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "electric_eel": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "giant_trevally": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "goliath_tigerfish": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "grass_carp": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "great_barracuda": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "hairtail": {
+      "tier": "T2a_clear_gossamer_fins",
+      "overrides": {
+        "fin_membrane_alpha": 0.26,
+        "fin_ray_alpha": 0.72
+      }
+    },
+    "japanese_scad": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "largemouth_bass": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "nile_perch": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "sea_bass": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "silver_arowana": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "silver_carp": {
+      "tier": "T2a_clear_gossamer_fins",
+      "overrides": {
+        "fin_membrane_alpha": 0.34,
+        "fin_ray_alpha": 0.84
+      }
+    },
+    "yellow_croaker": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "zander": {
+      "tier": "T2a_clear_gossamer_fins"
+    },
+    "atlantic_salmon": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "black_seabream": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "bluegill": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "brown_trout": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "carp": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "discus": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "koi": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "lionfish": {
+      "tier": "T2b_patterned_gossamer_fins",
+      "overrides": {
+        "fin_membrane_alpha": 0.24,
+        "fin_ray_alpha": 0.94,
+        "fin_pigment_opacity": 0.84
+      }
+    },
+    "mahi_mahi": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "mandarin_fish": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "nile_tilapia": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "northern_pike": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "peacock_bass": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "piranha": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "rainbow_trout": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "red_seabream": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "yellow_perch": {
+      "tier": "T2b_patterned_gossamer_fins"
+    },
+    "blue_tang": {
+      "tier": "T2c_pigmented_reef_fins"
+    },
+    "clownfish": {
+      "tier": "T2c_pigmented_reef_fins"
+    },
+    "flame_angelfish": {
+      "tier": "T2c_pigmented_reef_fins"
+    },
+    "humphead_wrasse": {
+      "tier": "T2c_pigmented_reef_fins"
+    },
+    "leopard_coralgrouper": {
+      "tier": "T2c_pigmented_reef_fins"
+    },
+    "longnose_butterflyfish": {
+      "tier": "T2c_pigmented_reef_fins"
+    },
+    "red_emperor": {
+      "tier": "T2c_pigmented_reef_fins"
+    },
+    "yellowback_fusilier": {
+      "tier": "T2c_pigmented_reef_fins"
+    },
+    "african_catfish": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "alligator_gar": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "amur_sturgeon": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "arapaima": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "atlantic_sailfish": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "blue_marlin": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "giant_grouper": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "murray_cod": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "pacific_bluefin_tuna": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "pacific_halibut": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "redtail_catfish": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "snakehead": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "swordfish": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "yellowfin_tuna": {
+      "tier": "T3_fleshy_opaque"
+    },
+    "blacktip_reef_shark": {
+      "tier": "T4_solid_opaque"
+    },
+    "blue_whale": {
+      "tier": "T4_solid_opaque"
+    },
+    "bull_shark": {
+      "tier": "T4_solid_opaque"
+    },
+    "fin_whale": {
+      "tier": "T4_solid_opaque"
+    },
+    "great_hammerhead": {
+      "tier": "T4_solid_opaque"
+    },
+    "great_white_shark": {
+      "tier": "T4_solid_opaque"
+    },
+    "greenland_shark": {
+      "tier": "T4_solid_opaque"
+    },
+    "humpback_whale": {
+      "tier": "T4_solid_opaque"
+    },
+    "loggerhead": {
+      "tier": "T4_solid_opaque"
+    },
+    "nurse_shark": {
+      "tier": "T4_solid_opaque"
+    },
+    "nursehound": {
+      "tier": "T4_solid_opaque"
+    },
+    "ocean_sunfish": {
+      "tier": "T4_solid_opaque"
+    },
+    "scalloped_hammerhead": {
+      "tier": "T4_solid_opaque"
+    },
+    "shortfin_mako_shark": {
+      "tier": "T4_solid_opaque"
+    },
+    "skye_manta": {
+      "tier": "T4_solid_opaque"
+    },
+    "smooth_hammerhead": {
+      "tier": "T4_solid_opaque"
+    },
+    "spotted_eagle_ray": {
+      "tier": "T4_solid_opaque"
+    },
+    "thresher_shark": {
+      "tier": "T4_solid_opaque"
+    },
+    "tiger_shark": {
+      "tier": "T4_solid_opaque"
+    },
+    "whale_shark": {
+      "tier": "T4_solid_opaque"
+    }
+  }
+}

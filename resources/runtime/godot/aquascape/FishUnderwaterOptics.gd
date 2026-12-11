@@ -1,9 +1,11 @@
 extends RefCounted
-## Runtime-only photographic underwater lighting wrapper for display fish.
-## Supports both legacy single-albedo fish and multi-material PBR fish (Normal/ORM/Eye/Fins).
+## Runtime-only photographic underwater lighting & 6-tier translucency wrapper for all 84 display fish.
+## Integrates FishTransparencyHelper (T1a/T1b translucent body+fins, T2a/T2b/T2c opaque body + translucent fins,
+## T3/T4 opaque) and syncs per-tank water optics (scatter, caustics, light tilt, visibility).
 ## Never modifies source .glb meshes or textures on disk.
 
-const SHADER := preload("FishUnderwaterLit.gdshader")
+const Translucency := preload("res://scripts/aquarium/fish_translucency/FishTransparencyHelper.gd")
+const WaterProfile := preload("res://scripts/aquarium/TankWaterProfile.gd")
 
 const SHARK_SPECIES := [
 	"blacktip_reef_shark",
@@ -11,6 +13,16 @@ const SHARK_SPECIES := [
 	"scalloped_hammerhead",
 	"smooth_hammerhead",
 	"whale_shark",
+	"bull_shark",
+	"great_white_shark",
+	"greenland_shark",
+	"nurse_shark",
+	"nursehound",
+	"shortfin_mako_shark",
+	"thresher_shark",
+	"tiger_shark",
+	"skye_manta",
+	"spotted_eagle_ray",
 ]
 
 const SILVERY_MARINE_SPECIES := [
@@ -19,11 +31,24 @@ const SILVERY_MARINE_SPECIES := [
 	"sea_bass",
 	"atlantic_salmon",
 	"pacific_bluefin_tuna",
+	"yellowfin_tuna",
 	"atlantic_sailfish",
+	"blue_marlin",
+	"swordfish",
+	"hairtail",
 	"largehead_hairtail",
 	"silver_arowana",
+	"silver_carp",
 	"mahi_mahi",
 	"yellow_croaker",
+	"atlantic_tarpon",
+	"bigeye_trevally",
+	"giant_trevally",
+	"great_barracuda",
+	"japanese_scad",
+	"japanese_anchovy",
+	"atlantic_herring",
+	"sardine",
 ]
 
 const SPECIES_OVERRIDES := {
@@ -41,89 +66,87 @@ static func species_profile(species: String) -> Dictionary:
 		return {"roughness": 0.65, "specular": 0.19, "metallic": 0.04, "sheen": 0.22, "fin_sss": 0.30}
 	return {"roughness": 0.74, "specular": 0.14, "metallic": 0.02, "sheen": 0.12, "fin_sss": 0.26}
 
-static func wrap_model(model: Node3D, species: String, waterline := 4.38, sand_y := 0.10) -> Array[Dictionary]:
+static func get_tier(species: String) -> String:
+	return str(Translucency.get_species_config(species).get("tier", "T3_fleshy_opaque"))
+
+static func wrap_model(model: Node3D, species: String, waterline := 4.38, sand_y := 0.10, enable_translucency := true) -> Array[Dictionary]:
 	var opt := species_profile(species)
-	var records: Array[Dictionary] = []
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if mesh.mesh == null:
-			continue
-		for s in mesh.mesh.get_surface_count():
-			var orig: Material = mesh.get_active_material(s)
-			if not (orig is BaseMaterial3D):
-				continue
-			var base_mat := orig as BaseMaterial3D
-			var mat_name := base_mat.resource_name.to_lower()
-			var lit := ShaderMaterial.new()
-			lit.shader = SHADER
-			var has_tex := base_mat.albedo_texture != null
-			lit.set_shader_parameter("has_albedo_tex", has_tex)
-			if has_tex:
-				lit.set_shader_parameter("albedo_tex", base_mat.albedo_texture)
-			lit.set_shader_parameter("albedo_tint", base_mat.albedo_color)
-			lit.set_shader_parameter("use_vertex_color", base_mat.vertex_color_use_as_albedo)
+	return Translucency.apply_to_model(model, species, enable_translucency, waterline, sand_y, opt)
 
-			var is_eye_surf := "eye" in mat_name
-			var has_alpha_cutout := (
-				base_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-				or base_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
-			)
-			var is_fin_surf := (not is_eye_surf) and ("fin" in mat_name or has_alpha_cutout)
-			lit.set_shader_parameter("is_eye", is_eye_surf)
-			lit.set_shader_parameter("is_fin", is_fin_surf)
-			lit.set_shader_parameter("alpha_scissor", base_mat.alpha_scissor_threshold if base_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else 0.42)
-
-			# Bind PBR Normal & ORM maps automatically when present on the imported material
-			var has_pbr_normal := base_mat.normal_enabled and base_mat.normal_texture != null
-			if has_pbr_normal:
-				lit.set_shader_parameter("has_normal_tex", true)
-				lit.set_shader_parameter("normal_tex", base_mat.normal_texture)
-				lit.set_shader_parameter("normal_depth", maxf(base_mat.normal_scale, 1.0) * 1.25)
-			else:
-				lit.set_shader_parameter("has_normal_tex", false)
-
-			var orm_tex: Texture2D = base_mat.roughness_texture if base_mat.roughness_texture != null else base_mat.metallic_texture
-			var has_pbr_orm := orm_tex != null
-			if has_pbr_orm:
-				lit.set_shader_parameter("has_orm_tex", true)
-				lit.set_shader_parameter("orm_tex", orm_tex)
-				lit.set_shader_parameter("has_ao_tex", base_mat.ao_enabled and base_mat.ao_texture != null)
-			else:
-				lit.set_shader_parameter("has_orm_tex", false)
-				lit.set_shader_parameter("has_ao_tex", false)
-
-			# Unified single-material 2:1 PBR atlas: left half (UV.x < 0.5) = Body+Eye, right half (UV.x >= 0.5) = Fins!
-			# Prevents Body pixels from getting fin_sss washout or reduced fin specular when merged into 1 Draw Call.
-			var split_atlas := (
-				has_pbr_normal and has_pbr_orm and has_tex
-				and base_mat.albedo_texture.get_width() == base_mat.albedo_texture.get_height() * 2
-			)
-			lit.set_shader_parameter("has_split_atlas_uv", split_atlas)
-
-			lit.set_shader_parameter("wet_roughness", opt.roughness)
-			lit.set_shader_parameter("wet_specular", opt.specular)
-			lit.set_shader_parameter("scale_metallic", opt.metallic)
-			lit.set_shader_parameter("scale_sheen", opt.sheen)
-			lit.set_shader_parameter("fin_translucency", opt.fin_sss)
-			lit.set_shader_parameter("waterline", waterline)
-			lit.set_shader_parameter("sand_y", sand_y)
-			records.append({"mesh": mesh, "surface": s, "orig": orig, "lit": lit})
-	return records
-
-static func apply_records(records: Array[Dictionary], enabled: bool, params: Dictionary = {}) -> void:
+static func apply_records(records: Array[Dictionary], enabled: bool, params: Dictionary = {}, enable_translucency := true) -> void:
 	for rec in records:
 		var mesh: MeshInstance3D = rec.mesh
 		if not is_instance_valid(mesh):
 			continue
 		if enabled:
-			var lit: ShaderMaterial = rec.lit
-			for key in params:
-				lit.set_shader_parameter(key, params[key])
-			mesh.set_surface_override_material(rec.surface, lit)
+			var mats: Array = rec.get("all_mats", [rec.lit])
+			for m in mats:
+				if is_instance_valid(m):
+					var sm := m as ShaderMaterial
+					for key in params:
+						sm.set_shader_parameter(key, params[key])
+					sm.set_shader_parameter("translucency_enable", 1.0 if enable_translucency else 0.0)
+			var active: ShaderMaterial = rec.get("trans", rec.lit) if enable_translucency else rec.get("opaque", rec.lit)
+			rec["lit"] = active
+			mesh.set_surface_override_material(rec.surface, active)
 		else:
 			mesh.set_surface_override_material(rec.surface, rec.orig)
 
+static func sync_tank_water(
+	records: Array[Dictionary],
+	water_cfg: Dictionary,
+	waterline: float,
+	sand_y: float,
+	clock: float,
+	tank_origin_world: Vector3 = Vector3.ZERO,
+	tank_half_xz: Vector2 = Vector2(3.0, 1.5),
+	sand_bounce_color: Color = Color("d8d0b8"),
+	light_gain: float = 1.0
+) -> void:
+	if records.is_empty():
+		return
+	var cfg := WaterProfile.normalized(water_cfg) if not water_cfg.is_empty() else WaterProfile.DEFAULT
+	var water_on := bool(cfg.get("enabled", true))
+	if not water_on:
+		apply_records(records, false)
+		return
+	var trans_on := bool(cfg.get("fish_translucency", true))
+	var lg := clampf(0.03 + maxf(light_gain, 0.0) * 0.97, 0.03, 2.2)
+	var tint := WaterProfile.as_color(cfg.get("tint", WaterProfile.DEFAULT.tint), Color("2f829c"))
+	var deep := WaterProfile.as_color(cfg.get("deep_scatter", WaterProfile.DEFAULT.deep_scatter), Color("0b2a42"))
+	var shaft := WaterProfile.as_color(cfg.get("shaft_color", WaterProfile.DEFAULT.shaft_color), Color("c4e4ea"))
+	var caustic_col := WaterProfile.as_color(cfg.get("caustic_color", WaterProfile.DEFAULT.caustic_color), Color("e2f2ee"))
+	var vis := float(cfg.get("visibility_m", 8.0))
+	var strength := float(cfg.get("strength", 0.82))
+	var clarity := clampf((vis - 2.0) / 14.0, 0.0, 1.0)
+	var top_light := shaft.lerp(tint.lightened(0.45), 0.25) * lerpf(0.75, 1.08, clarity) * lg
+	var side_amb := deep.lerp(tint, lerpf(0.35, 0.72, clarity)) * lerpf(0.55, 1.0, clampf(strength + 0.25, 0.0, 1.0)) * lg
+	var caustics_total := clampf(float(cfg.get("caustics", 0.44)) * float(cfg.get("fish_caustics_gain", 1.0)) * clampf(light_gain, 0.0, 2.0), 0.0, 2.0)
+	var fill_gain := clampf(float(cfg.get("fish_fill_gain", 1.0)), 0.5, 1.8)
+	var refl := clampf((0.72 + float(cfg.get("reflection", 0.12)) * 1.1) * fill_gain * lg, 0.06, 2.4)
+	var tilt := Vector3(float(cfg.get("light_tilt_x", 0.24)), 1.0, float(cfg.get("light_tilt_z", 0.14)))
+
+	var params := {
+		"tank_origin_world": tank_origin_world,
+		"tank_half_xz": Vector2(maxf(tank_half_xz.x, 0.5), maxf(tank_half_xz.y, 0.5)),
+		"waterline": waterline,
+		"sand_y": sand_y,
+		"clock": clock,
+		"light_tilt": tilt,
+		"top_water_light": top_light,
+		"side_water_ambient": side_amb,
+		"sand_bounce_color": sand_bounce_color,
+		"caustic_color": caustic_col,
+		"caustic_strength": caustics_total,
+		"reflection_strength": refl,
+	}
+	apply_records(records, true, params, trans_on)
+
 static func set_clock(records: Array[Dictionary], clock: float) -> void:
+	Translucency.set_clock(records, clock)
+
+static func set_tank_origin(records: Array[Dictionary], origin: Vector3) -> void:
 	for rec in records:
-		if is_instance_valid(rec.mesh):
-			(rec.lit as ShaderMaterial).set_shader_parameter("clock", clock)
+		for m in rec.get("all_mats", [rec.lit]):
+			if is_instance_valid(m):
+				(m as ShaderMaterial).set_shader_parameter("tank_origin_world", origin)

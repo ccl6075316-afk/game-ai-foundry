@@ -1,0 +1,305 @@
+extends RefCounted
+## Custom per-tank multi-light rig schema, validation, presets, and optical hotspot projection.
+## Uses standard Unity-style light types: spot (聚光灯), point (点光源), area (面光源), directional (平行光).
+## Stored as optional `interior["lights"]` (0..6 lamps). Empty/omitted = legacy water lighting_mode fallback.
+
+const WaterProfile := preload("res://scripts/aquarium/TankWaterProfile.gd")
+const MAX_LIGHTS := 6
+const MAX_SHADOW_LIGHTS := 2
+
+const KIND_LABELS := {
+	"spot": "聚光灯",
+	"point": "点光源",
+	"area": "面光源",
+	"directional": "平行光",
+}
+
+const KINDS := ["spot", "point", "area", "directional"]
+
+const LEGACY_KIND_MAP := {
+	"omni": "point",
+	"flood": "area",
+	"uplight": "spot",
+}
+
+const DEFAULT_LIGHT := {
+	"kind": "spot",
+	"u": 0.50,
+	"v": 0.48,
+	"y_frac": 1.24,
+	"color": "dff6ff",
+	"energy": 5.5,
+	"angle": 54.0,
+	"pitch": -82.0,
+	"yaw": 0.0,
+	"shadow": true,
+	"enabled": true,
+}
+
+const LIMITS := {
+	"u": [0.02, 0.98],
+	"v": [0.02, 0.98],
+	"y_frac": [0.04, 1.85],
+	"energy": [0.0, 10.0],
+	"angle": [14.0, 86.0],
+	"pitch": [-180.0, 180.0],
+	"yaw": [-180.0, 180.0],
+}
+
+const PRESETS := [
+	{
+		"id": "auto",
+		"name": "跟随水体默认",
+		"summary": "清空自定义灯具，使用水体面板自带的顶部灯型",
+		"lights": [],
+	},
+	{
+		"id": "dubai_skylight_array",
+		"name": "迪拜·全亮天窗日光",
+		"summary": "高空平行日光均匀照亮全缸白沙与高礁 + 左右面光源柔和补光",
+		"lights": [
+			{"kind": "directional", "u": 0.50, "v": 0.48, "y_frac": 1.42, "color": "eafcff", "energy": 6.6, "angle": 75.0, "pitch": -78.0, "yaw": -12.0, "shadow": true, "enabled": true},
+			{"kind": "area", "u": 0.22, "v": 0.48, "y_frac": 1.32, "color": "dcf8ff", "energy": 5.6, "angle": 78.0, "pitch": -86.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "area", "u": 0.78, "v": 0.48, "y_frac": 1.32, "color": "dcf8ff", "energy": 5.6, "angle": 78.0, "pitch": -86.0, "yaw": 0.0, "shadow": false, "enabled": true},
+		],
+	},
+	{
+		"id": "chimelong_hero_spot",
+		"name": "长隆·中心舞台聚光",
+		"summary": "中心窄束强聚光灯打亮主景鲨鱼 + 后墙面光源微弱轮廓补光",
+		"lights": [
+			{"kind": "spot", "u": 0.50, "v": 0.48, "y_frac": 1.28, "color": "c8f2ff", "energy": 6.4, "angle": 42.0, "pitch": -82.0, "yaw": -10.0, "shadow": true, "enabled": true},
+			{"kind": "area", "u": 0.50, "v": 0.18, "y_frac": 1.18, "color": "4ec8ff", "energy": 3.4, "angle": 68.0, "pitch": -74.0, "yaw": 0.0, "shadow": false, "enabled": true},
+		],
+	},
+	{
+		"id": "dual_contrast",
+		"name": "冷暖撞色·双聚光灯",
+		"summary": "左侧暖阳金光聚光灯打亮浅礁，右侧深海冷蓝聚光灯衬托鲨鱼",
+		"lights": [
+			{"kind": "spot", "u": 0.22, "v": 0.46, "y_frac": 1.24, "color": "ffd088", "energy": 6.2, "angle": 46.0, "pitch": -78.0, "yaw": 12.0, "shadow": true, "enabled": true},
+			{"kind": "spot", "u": 0.78, "v": 0.50, "y_frac": 1.26, "color": "38baff", "energy": 6.0, "angle": 50.0, "pitch": -80.0, "yaw": -14.0, "shadow": true, "enabled": true},
+		],
+	},
+	{
+		"id": "backlit_silhouette",
+		"name": "后置天光·逆光剪影",
+		"summary": "双聚光灯退至后墙上方斜打，鱼群呈现电影级逆光剪影与脊背亮边",
+		"lights": [
+			{"kind": "spot", "u": 0.30, "v": 0.16, "y_frac": 1.26, "color": "aef0ff", "energy": 6.2, "angle": 56.0, "pitch": -72.0, "yaw": 0.0, "shadow": true, "enabled": true},
+			{"kind": "spot", "u": 0.70, "v": 0.16, "y_frac": 1.26, "color": "aef0ff", "energy": 6.2, "angle": 56.0, "pitch": -72.0, "yaw": 0.0, "shadow": false, "enabled": true},
+		],
+	},
+	{
+		"id": "reef_uplight_drama",
+		"name": "底射礁石·戏剧光影",
+		"summary": "顶部面光源月光 + 缸底左右两盏朝上聚光灯 + 中层点光源点亮高礁",
+		"lights": [
+			{"kind": "area", "u": 0.50, "v": 0.50, "y_frac": 1.30, "color": "78d4ff", "energy": 4.2, "angle": 72.0, "pitch": -88.0, "yaw": 0.0, "shadow": true, "enabled": true},
+			{"kind": "spot", "u": 0.16, "v": 0.36, "y_frac": 0.08, "color": "48f0ff", "energy": 6.0, "angle": 54.0, "pitch": 62.0, "yaw": 20.0, "shadow": false, "enabled": true},
+			{"kind": "spot", "u": 0.84, "v": 0.36, "y_frac": 0.08, "color": "ffc678", "energy": 6.0, "angle": 54.0, "pitch": 62.0, "yaw": -20.0, "shadow": false, "enabled": true},
+			{"kind": "point", "u": 0.50, "v": 0.45, "y_frac": 0.48, "color": "68dcff", "energy": 3.5, "angle": 60.0, "pitch": -90.0, "yaw": 0.0, "shadow": false, "enabled": true},
+		],
+	},
+]
+
+static func _canonical_kind(raw: Variant) -> String:
+	var s := str(raw)
+	if s in KINDS:
+		return s
+	return str(LEGACY_KIND_MAP.get(s, ""))
+
+static func valid_light(item: Variant) -> bool:
+	if not item is Dictionary:
+		return false
+	var kind: Variant = item.get("kind", "spot")
+	if not (kind is String) or _canonical_kind(kind).is_empty():
+		return false
+	if item.has("color") and not WaterProfile.valid_hex(item["color"]):
+		return false
+	for bkey in ["shadow", "enabled"]:
+		if item.has(bkey) and not (item[bkey] is bool):
+			return false
+	for key in LIMITS:
+		if item.has(key):
+			var n: Variant = item[key]
+			if not (n is float or n is int) or not is_finite(float(n)) or float(n) < LIMITS[key][0] or float(n) > LIMITS[key][1]:
+				return false
+	return true
+
+static func valid_list(value: Variant) -> bool:
+	if not value is Array:
+		return false
+	if value.size() > MAX_LIGHTS:
+		return false
+	for item in value:
+		if not valid_light(item):
+			return false
+	return true
+
+static func normalized_light(item: Dictionary = {}) -> Dictionary:
+	var result := DEFAULT_LIGHT.duplicate(true)
+	if not valid_light(item):
+		return result
+	for key in DEFAULT_LIGHT:
+		if item.has(key):
+			result[key] = _canonical_kind(item[key]) if key == "kind" else item[key]
+	return result
+
+static func normalized_list(value: Variant) -> Array:
+	var out: Array = []
+	if not valid_list(value):
+		return out
+	for item in value:
+		out.append(normalized_light(item))
+	return out
+
+static func make_default(kind: String = "spot", u: float = 0.50, v: float = 0.48) -> Dictionary:
+	var item := DEFAULT_LIGHT.duplicate(true)
+	var ck := _canonical_kind(kind)
+	item["kind"] = ck if not ck.is_empty() else "spot"
+	item["u"] = clampf(u, LIMITS["u"][0], LIMITS["u"][1])
+	item["v"] = clampf(v, LIMITS["v"][0], LIMITS["v"][1])
+	match item["kind"]:
+		"area":
+			item["y_frac"] = 1.32
+			item["angle"] = 78.0
+			item["pitch"] = -86.0
+			item["energy"] = 5.8
+			item["color"] = "e8fbff"
+		"point":
+			item["y_frac"] = 0.55
+			item["energy"] = 5.2
+			item["color"] = "7ce4ff"
+			item["shadow"] = false
+		"directional":
+			item["y_frac"] = 1.42
+			item["pitch"] = -76.0
+			item["yaw"] = -14.0
+			item["energy"] = 6.2
+			item["color"] = "eafcff"
+			item["shadow"] = true
+		_:
+			item["y_frac"] = 1.24
+			item["angle"] = 48.0
+			item["pitch"] = -82.0
+			item["energy"] = 6.0
+			item["color"] = "dff6ff"
+	return item
+
+static func preset_lights(index: int) -> Array:
+	var idx := clampi(index, 0, PRESETS.size() - 1)
+	var out: Array = []
+	for raw in PRESETS[idx].lights:
+		out.append(normalized_light(raw))
+	return out
+
+static func preset_index_by_id(id: String) -> int:
+	for i in PRESETS.size():
+		if PRESETS[i].id == id:
+			return i
+	return -1
+
+static func local_position(item: Dictionary, box: Rect2, height: float) -> Vector3:
+	var uv := Vector2(clampf(float(item.get("u", 0.5)), 0.02, 0.98), clampf(float(item.get("v", 0.5)), 0.02, 0.98))
+	var xz := box.position + box.size * uv
+	var y := clampf(float(item.get("y_frac", 1.24)), 0.04, 1.85) * maxf(height, 0.4)
+	return Vector3(xz.x, y, xz.y)
+
+## Perceptual single-lamp response curve (0..10 slider -> strictly monotonic 0.0..1.0 perceptual intensity)
+static func perceptual_energy(raw_energy: float) -> float:
+	var n := clampf(raw_energy / 10.0, 0.0, 1.0)
+	return pow(n, 1.55)
+
+## Computes weighted optical center (normalized tank XZ in -1..1), effective beam spread, and active flag.
+## IMPORTANT: When custom `lights` is non-empty, keeps `active = 1.0` even at energy = 0 so TankWaterVolume
+## NEVER jumps back to the bright default skylight envelope when dragging energy from 1% down to 0%!
+static func optical_focus(lights: Array) -> Vector4:
+	if lights.is_empty():
+		return Vector4(0.0, 0.0, 1.0, 0.0)
+	var sum_w := 0.0
+	var sum_nx := 0.0
+	var sum_nz := 0.0
+	var sum_spread := 0.0
+	var min_u := 1.0
+	var max_u := 0.0
+	var min_v := 1.0
+	var max_v := 0.0
+	var fallback_nx := 0.0
+	var fallback_nz := 0.0
+	var fallback_spread := 0.55
+	var fallback_n := 0
+	for raw in lights:
+		if not raw is Dictionary:
+			continue
+		var kind := _canonical_kind(raw.get("kind", "spot"))
+		var u := clampf(float(raw.get("u", 0.5)), 0.02, 0.98)
+		var v := clampf(float(raw.get("v", 0.5)), 0.02, 0.98)
+		var nx := 0.0 if kind == "directional" else (u * 2.0 - 1.0)
+		var nz := 0.0 if kind == "directional" else (v * 2.0 - 1.0)
+		var ang := clampf(float(raw.get("angle", 54.0)), 14.0, 86.0)
+		var sp := lerpf(0.30, 1.12, (ang - 14.0) / 72.0)
+		if kind == "directional":
+			sp = 1.75
+		elif kind == "area":
+			sp *= 1.28
+		fallback_nx += nx
+		fallback_nz += nz
+		fallback_spread += sp
+		fallback_n += 1
+		if not bool(raw.get("enabled", true)):
+			continue
+		var p := perceptual_energy(maxf(float(raw.get("energy", 0.0)), 0.0))
+		if p <= 0.0001:
+			continue
+		var kind_w := 1.0 if kind in ["spot", "area", "directional"] else 0.45
+		var w := p * kind_w
+		sum_w += w
+		sum_nx += nx * w
+		sum_nz += nz * w
+		sum_spread += sp * w
+		min_u = minf(min_u, u)
+		max_u = maxf(max_u, u)
+		min_v = minf(min_v, v)
+		max_v = maxf(max_v, v)
+	if sum_w <= 0.0001:
+		var fn := maxf(float(fallback_n), 1.0)
+		return Vector4(clampf(fallback_nx / fn, -0.96, 0.96), clampf(fallback_nz / fn, -0.96, 0.96), clampf(fallback_spread / fn, 0.28, 1.85), 1.0)
+	var span_bonus := maxf(max_u - min_u, max_v - min_v) * 0.95
+	var avg_spread := clampf((sum_spread / sum_w) + span_bonus, 0.26, 1.90)
+	return Vector4(clampf(sum_nx / sum_w, -0.96, 0.96), clampf(sum_nz / sum_w, -0.96, 0.96), avg_spread, 1.0)
+
+## Computes strictly monotonic overall effective tank light gain (0.0 = dark, ~0.85..1.10 = nominal, ~1.85 = blazing peak)
+## so 0% < 1% < 25% < 50% < 75% < 100% NEVER jumps upward when dropping to 0%!
+static func effective_illumination(bed: Dictionary) -> Dictionary:
+	var base_bright := clampf(float(bed.get("brightness", 1.0)), 0.0, 3.0)
+	var base_curve := pow(clampf(base_bright / 1.5, 0.0, 2.0), 1.25) * 1.12
+	var raw_lights: Variant = bed.get("lights", [])
+	if not (raw_lights is Array) or raw_lights.is_empty():
+		return {"gain": clampf(base_curve, 0.0, 2.2), "has_custom": false, "avg_color": Color.WHITE}
+	var sum_p := 0.0
+	var sum_r := 0.0
+	var sum_g := 0.0
+	var sum_b := 0.0
+	var total_enabled := 0
+	for raw in raw_lights:
+		if not (raw is Dictionary) or not bool(raw.get("enabled", true)):
+			continue
+		total_enabled += 1
+		var e := maxf(float(raw.get("energy", 0.0)), 0.0)
+		var p := perceptual_energy(e)
+		if p <= 0.00001:
+			continue
+		var c := Color(str(raw.get("color", "dff6ff")))
+		sum_p += p
+		sum_r += c.r * p
+		sum_g += c.g * p
+		sum_b += c.b * p
+	if sum_p <= 0.00001 or base_bright <= 0.001 or total_enabled == 0:
+		return {"gain": 0.0, "has_custom": true, "avg_color": Color.WHITE}
+	# Divide by total_enabled (NOT active_n > 0) so dropping one lamp from 1% to 0% is 100% strictly monotonic!
+	var avg_p := sum_p / float(total_enabled)
+	var count_boost := 0.80 + 0.24 * sqrt(float(total_enabled))
+	var gain := clampf(avg_p * count_boost * 1.85 * base_curve, 0.0, 2.15)
+	var avg_c := Color(sum_r / sum_p, sum_g / sum_p, sum_b / sum_p)
+	return {"gain": gain, "has_custom": true, "avg_color": avg_c}

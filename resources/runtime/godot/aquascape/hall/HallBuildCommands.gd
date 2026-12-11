@@ -47,6 +47,10 @@ func execute(kind: String,payload: Dictionary,remember: bool=true,expected_revis
             if not payload.get("patch") is Dictionary:return {"ok":false,"error":"外墙参数无效。"}
             next.exterior_wall=preload("HallExteriorWall.gd").settings(next)
             next.exterior_wall.merge(payload.patch,true)
+        "atmosphere":
+            if not payload.get("patch") is Dictionary:return {"ok":false,"error":"展厅氛围参数无效。"}
+            next.hall_atmosphere=preload("res://scripts/aquarium/HallLighting.gd").normalized_atmosphere(next.get("hall_atmosphere",{}))
+            next.hall_atmosphere.merge(payload.patch,true)
         "region":
             var proposal := preload("HallArchitecture.gd").region_proposal(next,payload)
             if not proposal.ok:return proposal
