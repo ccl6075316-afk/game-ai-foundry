@@ -56,10 +56,13 @@ func setup(owner: Control) -> void:
     opening.item_selected.connect(func(index):patch({"opening":["none","door","window"][index],"door":index==1}))
     round_column=CheckBox.new();round_column.text="圆柱";object_fields.add_child(round_column)
     round_column.toggled.connect(func(v):patch({"round":v}))
-    region_panel=PanelContainer.new();region_panel.position=Vector2(22,170);host.add_child(region_panel)
+    region_panel=PanelContainer.new();region_panel.position=Vector2(18,92);host.add_child(region_panel)
     region_panel.theme=host.panel.theme
-    var box := VBoxContainer.new();region_panel.add_child(box)
-    var title := Label.new();title.text="区域设置 · 点击或拖动矩形";box.add_child(title)
+    var box := VBoxContainer.new();box.add_theme_constant_override("separation",8);region_panel.add_child(box)
+    var rhead := PanelContainer.new();rhead.add_theme_stylebox_override("panel",preload("HallInterfaceStyle.gd").ribbon(Color("#5d8499"),10));box.add_child(rhead)
+    var rhrow := HBoxContainer.new();rhrow.add_theme_constant_override("separation",8);rhead.add_child(rhrow)
+    var ricon := TextureRect.new();ricon.texture=preload("HallPixelIcons.gd").get_icon("floor",1);ricon.custom_minimum_size=Vector2(20,20);ricon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;ricon.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;rhrow.add_child(ricon)
+    var title := Label.new();title.text="区域刷涂 · 点击或拖矩形";title.add_theme_color_override("font_color",Color.WHITE);rhrow.add_child(title)
     finish=OptionButton.new();box.add_child(finish)
     for name in Architecture.FINISH_NAMES:finish.add_item(name)
     finish.item_selected.connect(func(index):host.editor.region_finish=index;host.editor.floor_preview_key=[])
@@ -95,6 +98,7 @@ func sync() -> void:
     syncing=true
     var tool: String=host.editor.pending_kind
     region_panel.visible=host.editing and tool in Architecture.REGION_TOOLS
+    if region_panel.visible and is_instance_valid(host.panel.settings):host.panel.settings.hide()
     region_help.visible=tool.begins_with("ceiling")
     finish.visible=tool=="finish"
     finish.select(host.editor.region_finish)

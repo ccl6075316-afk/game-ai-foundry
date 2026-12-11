@@ -1,0 +1,1348 @@
+{
+  "version": "1.1",
+  "description": "PZ2-inspired declarative ecological tag, routine-weight, timer & unit table for all 84 species. Drives FishPatrolSolver purely via tag composition with priority layering (zero per-species code branches or legacy role enums).",
+  "tag_definitions": {
+    "open_pelagic": {
+      "priority": 30,
+      "depth_min": 0.16,
+      "depth_max": 0.86,
+      "prop_mode": "none",
+      "cruise_s": [
+        8.0,
+        16.0
+      ],
+      "hover_weight": 0.28,
+      "hover_s": [
+        2.2,
+        4.5
+      ],
+      "hover_speed_frac": 0.12,
+      "hover_gait": 0.3,
+      "hover_bob_amp": 0.03,
+      "hover_sway_amp": 0.1,
+      "cruise_label": "巡航",
+      "hover_label": "中水悬停"
+    },
+    "bottom_forage": {
+      "priority": 40,
+      "depth_min": 0.08,
+      "depth_max": 0.36,
+      "cruise_s": [
+        7.5,
+        14.0
+      ],
+      "hover_weight": 0.32,
+      "hover_s": [
+        2.2,
+        4.4
+      ],
+      "hover_pitch_deg": [
+        -14.0,
+        -5.0
+      ],
+      "hover_label": "贴底觅食"
+    },
+    "surface_hover": {
+      "priority": 45,
+      "depth_min": 0.58,
+      "depth_max": 0.88,
+      "cruise_s": [
+        7.0,
+        13.0
+      ],
+      "hover_weight": 0.55,
+      "hover_s": [
+        3.5,
+        7.5
+      ],
+      "hover_speed_frac": 0.08,
+      "hover_gait": 0.26,
+      "hover_label": "近水面悬停"
+    },
+    "reef_patrol": {
+      "priority": 50,
+      "depth_min": 0.12,
+      "depth_max": 0.84,
+      "prop_mode": "cross_props",
+      "prefer_far_prop": true,
+      "prop_standoff": [
+        0.28,
+        0.85
+      ],
+      "prop_y_bias": "mid",
+      "cruise_s": [
+        10.0,
+        17.5
+      ],
+      "hover_weight": 0.16,
+      "hover_s": [
+        1.8,
+        3.6
+      ],
+      "hover_speed_frac": 0.12,
+      "hover_gait": 0.32,
+      "boost_on_depart": true,
+      "cruise_label": "跨礁巡游",
+      "hover_label": "礁边短停"
+    },
+    "reef_crevice": {
+      "priority": 50,
+      "depth_min": 0.1,
+      "depth_max": 0.78,
+      "prop_mode": "cross_props",
+      "prefer_far_prop": true,
+      "prop_standoff": [
+        0.14,
+        0.44
+      ],
+      "prop_y_bias": "mid",
+      "cruise_s": [
+        7.0,
+        12.5
+      ],
+      "hover_weight": 0.52,
+      "hover_s": [
+        2.4,
+        4.8
+      ],
+      "hover_speed_frac": 0.09,
+      "hover_gait": 0.3,
+      "hover_bob_amp": 0.03,
+      "hover_sway_amp": 0.09,
+      "hover_pitch_deg": [
+        -15.0,
+        -7.0
+      ],
+      "boost_on_depart": true,
+      "cruise_label": "跨礁寻隙",
+      "hover_label": "礁缝啄食"
+    },
+    "reef_crest": {
+      "priority": 50,
+      "depth_min": 0.2,
+      "depth_max": 0.86,
+      "prop_mode": "school_migrate",
+      "prefer_far_prop": true,
+      "prop_standoff": [
+        0.24,
+        0.72
+      ],
+      "prop_y_bias": "crest",
+      "school_switch_prop_chance": 0.88,
+      "school_anchor_s": [
+        2.5,
+        5.0
+      ],
+      "cruise_s": [
+        8.5,
+        15.0
+      ],
+      "hover_weight": 0.18,
+      "hover_s": [
+        1.8,
+        3.5
+      ],
+      "hover_speed_frac": 0.14,
+      "hover_gait": 0.32,
+      "hover_bob_amp": 0.06,
+      "hover_sway_amp": 0.14,
+      "boost_on_depart": true,
+      "cruise_label": "礁顶群游",
+      "hover_label": "礁顶悬群"
+    },
+    "cover_ambush": {
+      "priority": 50,
+      "depth_min": 0.12,
+      "depth_max": 0.74,
+      "prop_mode": "cross_props",
+      "prefer_far_prop": true,
+      "prop_size_pref": "large",
+      "prop_standoff": [
+        0.28,
+        0.78
+      ],
+      "prop_y_bias": "low",
+      "cruise_s": [
+        7.5,
+        13.5
+      ],
+      "hover_weight": 0.64,
+      "hover_s": [
+        4.5,
+        8.0
+      ],
+      "hover_speed_frac": 0.09,
+      "hover_gait": 0.34,
+      "hover_bob_amp": 0.045,
+      "hover_sway_amp": 0.12,
+      "boost_on_depart": false,
+      "cruise_label": "掩体巡伏",
+      "hover_label": "掩体伏击"
+    },
+    "reef_ambush": {
+      "priority": 52,
+      "depth_min": 0.12,
+      "depth_max": 0.72,
+      "prop_mode": "cross_props",
+      "prefer_far_prop": true,
+      "prop_size_pref": "large",
+      "prop_standoff": [
+        0.28,
+        0.76
+      ],
+      "prop_y_bias": "low",
+      "cruise_s": [
+        5.5,
+        10.0
+      ],
+      "hover_weight": 0.78,
+      "hover_s": [
+        4.5,
+        8.0
+      ],
+      "hover_speed_frac": 0.1,
+      "hover_gait": 0.36,
+      "hover_bob_amp": 0.055,
+      "hover_sway_amp": 0.14,
+      "boost_on_depart": false,
+      "cruise_label": "绕礁潜巡",
+      "hover_label": "礁岩守位伏击"
+    },
+    "reef_home": {
+      "priority": 55,
+      "depth_min": 0.14,
+      "depth_max": 0.6,
+      "prop_mode": "home_tether",
+      "home_tether_m": 1.2,
+      "spawn_at_prop": true,
+      "prop_standoff": [
+        0.14,
+        0.46
+      ],
+      "prop_y_bias": "mid",
+      "cruise_s": [
+        2.6,
+        5.2
+      ],
+      "hover_weight": 0.66,
+      "hover_s": [
+        2.4,
+        5.0
+      ],
+      "hover_speed_frac": 0.14,
+      "hover_gait": 0.32,
+      "hover_bob_amp": 0.075,
+      "hover_sway_amp": 0.14,
+      "boost_on_depart": true,
+      "cruise_label": "守家游弋",
+      "hover_label": "海葵守位"
+    },
+    "benthic_cruise": {
+      "priority": 60,
+      "depth_min": 0.04,
+      "depth_max": 0.18,
+      "floor_hug": true,
+      "floor_cruise_gap_m": 0.24,
+      "prop_mode": "none",
+      "cruise_s": [
+        9.0,
+        16.0
+      ],
+      "hover_weight": 0.42,
+      "hover_near_floor": true,
+      "hover_s": [
+        3.0,
+        5.5
+      ],
+      "hover_speed_frac": 0.08,
+      "hover_gait": 0.3,
+      "cruise_label": "贴底巡游",
+      "hover_label": "贴底稳流"
+    },
+    "benthic_rest": {
+      "priority": 60,
+      "depth_min": 0.04,
+      "depth_max": 0.26,
+      "prop_mode": "none",
+      "cruise_s": [
+        6.5,
+        12.5
+      ],
+      "init_cruise_s": [
+        2.5,
+        6.0
+      ],
+      "benthic_rest_weight": 0.92,
+      "rest_s": [
+        9.0,
+        16.0
+      ],
+      "hover_weight": 0.0,
+      "cruise_label": "近底巡游"
+    },
+    "air_breather": {
+      "priority": 70,
+      "min_depth_max": 0.42,
+      "breathe_interval_s": [
+        15.0,
+        25.0
+      ],
+      "breathe_pause_s": [
+        1.8,
+        2.8
+      ],
+      "max_benthic_rest_weight": 0.92,
+      "max_rest_s": 12.0
+    },
+    "serene_glider": {
+      "priority": 72,
+      "prefer_far_prop": false,
+      "cruise_speed_mult": 0.58,
+      "boost_on_depart": false,
+      "hover_weight": 0.62,
+      "hover_s": [
+        3.5,
+        6.8
+      ],
+      "hover_speed_frac": 0.08,
+      "hover_gait": 0.28,
+      "hover_bob_amp": 0.04,
+      "hover_sway_amp": 0.08,
+      "cruise_label": "舒缓巡游",
+      "hover_label": "优雅悬停"
+    },
+    "slow_stalker": {
+      "priority": 75,
+      "prefer_far_prop": false,
+      "cruise_speed_mult": 0.62,
+      "boost_on_depart": false,
+      "hover_weight": 0.78,
+      "hover_s": [
+        5.2,
+        9.2
+      ],
+      "hover_speed_frac": 0.07,
+      "hover_gait": 0.28,
+      "hover_bob_amp": 0.04,
+      "hover_sway_amp": 0.09,
+      "cruise_label": "幽灵潜行",
+      "hover_label": "幽灵悬停伏击"
+    },
+    "vertical_hover": {
+      "priority": 75,
+      "hover_weight": 0.52,
+      "hover_s": [
+        4.0,
+        8.0
+      ],
+      "hover_pitch_deg": [
+        35.0,
+        52.0
+      ],
+      "hover_speed_frac": 0.06,
+      "hover_gait": 0.26,
+      "hover_label": "斜立悬停"
+    },
+    "flat_camouflage": {
+      "priority": 80,
+      "depth_min": 0.02,
+      "depth_max": 0.14,
+      "floor_hug": true,
+      "floor_cruise_gap_m": 0.16,
+      "ventral_ratio": 0.06,
+      "start_benthic_rest": true,
+      "cruise_s": [
+        4.5,
+        8.5
+      ],
+      "benthic_rest_weight": 0.96,
+      "rest_s": [
+        14.0,
+        24.0
+      ],
+      "cruise_label": "贴沙滑行"
+    },
+    "obligate_ram": {
+      "priority": 100,
+      "hover_weight": 0.0,
+      "benthic_rest_weight": 0.0,
+      "start_benthic_rest": false,
+      "cruise_s": [
+        10.0,
+        18.0
+      ]
+    }
+  },
+  "school_profiles": {
+    "school_reef_cloud": {
+      "default": {
+        "sep_w": 0.14,
+        "align_w": 0.35,
+        "coh_w": 0.72,
+        "speed_mult": 1.0,
+        "anchor_pull": 0.95
+      },
+      "scared": {
+        "sep_w": 0.05,
+        "align_w": 0.78,
+        "coh_w": 0.96,
+        "speed_mult": 1.75,
+        "anchor_pull": 0.3
+      }
+    },
+    "school_tight": {
+      "default": {
+        "sep_w": 0.06,
+        "align_w": 0.92,
+        "coh_w": 0.8,
+        "speed_mult": 1.0,
+        "anchor_pull": 0.82
+      },
+      "scared": {
+        "sep_w": 0.03,
+        "align_w": 1.0,
+        "coh_w": 1.0,
+        "speed_mult": 1.72,
+        "anchor_pull": 0.28
+      }
+    },
+    "school_loose": {
+      "default": {
+        "sep_w": 0.22,
+        "align_w": 0.32,
+        "coh_w": 0.45,
+        "speed_mult": 1.0,
+        "anchor_pull": 0.68
+      },
+      "scared": {
+        "sep_w": 0.1,
+        "align_w": 0.68,
+        "coh_w": 0.82,
+        "speed_mult": 1.6,
+        "anchor_pull": 0.25
+      }
+    },
+    "school_pelagic": {
+      "default": {
+        "sep_w": 0.32,
+        "align_w": 0.82,
+        "coh_w": 0.56,
+        "speed_mult": 1.0,
+        "anchor_pull": 0.72
+      },
+      "scared": {
+        "sep_w": 0.18,
+        "align_w": 0.96,
+        "coh_w": 0.88,
+        "speed_mult": 1.45,
+        "anchor_pull": 0.3
+      }
+    }
+  },
+  "species": {
+    "african_catfish": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": false,
+      "tags": [
+        "benthic_rest",
+        "predator_ambush",
+        "burst_coast"
+      ]
+    },
+    "alligator_gar": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "surface_hover",
+        "air_breather",
+        "predator_ambush",
+        "wall_follow"
+      ]
+    },
+    "amur_sturgeon": {
+      "unit": "solo",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "benthic_cruise",
+        "wall_follow"
+      ]
+    },
+    "arapaima": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "air_breather",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "atlantic_herring": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "school_tight",
+        "prey_small",
+        "obligate_ram"
+      ]
+    },
+    "atlantic_sailfish": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "atlantic_salmon": {
+      "unit": "school",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "school_loose",
+        "wall_follow",
+        "burst_coast"
+      ]
+    },
+    "atlantic_tarpon": {
+      "unit": "school",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "school_loose",
+        "air_breather",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "bigeye_trevally": {
+      "unit": "school",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "school_pelagic",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "black_carp": {
+      "unit": "solo",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "bottom_forage",
+        "burst_coast"
+      ]
+    },
+    "black_seabream": {
+      "unit": "solo",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "bottom_forage",
+        "reef_patrol",
+        "burst_coast"
+      ]
+    },
+    "blacktip_reef_shark": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "blue_green_chromis": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "reef_crest",
+        "school_reef_cloud",
+        "prey_small",
+        "pectoral_pivot",
+        "burst_coast"
+      ]
+    },
+    "blue_marlin": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "blue_tang": {
+      "unit": "solo",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "reef_patrol",
+        "prey_small",
+        "pectoral_pivot",
+        "burst_coast"
+      ]
+    },
+    "blue_whale": {
+      "unit": "solo",
+      "trophic": -1,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "air_breather",
+        "obligate_ram",
+        "giant_gentle",
+        "wall_follow"
+      ]
+    },
+    "bluegill": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "reef_crevice",
+        "school_loose",
+        "prey_small",
+        "pectoral_pivot",
+        "burst_coast"
+      ]
+    },
+    "brown_trout": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "cover_ambush",
+        "predator_ambush",
+        "burst_coast"
+      ]
+    },
+    "bull_shark": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "carp": {
+      "unit": "school",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "bottom_forage",
+        "school_loose",
+        "burst_coast"
+      ]
+    },
+    "clownfish": {
+      "unit": "solo",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "reef_home",
+        "prey_small",
+        "pectoral_pivot",
+        "burst_coast"
+      ]
+    },
+    "crucian": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "bottom_forage",
+        "school_loose",
+        "prey_small",
+        "burst_coast"
+      ]
+    },
+    "discus": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "reef_patrol",
+        "school_loose",
+        "prey_small",
+        "pectoral_pivot",
+        "serene_glider"
+      ]
+    },
+    "electric_eel": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "benthic_cruise",
+        "air_breather",
+        "predator_ambush"
+      ]
+    },
+    "fin_whale": {
+      "unit": "solo",
+      "trophic": -1,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "air_breather",
+        "obligate_ram",
+        "giant_gentle",
+        "wall_follow"
+      ]
+    },
+    "flame_angelfish": {
+      "unit": "solo",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "reef_crevice",
+        "prey_small",
+        "pectoral_pivot",
+        "burst_coast"
+      ]
+    },
+    "giant_grouper": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "reef_ambush",
+        "predator_ambush",
+        "wall_follow"
+      ]
+    },
+    "giant_trevally": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "reef_patrol",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "goliath_tigerfish": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "predator_pelagic",
+        "wall_follow",
+        "burst_coast"
+      ]
+    },
+    "grass_carp": {
+      "unit": "school",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "reef_patrol",
+        "school_loose",
+        "burst_coast"
+      ]
+    },
+    "great_barracuda": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "cover_ambush",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "great_hammerhead": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "great_white_shark": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "greenland_shark": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "benthic_cruise",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "hairtail": {
+      "unit": "school",
+      "trophic": 2,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "school_loose",
+        "vertical_hover"
+      ]
+    },
+    "humpback_whale": {
+      "unit": "solo",
+      "trophic": -1,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "air_breather",
+        "obligate_ram",
+        "giant_gentle",
+        "wall_follow"
+      ]
+    },
+    "humphead_wrasse": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "reef_patrol",
+        "predator_ambush",
+        "wall_follow"
+      ]
+    },
+    "japanese_anchovy": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "school_tight",
+        "prey_small",
+        "obligate_ram"
+      ]
+    },
+    "japanese_scad": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "school_tight",
+        "prey_small",
+        "obligate_ram"
+      ]
+    },
+    "koi": {
+      "unit": "school",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "school_loose",
+        "burst_coast"
+      ]
+    },
+    "largemouth_bass": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "cover_ambush",
+        "predator_ambush",
+        "burst_coast"
+      ]
+    },
+    "leopard_coralgrouper": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "reef_ambush",
+        "predator_ambush",
+        "burst_coast"
+      ]
+    },
+    "lionfish": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "reef_ambush",
+        "predator_ambush",
+        "pectoral_pivot",
+        "slow_stalker"
+      ]
+    },
+    "loggerhead": {
+      "unit": "solo",
+      "trophic": -1,
+      "flee_sphere": false,
+      "tags": [
+        "benthic_rest",
+        "air_breather",
+        "giant_gentle",
+        "wall_follow"
+      ]
+    },
+    "longnose_butterflyfish": {
+      "unit": "solo",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "reef_crevice",
+        "prey_small",
+        "pectoral_pivot",
+        "burst_coast"
+      ]
+    },
+    "mahi_mahi": {
+      "unit": "school",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "surface_hover",
+        "school_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "mandarin_fish": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "cover_ambush",
+        "predator_ambush",
+        "burst_coast"
+      ]
+    },
+    "murray_cod": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "cover_ambush",
+        "predator_ambush",
+        "wall_follow"
+      ]
+    },
+    "neon_tetra": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "reef_crest",
+        "school_tight",
+        "prey_small",
+        "pectoral_pivot",
+        "burst_coast"
+      ]
+    },
+    "nile_perch": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "cover_ambush",
+        "predator_ambush",
+        "wall_follow"
+      ]
+    },
+    "nile_tilapia": {
+      "unit": "school",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "bottom_forage",
+        "school_loose",
+        "burst_coast"
+      ]
+    },
+    "northern_pike": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "cover_ambush",
+        "predator_ambush",
+        "burst_coast"
+      ]
+    },
+    "nurse_shark": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "benthic_rest",
+        "predator_ambush",
+        "wall_follow"
+      ]
+    },
+    "nursehound": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "benthic_rest",
+        "predator_ambush"
+      ]
+    },
+    "ocean_sunfish": {
+      "unit": "solo",
+      "trophic": -1,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "giant_gentle",
+        "wall_follow",
+        "slow_stalker"
+      ]
+    },
+    "pacific_bluefin_tuna": {
+      "unit": "school",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "school_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "pacific_halibut": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": false,
+      "tags": [
+        "benthic_rest",
+        "flat_camouflage",
+        "predator_ambush"
+      ]
+    },
+    "peacock_bass": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "reef_patrol",
+        "predator_ambush",
+        "burst_coast"
+      ]
+    },
+    "piranha": {
+      "unit": "school",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "cover_ambush",
+        "school_loose",
+        "predator_ambush",
+        "burst_coast"
+      ]
+    },
+    "rainbow_trout": {
+      "unit": "school",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "school_loose",
+        "burst_coast"
+      ]
+    },
+    "red_emperor": {
+      "unit": "solo",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "reef_patrol",
+        "burst_coast"
+      ]
+    },
+    "red_seabream": {
+      "unit": "solo",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "bottom_forage",
+        "reef_patrol",
+        "burst_coast"
+      ]
+    },
+    "redtail_catfish": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "benthic_rest",
+        "predator_ambush",
+        "burst_coast"
+      ]
+    },
+    "sardine": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "school_tight",
+        "prey_small",
+        "obligate_ram"
+      ]
+    },
+    "scalloped_hammerhead": {
+      "unit": "school",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "school_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "sea_bass": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "reef_patrol",
+        "predator_ambush",
+        "wall_follow",
+        "burst_coast"
+      ]
+    },
+    "sea_goldie_anthias": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "reef_crest",
+        "school_reef_cloud",
+        "prey_small",
+        "pectoral_pivot",
+        "burst_coast"
+      ]
+    },
+    "sharpbelly": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "surface_hover",
+        "school_tight",
+        "prey_small",
+        "burst_coast"
+      ]
+    },
+    "shortfin_mako_shark": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "silver_arowana": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "surface_hover",
+        "predator_ambush",
+        "wall_follow"
+      ]
+    },
+    "silver_carp": {
+      "unit": "school",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "surface_hover",
+        "school_loose",
+        "burst_coast"
+      ]
+    },
+    "skye_manta": {
+      "unit": "solo",
+      "trophic": -1,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "mobuliform_wing",
+        "obligate_ram",
+        "giant_gentle",
+        "wall_follow"
+      ]
+    },
+    "smooth_hammerhead": {
+      "unit": "school",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "school_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "snakehead": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "cover_ambush",
+        "air_breather",
+        "predator_ambush",
+        "burst_coast"
+      ]
+    },
+    "spotted_eagle_ray": {
+      "unit": "solo",
+      "trophic": -1,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "mobuliform_wing",
+        "obligate_ram",
+        "giant_gentle",
+        "wall_follow"
+      ]
+    },
+    "swordfish": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "thresher_shark": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "tiger_shark": {
+      "unit": "solo",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "whale_shark": {
+      "unit": "solo",
+      "trophic": -1,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "obligate_ram",
+        "giant_gentle",
+        "wall_follow"
+      ]
+    },
+    "yellow_croaker": {
+      "unit": "school",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "open_pelagic",
+        "school_tight",
+        "burst_coast"
+      ]
+    },
+    "yellow_perch": {
+      "unit": "school",
+      "trophic": 1,
+      "flee_sphere": false,
+      "tags": [
+        "reef_patrol",
+        "school_loose",
+        "burst_coast"
+      ]
+    },
+    "yellowback_fusilier": {
+      "unit": "school",
+      "trophic": 0,
+      "flee_sphere": false,
+      "tags": [
+        "reef_crest",
+        "school_tight",
+        "prey_small",
+        "burst_coast"
+      ]
+    },
+    "yellowfin_tuna": {
+      "unit": "school",
+      "trophic": 3,
+      "flee_sphere": true,
+      "tags": [
+        "open_pelagic",
+        "school_pelagic",
+        "obligate_ram",
+        "predator_pelagic",
+        "wall_follow"
+      ]
+    },
+    "zander": {
+      "unit": "solo",
+      "trophic": 2,
+      "flee_sphere": true,
+      "tags": [
+        "reef_patrol",
+        "predator_ambush",
+        "burst_coast"
+      ]
+    }
+  }
+}

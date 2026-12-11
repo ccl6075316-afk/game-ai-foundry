@@ -2,46 +2,213 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 
 uniform bool water = false;
-uniform int passage_count=0;
+uniform sampler2D fft_normal_tex : repeat_enable, filter_linear_mipmap;
+uniform vec3 shallow_tint : source_color = vec3(0.10, 0.56, 0.86);
+uniform vec3 deep_tint : source_color = vec3(0.02, 0.11, 0.28);
+uniform vec3 highlight_tint : source_color = vec3(0.84, 0.96, 1.0);
+uniform float surface_speed = 1.0;
+uniform float surface_ripple = 0.28;
+uniform float surface_wave = 0.22;
+uniform float surface_reflection = 0.16;
+uniform float surface_brightness = 1.0;
+uniform int passage_count = 0;
 uniform vec4 passage_points[12];
+
+// Second-leg interactive water dynamics hook (whale breaching / tail-slap concentric waves + foam).
+// Each vec4 = (world_x, world_z, current_radius_m, signed_amplitude). Zero cost when ripple_count == 0.
+uniform int ripple_count = 0;
+uniform vec4 ripple_events[16];
+
 varying vec3 local_position;
+varying vec3 world_position;
+
 void vertex() {
     local_position = VERTEX;
+    world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
-void fragment() {
-    if (!water && passage_count>1) {
-        for(int i=0;i<11;i++){
-            if(i>=passage_count-1)break;
-            vec2 a=passage_points[i].xy;
-            vec2 b=passage_points[i+1].xy;
-            vec2 delta=b-a;
-            float t=clamp(dot(local_position.xz-a,delta)/max(dot(delta,delta),.00001),0.0,1.0);
-            float start_radius=passage_points[i].z;
-            float end_radius=passage_points[i].w;
-            float transition=min(length(delta),max(1.2,abs(end_radius-start_radius)*3.0));
-            float blend=smoothstep(0.0,max(transition,.00001),t*length(delta));
-            float radius=mix(start_radius,end_radius,blend);
-            float distance_to_route=length(local_position.xz-(a+t*delta));
-            float top=1.4+sqrt(max(0.0,radius*radius-distance_to_route*distance_to_route));
-            if(distance_to_route<radius && local_position.y<top)discard;
+
+// Sample dual counter-scrolling non-integer-scaled 2D FFT normal map + PZ2 distance anti-tiling + dynamic ripple rings.
+// `mip_bias` smooths high-frequency capillary grain at grazing angles for liquid-mercury underside sheets.
+// Returns vec4(slope_x, slope_z, wave_crest_01, dynamic_foam_01).
+vec4 sample_fft_water(vec2 world_xz, float cam_dist, float t, float normal_strength, float mip_bias) {
+    // Two non-integer-ratio tiles rotated by ~37 deg so large tanks never show scrolling repetition
+    vec2 uv_a = world_xz * 0.22 + vec2(-t * 0.036, t * 0.027);
+    mat2 rot37 = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986));
+    vec2 uv_b = (rot37 * world_xz) * 0.315 + vec2(t * 0.042, t * 0.031);
+
+    vec4 ta = (mip_bias > 0.05) ? textureLod(fft_normal_tex, uv_a, mip_bias) : texture(fft_normal_tex, uv_a);
+    vec4 tb = (mip_bias > 0.05) ? textureLod(fft_normal_tex, uv_b, mip_bias + 0.35) : texture(fft_normal_tex, uv_b);
+
+    vec2 sa = (ta.rg * 2.0 - 1.0);
+    vec2 sb = (tb.rg * 2.0 - 1.0);
+    // Rotate sb back to world XZ
+    vec2 sb_w = vec2(sb.x * 0.7986 + sb.y * 0.6018, -sb.x * 0.6018 + sb.y * 0.7986);
+    vec2 slope = (sa * 0.64 + sb_w * 0.52);
+    float crest = ta.a * 0.58 + tb.a * 0.42;
+
+    // PZ2 pWaterDetailDistanceScale anti-tiling for giant whale pools (dist > 14m blends in broader ocean swell)
+    float far_t = smoothstep(14.0, 46.0, cam_dist);
+    if (far_t > 0.005) {
+        vec4 tf = textureLod(fft_normal_tex, world_xz * 0.088 + vec2(t * 0.015, -t * 0.012), mip_bias * 0.6);
+        vec2 sf = (tf.rg * 2.0 - 1.0);
+        slope = mix(slope, sf * 0.78 + slope * 0.35, far_t * 0.65);
+        crest = mix(crest, tf.a, far_t * 0.45);
+    }
+    slope *= normal_strength;
+
+    // Second-leg interactive ripple rings (whale breach / tail slap / surface splash)
+    float foam = 0.0;
+    for (int i = 0; i < 16; i++) {
+        if (i >= ripple_count) break;
+        vec4 ev = ripple_events[i];
+        float amp = ev.w;
+        if (abs(amp) < 0.002) continue;
+        vec2 d = world_xz - ev.xy;
+        float r = length(d);
+        float ring_dist = r - ev.z;
+        float env = exp(-ring_dist * ring_dist * 1.45) * exp(-r * 0.14);
+        if (env > 0.005) {
+            vec2 dir = d / max(r, 0.001);
+            float phase = ring_dist * 7.5;
+            slope += dir * (-sin(phase) * env * amp * 1.65);
+            foam += clamp(cos(phase) * 0.5 + 0.5, 0.0, 1.0) * env * abs(amp) * 0.85;
         }
     }
-    float grazing = pow(1.0 - abs(dot(normalize(NORMAL),normalize(VIEW))), 3.2);
+    return vec4(slope.x, slope.y, crest, clamp(foam, 0.0, 1.0));
+}
+
+void fragment() {
+    if (!water && passage_count > 1) {
+        for (int i = 0; i < 11; i++) {
+            if (i >= passage_count - 1) break;
+            vec2 a = passage_points[i].xy;
+            vec2 b = passage_points[i + 1].xy;
+            vec2 delta = b - a;
+            float t = clamp(dot(local_position.xz - a, delta) / max(dot(delta, delta), 0.00001), 0.0, 1.0);
+            float start_radius = passage_points[i].z;
+            float end_radius = passage_points[i].w;
+            float transition = min(length(delta), max(1.2, abs(end_radius - start_radius) * 3.0));
+            float blend = smoothstep(0.0, max(transition, 0.00001), t * length(delta));
+            float radius = mix(start_radius, end_radius, blend);
+            float distance_to_route = length(local_position.xz - (a + t * delta));
+            float top = 1.4 + sqrt(max(0.0, radius * radius - distance_to_route * distance_to_route));
+            if (distance_to_route < radius && local_position.y < top) discard;
+        }
+    }
+
     if (water) {
-        vec2 p = local_position.xz;
-        float w = 0.0;
-        w += exp(sin(dot(p, vec2(0.94, 0.34)) * 2.1 + TIME * 1.10) - 1.0) * 0.42;
-        w += exp(sin(dot(p, vec2(-0.28, 0.96)) * 2.9 + TIME * 1.28 + 1.7) - 1.0) * 0.28;
-        w += exp(sin(dot(p, vec2(-0.88, -0.47)) * 4.1 + TIME * 1.45 + 3.4) - 1.0) * 0.18;
-        w += exp(sin(dot(p, vec2(0.56, -0.83)) * 5.6 + TIME * 1.65 + 5.1) - 1.0) * 0.12;
-        float crest = smoothstep(0.32, 0.85, w * 1.25);
-        vec3 deep_surf = vec3(0.06, 0.22, 0.32);
-        vec3 shallow_surf = vec3(0.24, 0.56, 0.68);
-        vec3 highlight = vec3(0.76, 0.90, 0.92);
-        ALBEDO = mix(deep_surf, shallow_surf, 0.35 + 0.55 * crest) + highlight * (crest * 0.16 + grazing * 0.22);
-        ALPHA = clamp(0.24 + 0.36 * grazing + 0.10 * crest, 0.18, 0.72);
+        // Exact world-space view direction works identically for BOTH Perspective AND Orthogonal cameras!
+        vec3 view_dir = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+        float cam_dist = length(CAMERA_POSITION_WORLD - world_position);
+        bool looking_from_below = view_dir.y < -0.005;
+        float t = TIME * surface_speed;
+
+        if (!looking_from_below) {
+            // === TOP SURFACE (PZ2 TiledWaterSurface + real aquarium overhead photos 17/18) ===
+            float norm_amp = mix(0.32, 1.45, clamp(surface_ripple * 0.65 + surface_wave * 0.45, 0.0, 1.0));
+            // Slight mip smoothing (0.65) keeps top-down wave ribbons broad and glossy, never noisy sand
+            vec4 wf = sample_fft_water(world_position.xz * 0.92, cam_dist, t, norm_amp, 0.65);
+            vec3 n = normalize(vec3(wf.x, 1.0, wf.y));
+
+            float ndotv = clamp(dot(n, view_dir), 0.0, 1.0);
+            float fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.0);
+
+            // Real physical reflection ray off 2D FFT wave facets onto virtual aquarium skylight & ceiling lamp bays
+            // (Creates crisp fractured silvery-white surface glints matching real top-down aquarium photos 17/18!)
+            vec3 refl = reflect(-view_dir, n);
+            float ceiling_h = 5.4;
+            vec2 ceil_hit = world_position.xz + (refl.xz / max(refl.y, 0.14)) * ceiling_h;
+
+            // Architectural overhead skylight trusses / gallery light strips warped by FFT wave slope
+            float bay_u = fract(ceil_hit.x * 0.21 + 0.18);
+            float bay_v = fract(ceil_hit.y * 0.26 + 0.22);
+            float lamp_strip = smoothstep(0.16, 0.26, bay_u) * (1.0 - smoothstep(0.54, 0.64, bay_u))
+                             * smoothstep(0.20, 0.30, bay_v) * (1.0 - smoothstep(0.68, 0.78, bay_v));
+            // Crisp wave-facet glitter along tilted crests facing the overhead skylight
+            float slope_mag = length(wf.xy);
+            float crest_sheen = smoothstep(0.50, 0.84, wf.z) * smoothstep(0.06, 0.36, slope_mag);
+            vec3 key_l = normalize(vec3(0.22, 1.0, 0.18));
+            vec3 half_v = normalize(view_dir + key_l);
+            float spec_sharp = pow(max(dot(n, half_v), 0.0), mix(95.0, 32.0, clamp(surface_ripple, 0.0, 1.0)));
+            float spec_sparkle = pow(max(dot(n, normalize(view_dir + vec3(-0.18, 1.0, -0.14))), 0.0), 48.0);
+            float glint_mask = clamp(lamp_strip * (0.38 + 0.72 * crest_sheen) + spec_sharp * 0.78 + spec_sparkle * 0.42, 0.0, 1.0);
+            float refl_gain = clamp(0.62 + surface_reflection * 2.8, 0.45, 1.55);
+
+            // Crystal-clear deep sapphire water + crisp fractured silvery-white overhead lamp reflections
+            vec3 water_tint = mix(deep_tint * 0.85, shallow_tint * 0.95, 0.32 + 0.42 * wf.z);
+            vec3 glint_col = mix(highlight_tint, vec3(0.98, 0.995, 1.0), 0.84);
+            vec3 col = mix(water_tint, glint_col, clamp(glint_mask * 0.88 * refl_gain + fresnel * 0.52, 0.0, 0.96));
+            col = mix(col, vec3(0.96, 0.985, 1.0), wf.w * 0.88); // dynamic whale/splash white foam
+
+            ALBEDO = col * clamp(surface_brightness, 0.03, 2.2);
+            ALPHA = clamp(0.05 + fresnel * 0.44 + glint_mask * 0.56 * refl_gain + wf.w * 0.78, 0.04, 0.88);
+        } else {
+            // === WATER UNDERSIDE: Physical Liquid-Mercury TIR Mirror + Radiant Snell's Window ===
+            // Uses true mip-filtered 2D FFT broad swells + smooth analytic ocean swell so underside reads as
+            // sleek glossy liquid glass/mercury (ZERO mottled clouds or stipple, ZERO black void bleed-through!).
+            float elev = clamp(-view_dir.y, 0.0, 1.0); // 0 = horizontal horizon, 1 = straight overhead
+            float horizon_fade = smoothstep(0.015, 0.16, elev);
+
+            // Broad majestic ocean swells (true hardware mipmaps 2.0..3.4 eliminate stipple while keeping crisp glossy facets)
+            float swell_mip = mix(3.2, 1.85, smoothstep(0.10, 0.82, elev));
+            float wave_drive = clamp(surface_ripple * 0.40 + surface_wave * 0.68, 0.0, 1.0);
+            float norm_amp = mix(0.28, 0.78, wave_drive);
+            float effective_amp = norm_amp * mix(0.36, 1.0, smoothstep(0.06, 0.50, elev));
+            vec4 wf_broad = sample_fft_water(world_position.xz * 0.26, cam_dist, t * 0.80, effective_amp, swell_mip);
+            vec4 wf_mid = sample_fft_water(world_position.xz * 0.52, cam_dist, t * 1.04, effective_amp * 0.42 * smoothstep(0.14, 0.72, elev), max(1.15, swell_mip - 0.55));
+
+            // Add subtle continuous broad Gerstner-like swell slope so undulating liquid sheets read crisply at any distance
+            vec2 p_s = world_position.xz;
+            vec2 swell_g = vec2(
+                cos(p_s.x * 0.95 + p_s.y * 0.35 + t * 1.15) * 0.14 - sin(p_s.x * 0.62 - p_s.y * 0.88 - t * 0.85) * 0.10,
+                sin(p_s.x * 0.38 + p_s.y * 1.05 + t * 1.05) * 0.13 + cos(p_s.x * 0.78 - p_s.y * 0.55 - t * 0.92) * 0.09
+            ) * mix(0.45, 1.35, wave_drive) * mix(0.45, 1.0, elev);
+
+            vec2 slope = wf_broad.xy + wf_mid.xy + swell_g;
+            float foam = clamp(wf_broad.w + wf_mid.w, 0.0, 1.0);
+
+            vec3 n_down = normalize(vec3(-slope.x, -1.0, -slope.y));
+            float cos_up = clamp(dot(n_down, view_dir), 0.0, 1.0);
+
+            // Snell's Window (critical angle ~48.6 deg -> cos ≈ 0.66, organic wave-warped luminous sky dome)
+            float critical_cos = 0.64;
+            float snell_window = smoothstep(critical_cos - 0.09, critical_cos + 0.11, cos_up);
+            float snell_ring = exp(-pow((cos_up - critical_cos) / 0.06, 2.0));
+
+            // Physical Total Internal Reflection (TIR): reflects the bright sunlit water column & white sand below
+            vec3 refl_down = reflect(-view_dir, n_down);
+            float down_t = clamp(-refl_down.y, 0.0, 1.0);
+            vec3 tir_horizon = mix(deep_tint * 0.82, shallow_tint * 0.90, 0.44);
+            vec3 tir_sand_refl = mix(shallow_tint * 1.18, highlight_tint * 1.14, 0.55);
+            vec3 tir_col = mix(tir_horizon, tir_sand_refl, smoothstep(0.05, 0.62, down_t));
+
+            // Glossy wet liquid-glass sheen: crisp specular crest highlights + sleek wave-slope mirror bands
+            vec3 l_up = normalize(vec3(0.22, -1.0, 0.16));
+            vec3 h_u = normalize(view_dir + l_up);
+            float ndoth = max(dot(n_down, h_u), 0.0);
+            float silk_sheen = pow(ndoth, 28.0) * 0.34;
+            float crest_glint = pow(ndoth, 130.0) * 1.15;
+            float ridge_spec = smoothstep(0.18, 0.42, length(wf_mid.xy + swell_g * 0.6)) * (0.28 + 0.45 * snell_ring);
+
+            // Radiant Snell's Window overhead sky/skylight portal (opaque bright sky light, never darkened by hall void!)
+            vec3 sky_bright = mix(shallow_tint * 1.10, vec3(0.96, 0.995, 1.0), 0.82);
+            vec3 sky_edge = mix(shallow_tint * 1.15, highlight_tint * 1.24, 0.60);
+            vec3 window_col = mix(sky_edge, sky_bright, smoothstep(critical_cos, 0.86, cos_up));
+            vec3 silver = mix(highlight_tint, vec3(0.985, 0.995, 1.0), 0.90);
+
+            float bright = clamp(surface_brightness, 0.03, 2.2);
+            vec3 col = mix(tir_col, window_col, snell_window) * bright;
+            col += silver * (snell_ring * 0.56 + silk_sheen + crest_glint + ridge_spec * 0.36) * bright;
+            col = mix(col, vec3(0.96, 0.99, 1.0), foam * 0.82);
+
+            ALBEDO = col;
+            // High opacity prevents dark theater void above tank from bleeding through the luminous water ceiling
+            ALPHA = clamp(mix(0.88, 0.97, snell_window) * mix(0.45, 1.0, horizon_fade), 0.35, 0.98);
+        }
     } else {
-        ALBEDO = mix(vec3(.16,.34,.42),vec3(.46,.68,.74),grazing);
-        ALPHA = .028+.20*grazing;
+        float ndotv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+        float grazing = pow(1.0 - ndotv, 3.2);
+        ALBEDO = mix(vec3(0.14, 0.32, 0.42), vec3(0.46, 0.70, 0.78), grazing);
+        ALPHA = 0.025 + 0.18 * grazing;
     }
 }

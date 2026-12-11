@@ -4,11 +4,14 @@ from pathlib import Path
 from datetime import datetime,timezone
 from catalog_workflows import call
 
-NAMES=['AquariumHall3D.gd','AquariumHall3DReview.gd','HallTank3D.gd','HallTankEditor.gd','HallFloor3D.gdshader','HallFootprint.gd','HallBuildReview.gd','HallStyleReview.gd','HallLighting.gd','HallLightingReview.gd','HallBlueBackdrop.gdshader','HallBlueReview.gd','TankWaterProfile.gd','TankWaterRenderer.gd','TankWaterVolume.gdshader','TankSurfaceUnderside.gdshader','TankLiningBackdrop.gdshader','FishUnderwaterLit.gdshader','FishUnderwaterOptics.gd','TankWaterPanel.gd','TankWaterReview.gd','FishRuntimeData.gd','FishAppearanceCache.gd','FishLoadingReview.gd']
+NAMES=['AquariumHall3D.gd','AquariumHall3DReview.gd','FishManagement.gd','FishRegister.gd','HallTank3D.gd','HallTankEditor.gd','HallFloor3D.gdshader','HallFootprint.gd','HallBuildReview.gd','HallStyleReview.gd','HallLighting.gd','HallLightingReview.gd','HallBlueBackdrop.gdshader','HallBlueReview.gd','TankWaterProfile.gd','TankWaterRenderer.gd','TankWaterVolume.gdshader','TankWaterVolumeMul.gdshader','TankWaterParticles.gd','TankSurfaceUnderside.gdshader','TankLiningBackdrop.gdshader','FishUnderwaterLit.gdshader','FishUnderwaterOptics.gd','TankWaterPanel.gd','TankWaterReview.gd','FishRuntimeData.gd','FishAppearanceCache.gd','FishLoadingReview.gd']
+NAMES += ['fish_translucency/' + name for name in ['FishTransparencyHelper.gd', 'FishUnderwaterBodyOpaque.gdshader', 'FishUnderwaterBodyTranslucent.gdshader', 'FishUnderwaterFinTranslucent.gdshader', 'fish_transparency_profiles_84.json']]
+NAMES += ['water_textures/water_fft_normal.png', 'water_textures/water_caustics_rgb.png']
+NAMES += ['water_shaders/' + name for name in ['WaterVolumeCommon.gdshaderinc', 'BubbleOptics.gdshaderinc', 'WaterMotes.gdshader', 'WaterLegacyBubbles.gdshader', 'WaterCustomBubbles.gdshader', 'WaterWakeBubbles.gdshader', 'WaterSurfaceRings.gdshader']]
 # Modules belong to the same reviewed source deployment as the host.
 NAMES += ['hall/'+name for name in ['HallLayoutRules.gd','HallLayoutStore.gd','HallEditHistory.gd','HallWalkController.gd','HallEditorPanel.gd','HallEditorController.gd','HallEditorInput.gd','HallTankSession.gd','HallLayoutDocument.gd','HallBuildCommands.gd','HallSceneProjection.gd','HallStoreys.gd']]
 
-NAMES += ['hall/HallInterfaceStyle.gd', 'hall/HallWallJoints.gd']
+NAMES += ['hall/HallInterfaceStyle.gd', 'hall/HallPixelIcons.gd', 'hall/HallWallJoints.gd']
 NAMES += ['hall/HallWallForm.gd', 'hall/HallWallMaterial.gdshader', 'hall/HallRockWall.gd', 'hall/HallExteriorWall.gd']
 
 NAMES += ['PlantSwayMotion.gdshaderinc']
@@ -17,7 +20,7 @@ NAMES += ['tank_design/'+name for name in [
     'HallShellInspector.gd', 'HallShellSession.gd', 'HallShellPropEditor.gd', 'PlanCanvas.gd', 'ShellBedMesh.gd',
     'ShellContentsView.gd', 'ArapaimaTankMotion.gd', 'ShellDesign.gd', 'ShellGlass.gdshader', 'ShellInterior.gd',
     'ShellPassage.gd', 'ShellPassagePanel.gd', 'ShellPassageView.gd', 'ShellPassageGhost.gd',
-    'ShellInteriorPanel.gd', 'ShellMesh.gd', 'TankPreview.gd', 'Workshop.gd',
+    'ShellInteriorPanel.gd', 'ShellLightingRig.gd', 'ShellLightingView.gd', 'ShellLightPanel.gd', 'ShellBubbleRig.gd', 'ShellBubbleView.gd', 'ShellBubblePanel.gd', 'ShellGizmoController.gd', 'ShellPropPalette.gd', 'ShellMesh.gd', 'TankPreview.gd', 'Workshop.gd',
     'StoneAlgae.gd', 'StoneAlgae.gdshader', 'StoneAlgae.png', 'RootedCurrent.gd', 'RootedCurrent.gdshader']]
 
 NAMES += ['individual_swim/ArapaimaPose.gd', 'individual_swim/PectoralPose.gd', 'fish_school/FishSchoolMotionAdapter.gd']

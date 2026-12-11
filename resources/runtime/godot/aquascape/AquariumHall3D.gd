@@ -69,6 +69,8 @@ var build_editor: RefCounted
 var editor: RefCounted
 var panel := preload("res://scripts/aquarium/hall/HallEditorPanel.gd").new()
 var tank_session: RefCounted
+var fish_overlay: Control
+var _fish_overlay_saved := false
 
 func _ready() -> void:
     preload("res://scripts/aquarium/FishAppearanceCache.gd").begin_entry()
@@ -249,6 +251,8 @@ func _apply_document(reset_selection: bool=false,change: Dictionary={}) -> void:
     var update_guides: bool=reset_selection or kind in ["floor","expand","add","remove"] or (
         kind=="patch" and ("at" in change.fields or "yaw" in change.fields))
     editor._refresh_floor_view(update_guides,reset_selection or level_changed)
+    if is_instance_valid(hall_lighting):
+        hall_lighting.apply_atmosphere(layout.get("hall_atmosphere",{}))
     _finishes();_sync_panel()
     var spatial: bool=reset_selection or change.get("kind") in ["add","remove","expand","floor","region","exterior"]
     for field in change.get("fields",[]):
@@ -318,6 +322,20 @@ func _safe_spawn() -> void:
         query.transform=Transform3D(Basis.IDENTITY,at)
         if world.get_world_3d().direct_space_state.intersect_shape(query).is_empty():player.position=at;player.velocity=Vector3.ZERO;player.rotation.y=0;eye.rotation.x=0;return
 
+func focus_managed_tank(id: String) -> bool:
+    for i in objects.size():
+        var data: Dictionary = objects[i].data
+        if data.id != id: continue
+        editor._change_level(Storeys.level(data) - active_level)
+        selected = i
+        var bounds: AABB = _transform(data) * _bounds(data)
+        camera_target = bounds.get_center()
+        view_size = maxf(3.0, bounds.size.length() * 1.13)
+        _camera()
+        _sync_panel()
+        return true
+    return false
+
 func _camera() -> void:
     editor_camera.size=view_size
     var distance := maxf(maxf(30,highest_shell_top+10),view_size*2)
@@ -326,11 +344,16 @@ func _camera() -> void:
     editor_camera.rotation=Vector3(-pitch,yaw,0)
 
 func _physics_process(delta: float) -> void:
-    if editing or tank_session.inspecting or tank_session.active_editor!=null:return
+    if editing or tank_session.inspecting or tank_session.active_editor!=null or fish_overlay!=null:return
     WalkController.tick(player,delta)
     if player.position.y< -3:_safe_spawn()
 
 func _input(event: InputEvent) -> void:
+    if fish_overlay!=null:
+        if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+            close_fish_management()
+            get_viewport().set_input_as_handled()
+        return
     if tank_session.active_editor!=null:return
     if editor.handle_input(event):
         get_viewport().set_input_as_handled()
@@ -353,7 +376,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _canvas_input(event: InputEvent) -> void:
-    if tank_session.active_editor!=null:return
+    if fish_overlay!=null or tank_session.active_editor!=null:return
     if tank_session.inspecting:
         tank_session.inspection_canvas_input(event)
         return
@@ -366,6 +389,7 @@ func _canvas_input(event: InputEvent) -> void:
         if event.button_index==MOUSE_BUTTON_LEFT and event.pressed:selected=_pick(pointer);_sync_panel()
 
 func _unhandled_key_input(event: InputEvent) -> void:
+    if fish_overlay!=null:return
     editor.key_input(event)
 
 func _sync_panel() -> void:
@@ -376,10 +400,104 @@ func _visitor_layout_changed() -> void:
     if is_instance_valid(visitor_crowd):visitor_crowd.set_layout(parcels,objects,document.floor_tiles(),preload("hall/HallExteriorWall.gd").settings(_state()))
 
 func _process(delta: float) -> void:
+    if fish_overlay!=null:return
+    _tick_build_pan(delta)
     if build_editor!=null:build_editor.tick()
-    if is_instance_valid(water_renderer):water_renderer.sync(visible_objects,delta)
+    if is_instance_valid(water_renderer):
+        var water_rows: Array = visible_objects
+        if build_editor != null and build_editor.shells != null and build_editor.shells.session.mode == "interior":
+            var preview_entry: Dictionary = build_editor.shells.session.preview_row()
+            if not preview_entry.is_empty():
+                water_rows = visible_objects + [preview_entry]
+        water_renderer.sync(water_rows, delta)
     if tank_session.inspecting:tank_session._update_inspection()
     panel.tick(delta, notice)
+
+func _tick_build_pan(delta: float) -> void:
+    if not editing or tank_session.inspecting or tank_session.active_editor!=null:return
+    if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META) or Input.is_key_pressed(KEY_ALT):return
+    var focus := get_viewport().gui_get_focus_owner()
+    if focus is LineEdit or focus is TextEdit:return
+    var move := Vector2.ZERO
+    if Input.is_key_pressed(KEY_LEFT):move.x-=1.0
+    if Input.is_key_pressed(KEY_RIGHT):move.x+=1.0
+    if Input.is_key_pressed(KEY_UP):move.y-=1.0
+    if Input.is_key_pressed(KEY_DOWN):move.y+=1.0
+    var allow_wasd: bool = selected<0 and editor.pending_kind=="" and (build_editor==null or build_editor.shells.session.mode=="")
+    if allow_wasd:
+        if Input.is_key_pressed(KEY_A):move.x-=1.0
+        if Input.is_key_pressed(KEY_D):move.x+=1.0
+        if Input.is_key_pressed(KEY_W):move.y-=1.0
+        if Input.is_key_pressed(KEY_S):move.y+=1.0
+    if move.length_squared()<=0.0:return
+    move=move.normalized()
+    var right: Vector3=editor_camera.global_basis.x
+    right.y=0;right=right.normalized()
+    var forward := Vector3(right.z,0,-right.x)
+    camera_target+=(right*move.x+forward*move.y)*view_size*0.72*delta
+    _camera()
+
+func open_fish_management(tank_id := "") -> void:
+    if fish_overlay!=null or tank_session.active_editor!=null:return
+    if build_editor!=null and build_editor.shells.session.mode!="":build_editor.shells.session.cancel()
+    tank_session._stop_inspection()
+    editor._set_tool("")
+    Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+    looking=false
+    var fish_catalog=preload("res://scripts/aquarium/FishDisplayCatalog.gd")
+    var state := _state().duplicate(true)
+    var rows: Array=[]
+    if warehouse_linked:
+        for uid in warehouse:
+            var sp := str(warehouse[uid])
+            rows.append({"uid":str(uid),"species":sp,"title":str(fish_catalog.LABELS.get(sp,sp)),"health":100.0,"size":1.0,"price":0,"image":""})
+    else:
+        var serial := 1
+        var seen := {}
+        for obj in state.get("objects",[]):
+            if obj.get("kind","")!="shell":continue
+            for item in obj.get("interior",{}).get("fish",[]):
+                var uid := str(item.get("stock",""))
+                if uid.is_empty() or seen.has(uid):
+                    uid="hall-fish-%04d" % serial
+                    serial+=1
+                    item.stock=uid
+                seen[uid]=true
+                var sp := str(item.get("id",""))
+                rows.append({"uid":uid,"species":sp,"title":str(fish_catalog.LABELS.get(sp,sp)),"health":100.0,"size":1.0,"price":0,"image":""})
+    var capacity := maxi(rows.size() + 16, 24)
+    _fish_overlay_saved=false
+    var overlay := preload("res://scripts/aquarium/FishManagement.gd").new()
+    overlay.z_index=20
+    var commit := func(serialized: String) -> bool:
+        var parsed: Variant = JSON.parse_string(serialized)
+        if not parsed is Dictionary or not layout_rules._valid_state(parsed):return false
+        if not _fish_overlay_saved:
+            _remember()
+            _fish_overlay_saved=true
+        if not document.replace(parsed, layout_rules):return false
+        _apply_document(false)
+        return true
+    overlay.configure(rows, JSON.stringify(state), capacity, commit, Callable(), not warehouse_linked, true, "返回大厅")
+    if not tank_id.is_empty():overlay.select_tank_filter(tank_id)
+    overlay.back_requested.connect(close_fish_management)
+    overlay.locate_requested.connect(func(target_id: String):
+        close_fish_management()
+        if not target_id.is_empty():
+            if not editing:_mode(true)
+            focus_managed_tank(target_id))
+    fish_overlay=overlay
+    if is_instance_valid(visitor_crowd):visitor_crowd.set_paused(true)
+    add_child(overlay)
+
+func close_fish_management() -> void:
+    if fish_overlay==null:return
+    fish_overlay.hide()
+    fish_overlay.queue_free()
+    fish_overlay=null
+    if is_instance_valid(visitor_crowd):visitor_crowd.set_paused(false)
+    _sync_panel()
+    if _fish_overlay_saved:notice="已更新鱼类清单与编群，可保存大厅或撤销。"
 
 func _valid_state(data: Variant) -> bool:
     return layout_rules._valid_state(data)
@@ -406,7 +524,9 @@ func valid_stock(layout: Dictionary) -> bool:
 func _save_layout() -> void:
     if read_only:notice="当前为只读预览，不写入游戏存档。";return
     var okay := _write_layout(save_path)
-    if okay:saved_digest=JSON.stringify(_state()).sha256_text()
+    if okay:
+        saved_digest=JSON.stringify(_state()).sha256_text()
+        _sync_panel()
     notice="大厅与全部缸内布景已保存。" if okay else "保存失败，当前布局仍保留。"
     if okay and warehouse_linked and not session_has_slot:notice="已保存到本局。退出游戏前请在主菜单保存到槽位。"
 
@@ -421,7 +541,7 @@ func _load_layout(path: String) -> bool:
         state=LayoutStore.read_layout(path,layout_rules)
     if state!=null and warehouse_linked and not valid_stock(state):state=null
     if state==null:notice="存档无效，当前布局保持不变。";return false
-    _remember();editor._set_tool("");active_level=0;floor_views.clear();_restore(state);editor._fit_hall();saved_digest=JSON.stringify(_state()).sha256_text();notice="已读取大厅布局。";return true
+    _remember();editor._set_tool("");active_level=0;floor_views.clear();_restore(state);editor._fit_hall();saved_digest=JSON.stringify(_state()).sha256_text();_sync_panel();notice="已读取大厅布局。";return true
 
 func _request_return() -> void:
     if JSON.stringify(_state()).sha256_text()==saved_digest:return_requested.emit();return

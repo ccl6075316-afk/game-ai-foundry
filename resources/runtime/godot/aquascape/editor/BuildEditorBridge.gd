@@ -16,8 +16,13 @@ var shell_inspector: Control
 func setup(owner_value: Control,in_tank: bool) -> void:
     host=owner_value;tank=in_tank
     palette=preload("res://scripts/aquarium/editor/BuildPalette.gd").new();host.add_child(palette)
-    palette.position=Vector2(0,710) if tank else Vector2(22,814)
-    palette.size=Vector2(1440,190) if tank else Vector2(1420,210)
+    if tank:
+        palette.position=Vector2(0,710)
+        palette.size=Vector2(1440,190)
+    else:
+        palette.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+        palette.offset_left=18;palette.offset_right=-428
+        palette.offset_top=-286;palette.offset_bottom=-96
     var items: Array=[]
     if tank:
         for row in host.decor_entries:
@@ -39,8 +44,14 @@ func setup(owner_value: Control,in_tank: bool) -> void:
         drag_asset=""
         if not placed:_reset_tool())
     inspector=preload("res://scripts/aquarium/editor/BuildInspector.gd").new();host.add_child(inspector)
-    inspector.position=Vector2(1126,96) if tank else Vector2(1500,105)
-    inspector.size=Vector2(302,500) if tank else Vector2(398,255)
+    if tank:
+        inspector.position=Vector2(1126,96)
+        inspector.size=Vector2(302,500)
+    else:
+        inspector.anchor_left=1.0;inspector.anchor_right=1.0
+        inspector.anchor_top=0.0;inspector.anchor_bottom=0.0
+        inspector.offset_left=-408;inspector.offset_right=-18
+        inspector.offset_top=82;inspector.offset_bottom=340
     inspector.setup();inspector.mode_changed.connect(set_mode)
     host.canvas.build_scope="tank" if tank else "hall";host.canvas.asset_dropped.connect(drop_asset)
     gizmo=preload("res://scripts/aquarium/editor/EditorGizmo.gd").new();host.add_child(gizmo)
@@ -48,19 +59,22 @@ func setup(owner_value: Control,in_tank: bool) -> void:
     if not tank:
         inspector.theme=host.panel.theme
         inspector.add_theme_stylebox_override("panel",host.panel.theme.get_stylebox("panel","PanelContainer"))
-        inspector.details.add_theme_color_override("font_color",Color("#486264"))
         host.panel.side.reparent(inspector.get_child(0),false)
         host.panel.side.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
         shell_inspector=preload("../tank_design/HallShellInspector.gd").new()
         host.add_child(shell_inspector)
-        shell_inspector.position=inspector.position
-        shell_inspector.size=Vector2(398,0)
+        shell_inspector.anchor_left=1.0;shell_inspector.anchor_right=1.0
+        shell_inspector.anchor_top=0.0;shell_inspector.anchor_bottom=0.0
+        shell_inspector.offset_left=-408;shell_inspector.offset_right=-18
+        shell_inspector.offset_top=82;shell_inspector.offset_bottom=82
         shell_inspector.theme=host.panel.theme
         shell_inspector.add_theme_stylebox_override("panel",inspector.get_theme_stylebox("panel"))
         shell_inspector.setup(host)
         palette.tabs.current_tab=0
         var custom := Button.new()
         custom.text="＋ 新建异形缸"
+        custom.focus_mode=Control.FOCUS_NONE
+        preload("../hall/HallInterfaceStyle.gd").cta_gold(custom)
         palette.header.add_child(custom)
         palette.tabs.tab_changed.connect(func(index):custom.visible=index==0 or palette.tabs.get_tab_title(index)=="展缸")
         custom.pressed.connect(shells.open_workshop)
@@ -74,6 +88,8 @@ func choose(id: String) -> void:
         else:host._set_tool(id)
     else:
         host.panel.water_panel.hide()
+        host.editor.wall_custom_preset.clear()
+        host.editor.column_custom_preset.clear()
         if shells.templates.has(id):shells.choose(id)
         elif id.begins_with("tank_"):host.panel.choose_tank_size(host, int(id.trim_prefix("tank_")));host.editor._set_tool("tank")
         elif id in ["column","column_round"]:host.editor.column_round=id=="column_round";host.editor._set_tool("column")
@@ -128,9 +144,10 @@ func tick() -> void:
         inspector.visible=building and host.selected>=0 and host.editor.pending_kind=="" and selected_shell.is_empty() and not host.panel.water_panel.visible
         host.panel.side.visible=inspector.visible
         host.panel.inspection_tools.visible=host.tank_session.inspecting
-        host.panel.floor_panel.get_parent().visible=building
-        host.panel.catalog_button.visible=building
-        host.panel.feedback.visible=building and host.editor.pending_kind!=""
+        host.panel.camera_pod.visible=building and not drafting
+        host.panel.bottom_dock.visible=building and not drafting
+        host.panel.feedback_pill.visible=building and host.editor.pending_kind!=""
+        host.panel._sync_dock_highlight(host)
 
     var current: Node3D=null;var key := "";var center := Vector3.ZERO
     if tank:
@@ -173,12 +190,14 @@ func input_event(event: InputEvent) -> bool:
 func key(event: InputEvent) -> bool:
     if not event is InputEventKey or not event.pressed or event.echo:return false
     if gizmo.dragging and event.keycode==KEY_ESCAPE:gizmo.cancel();return true
-    if gizmo.dragging and event.ctrl_pressed:
+    var accel: bool = event.ctrl_pressed or event.meta_pressed
+    if gizmo.dragging and accel:
         if event.keycode in [KEY_Z,KEY_Y]:gizmo.cancel();return true
         if event.keycode==KEY_S:gizmo.dragging=false;finish(false)
-    if event.ctrl_pressed:return false
+    if accel:return false
     if host.get_viewport().gui_get_focus_owner() is LineEdit:return false
     if event.keycode in [KEY_W,KEY_E,KEY_R]:
+        if not tank and (host.selected<0 or host.editor.pending_kind!=""):return false
         set_mode({KEY_W:"move",KEY_E:"rotate",KEY_R:"scale"}[event.keycode]);return true
     return false
 

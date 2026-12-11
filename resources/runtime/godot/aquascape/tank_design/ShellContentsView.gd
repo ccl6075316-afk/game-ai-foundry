@@ -1,164 +1,489 @@
 extends Node3D
+## Per-tank runtime scene orchestrator for player-built shells.
+## Coordinates modular sub-views:
+## - ShellLightingView: default skylight array, 0..6 custom lamps, gizmos, spill light
+## - ShellBubbleView: physical PBR emitter hardware models + water surface dynamic ripples
+## - TankWaterParticles: GPU motes, Mie-lit bubbles, surface pop rings, fish wake bubbles
+## - OceanBackLining, Props, Fish + C# PatrolSolver
+
 const Interior = preload("ShellInterior.gd")
 const Algae = preload("StoneAlgae.gd")
 const Current = preload("RootedCurrent.gd")
 const Design = preload("ShellDesign.gd")
+const Passage = preload("ShellPassage.gd")
 const Factory = preload("../FishInstanceFactory.gd")
 const FishOptics = preload("../FishUnderwaterOptics.gd")
-static var profiles: Dictionary={}
+const WaterProfile = preload("../TankWaterProfile.gd")
+const WaterParticles = preload("../TankWaterParticles.gd")
+const LINING_SHADER = preload("../TankLiningBackdrop.gdshader")
+const LightingViewScript = preload("ShellLightingView.gd")
+const BubbleViewScript = preload("ShellBubbleView.gd")
+const BubbleRig = preload("ShellBubbleRig.gd")
+const PatrolSolver = preload("../patrol/FishPatrolSolver.cs")
+const MotionAdapter = preload("../fish_school/FishSchoolMotionAdapter.gd")
+
+static var profiles: Dictionary = {}
 var factory: RefCounted
-var lamp := OmniLight3D.new()
-var props: Array[Dictionary]=[]
-var swimmers: Array[Dictionary]=[]
-var elapsed:=0.0
-var light_layer:=0
-var editing:=false
+var patrol_solver: RefCounted
+var _patrol_roster_sig: Array = []
+
+var lighting_view: Node3D
+var bubble_view: Node3D
+var water_particles: MultiMeshInstance3D
+var lining_root: Node3D
+var lining_mat: ShaderMaterial
+var lining_key: Array = []
 var passage: Node3D
-var passage_state: Array=[]
+var passage_state: Array = []
+
+var props: Array[Dictionary] = []
+var swimmers: Array[Dictionary] = []
+var elapsed := 0.0
+var water_clock := 0.0
+var water_speed := 1.0
+var water_config: Dictionary = WaterProfile.DEFAULT.duplicate(true)
+var light_layer := 0
+var editing := false
+var tank_waterline_cache := 2.4
+var _water_surface_mats: Array[ShaderMaterial] = []
+var _fish_skim_ripples := PackedVector4Array()
+
+# Compatibility properties forwarded to modular sub-views
+var custom_light_entries: Array[Dictionary]:
+	get: return lighting_view.custom_light_entries if is_instance_valid(lighting_view) else ([] as Array[Dictionary])
+
+var bubble_gizmo_entries: Array[Dictionary]:
+	get: return bubble_view.entries if is_instance_valid(bubble_view) else ([] as Array[Dictionary])
 
 func _ready() -> void:
-    # The hall floor and neighbouring exhibits must keep their own lighting.
-    var occupied:=0
-    for other in get_tree().get_nodes_in_group("shell_lamp_receivers"):
-        if other.get_viewport()==get_viewport() and not other.is_queued_for_deletion():
-            occupied |= other.light_layer
-    for bit in range(1,20):
-        if not occupied & (1<<bit):
-            light_layer=1<<bit
-            break
-    add_to_group("shell_lamp_receivers")
-    lamp.light_cull_mask=light_layer
-    (get_parent() as MeshInstance3D).layers=light_layer | 1
-    add_child(lamp)
-    set_process(false)
+	# Isolate per-tank lighting to an unoccupied VisualInstance3D layer bit (1..19).
+	var occupied := 0
+	for other in get_tree().get_nodes_in_group("shell_lamp_receivers"):
+		if other.get_viewport() == get_viewport() and not other.is_queued_for_deletion():
+			occupied |= other.light_layer
+	for bit in range(1, 20):
+		if not occupied & (1 << bit):
+			light_layer = 1 << bit
+			break
+	add_to_group("shell_lamp_receivers")
+	var parent_mesh := get_parent() as MeshInstance3D
+	parent_mesh.layers = light_layer | 1
+	parent_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-func sync(data: Dictionary,bed: Dictionary) -> void:
-    var route: Dictionary=bed.get("passage",{})
-    if [route,data.design]!=passage_state:
-        if is_instance_valid(passage):
-            remove_child(passage)
-            passage.queue_free()
-        passage=preload("ShellPassageView.gd").new()
-        add_child(passage)
-        passage.build(route,data.design,editing)
-        for mesh:MeshInstance3D in passage.find_children("*","MeshInstance3D",true,false):
-            mesh.layers=light_layer | 1
-        passage_state=[route.duplicate(true),data.design.duplicate(true)]
-    var box:=Interior.bounds(data.design)
-    var path:=Design.contour(data.design)
-    var height:float=data.design.height
-    lamp.position=Vector3(box.get_center().x,height*.84,box.get_center().y)
-    lamp.omni_range=maxf(box.size.length()*.7,height)
-    lamp.omni_attenuation=.8
-    lamp.light_energy=bed.get("brightness",1.0)*1.5
-    lamp.light_color={"neutral":Color("#f3faff"),"warm":Color("#ffc27c"),"cool":Color("#8fdcff")}[bed.get("tint","neutral")]
-    reconcile(props,bed.get("props",[]),false)
-    reconcile(swimmers,bed.get("fish",[]),true)
-    for entry in props:
-        entry.root.transform=Interior.prop_pose(entry.item,box,path,bed,height,entry.bounds)
-    var bed_top:=float(bed.depth_cm)*.01
-    for h in bed.get("heights",[]):bed_top=maxf(bed_top,float(bed.depth_cm)*.01+h*Interior.waterline(height))
-    var wl:=Interior.waterline(height)
-    var tint_key:String=str(bed.get("tint","neutral"))
-    var top_light:Color={"neutral":Color("d4ecee"),"warm":Color("f0eedc"),"cool":Color("aedcef")}.get(tint_key,Color("d4ecee"))
-    var side_amb:Color={"neutral":Color("3588a0"),"warm":Color("3c8e9c"),"cool":Color("2274a6")}.get(tint_key,Color("3588a0"))
-    var caustic_str:=clampf(0.28+float(bed.get("brightness",1.0))*0.18,0.12,0.58)
-    var fish_env:={
-        "tank_origin_world":global_position,
-        "tank_half_xz":Vector2(maxf(box.size.x*.5,0.5),maxf(box.size.y*.5,0.5)),
-        "waterline":wl,
-        "sand_y":float(bed.depth_cm)*.01,
-        "top_water_light":top_light,
-        "side_water_ambient":side_amb,
-        "sand_bounce_color":Color("d8d0b8"),
-        "caustic_color":top_light,
-        "caustic_strength":caustic_str,
-        "reflection_strength":0.92,
-    }
-    for entry in swimmers:
-        var p:=box.position+box.size*Vector2(entry.item.u,entry.item.v)
-        entry.center=Vector3(p.x,lerpf(bed_top,wl,.54),p.y)
-        entry.radius=minf(Interior.clearance(p,path)-entry.length*.61,entry.length*1.4)
-        if entry.has("optics"):FishOptics.apply_records(entry.optics,true,fish_env)
-        if entry.has("arapaima"):entry.arapaima.fit(entry,box,bed,height,props)
-    set_process(not swimmers.is_empty())
-    if not swimmers.is_empty():_process(0)
+	lighting_view = LightingViewScript.new()
+	lighting_view.setup(light_layer)
+	add_child(lighting_view)
 
-func reconcile(entries: Array[Dictionary],items: Array,fish: bool) -> void:
-    # Match each occurrence once. Changing sand or light keeps every rig alive.
-    var remaining:=entries.duplicate()
-    entries.clear()
-    for item in items:
-        var index:=remaining.find_custom(func(e):return e.item==item)
-        if index>=0:entries.append(remaining.pop_at(index));continue
-        var entry:=make_fish(item,entries.size()) if fish else make_prop(item)
-        if not entry.is_empty():entries.append(entry)
-    for old in remaining:
-        old.root.hide()
-        old.root.queue_free()
+	bubble_view = BubbleViewScript.new()
+	bubble_view.setup(light_layer)
+	add_child(bubble_view)
+
+	water_particles = WaterParticles.new()
+	add_child(water_particles)
+
+	set_process(false)
+
+func set_selected_light(index: int, show_gizmos: bool = true) -> void:
+	if is_instance_valid(lighting_view):
+		lighting_view.editing = editing
+		lighting_view.set_selected_light(index, show_gizmos)
+
+func set_selected_bubble(index: int, show_gizmos: bool = true) -> void:
+	if is_instance_valid(bubble_view):
+		bubble_view.editing = editing
+		bubble_view.set_selected_bubble(index, show_gizmos)
+
+func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: float, wl: float, illum: Dictionary) -> void:
+	var route_dict: Dictionary = bed.get("passage", {})
+	var want: bool = bool(water_config.get("enabled", true)) and bool(water_config.get("back_lining", false)) and str(data.design.get("kind", "")) == "rect" and route_dict.is_empty()
+	if not want:
+		if is_instance_valid(lining_root):
+			lining_root.visible = false
+		return
+	var geom_key := [box.position, box.size, height]
+	if not is_instance_valid(lining_root) or geom_key != lining_key:
+		if is_instance_valid(lining_root):
+			remove_child(lining_root)
+			lining_root.queue_free()
+		lining_root = Node3D.new()
+		lining_root.name = "OceanBackLining"
+		add_child(lining_root)
+		lining_mat = ShaderMaterial.new()
+		lining_mat.shader = LINING_SHADER
+		var cx := box.get_center().x
+		var cz := box.get_center().y
+		var w := maxf(box.size.x - 0.02, 0.1)
+		var d := maxf(box.size.y - 0.02, 0.1)
+		var h := maxf(height - 0.02, 0.1)
+		for spec in [
+			[Vector3(cx, h * 0.5, box.position.y + 0.015), Vector2(w, h), 0.0],
+			[Vector3(box.position.x + 0.015, h * 0.5, cz), Vector2(d, h), PI * 0.5],
+			[Vector3(box.end.x - 0.015, h * 0.5, cz), Vector2(d, h), -PI * 0.5],
+		]:
+			var mi := MeshInstance3D.new()
+			var qm := QuadMesh.new()
+			qm.size = spec[1]
+			mi.mesh = qm
+			mi.position = spec[0]
+			mi.rotation.y = spec[2]
+			mi.material_override = lining_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.layers = light_layer | 1
+			lining_root.add_child(mi)
+		lining_key = geom_key
+
+	lining_root.visible = true
+	var tint := WaterProfile.as_color(water_config.get("tint", WaterProfile.DEFAULT.tint), Color("2f829c"))
+	var deep := WaterProfile.as_color(water_config.get("deep_scatter", WaterProfile.DEFAULT.deep_scatter), Color("0b2a42"))
+	var glow := clampf(float(water_config.get("surface_glow", 1.0)), 0.4, 1.8)
+	var g_t := clampf((glow - 0.4) / 1.4, 0.0, 1.0)
+	var eff_gain := float(illum.gain)
+	var l_bright := clampf(float(water_config.get("lining_brightness", 1.0)) * clampf(0.015 + eff_gain * 0.985, 0.015, 2.8), 0.01, 3.2)
+	var l_vig := clampf(float(water_config.get("lining_vignette", 0.35)), 0.0, 1.0)
+	var upper := deep.lerp(tint, 0.72) * lerpf(0.80, 1.15, g_t)
+	var mid := deep.lerp(tint, 0.46) * lerpf(0.72, 1.04, g_t)
+	var lower := deep.lerp(tint, 0.24) * lerpf(0.62, 0.94, g_t)
+	if bool(illum.has_custom) and eff_gain > 0.02:
+		var avg_c: Color = illum.avg_color
+		upper = upper.lerp(upper * avg_c * 1.25, 0.35)
+		mid = mid.lerp(mid * avg_c * 1.15, 0.25)
+	lining_mat.set_shader_parameter("upper_color", upper)
+	lining_mat.set_shader_parameter("mid_color", mid)
+	lining_mat.set_shader_parameter("lower_color", lower)
+	lining_mat.set_shader_parameter("lining_brightness", l_bright)
+	lining_mat.set_shader_parameter("lining_vignette", l_vig)
+	lining_mat.set_shader_parameter("tank_height", height)
+	lining_mat.set_shader_parameter("waterline", wl)
+	lining_mat.set_shader_parameter("half_xz", Vector2(maxf(box.size.x * 0.5, 0.2), maxf(box.size.y * 0.5, 0.2)))
+	lining_mat.set_shader_parameter("tank_origin_world", global_position if is_inside_tree() else Vector3.ZERO)
+
+func _sync_water_surface_materials(surf_glow: float, eff_gain: float) -> void:
+	_water_surface_mats.clear()
+	var parent_mesh := get_parent() as MeshInstance3D
+	if parent_mesh == null or parent_mesh.mesh == null:
+		return
+	var ceil_bright := clampf(surf_glow * clampf(0.03 + eff_gain * 0.97, 0.03, 2.2), 0.03, 2.2)
+	for s in parent_mesh.mesh.get_surface_count():
+		var sm := parent_mesh.mesh.surface_get_material(s) as ShaderMaterial
+		if sm != null and bool(sm.get_shader_parameter("water")):
+			sm.set_shader_parameter("surface_brightness", ceil_bright)
+			_water_surface_mats.append(sm)
+
+func _update_surface_ripples() -> void:
+	if is_instance_valid(bubble_view):
+		bubble_view.update_surface_ripples(_water_surface_mats, bool(water_config.get("enabled", true)), water_clock, _fish_skim_ripples)
+
+func sync(data: Dictionary, bed: Dictionary) -> void:
+	var route: Dictionary = bed.get("passage", {})
+	if [route, data.design] != passage_state:
+		if is_instance_valid(passage):
+			remove_child(passage)
+			passage.queue_free()
+		passage = preload("ShellPassageView.gd").new()
+		add_child(passage)
+		passage.build(route, data.design, editing)
+		for mesh: MeshInstance3D in passage.find_children("*", "MeshInstance3D", true, false):
+			mesh.layers = light_layer | 1
+		passage_state = [route.duplicate(true), data.design.duplicate(true)]
+
+	var box := Interior.bounds(data.design)
+	var path := Design.contour(data.design)
+	var height: float = data.design.height
+	var wl := Interior.waterline(height)
+	var sand_y := float(bed.depth_cm) * .01
+	var half_xz := Vector2(maxf(box.size.x * .5, 0.5), maxf(box.size.y * .5, 0.5))
+	tank_waterline_cache = wl
+
+	water_config = WaterProfile.from_shell_interior(bed)
+	water_speed = clampf(float(water_config.get("current_speed", 1.0)), 0.2, 2.5)
+	var surf_glow := clampf(float(water_config.get("surface_glow", 1.0)), 0.4, 1.8)
+
+	# 1. Lighting sub-view (default skylight or 0..6 custom lamps + spill)
+	var illum: Dictionary = lighting_view.sync(bed, water_config, box, height, editing)
+	var eff_gain := float(illum.gain)
+
+	# 2. Props & Fish reconciliation
+	reconcile(props, bed.get("props", []), false)
+	reconcile(swimmers, bed.get("fish", []), true)
+	for entry in props:
+		entry.root.transform = Interior.prop_pose(entry.item, box, path, bed, height, entry.bounds)
+		if entry.get("rooted", false):
+			for mesh: MeshInstance3D in entry.root.find_children("*", "MeshInstance3D", true, false):
+				mesh.set_instance_shader_parameter("current_speed", water_speed)
+
+	# 3. Ocean back-lining & shell water ceiling brightness
+	_sync_back_lining(data, bed, box, height, wl, illum)
+	_sync_water_surface_materials(surf_glow, eff_gain)
+
+	# 4. GPU water particles & Mie-lit bubbles + physical bubble hardware & surface ripples
+	var raw_bubbles: Array = bed.get("bubbles", [])
+	var raw_fx: Dictionary = bed.get("bubble_fx", {})
+	if is_instance_valid(water_particles):
+		var p_low := maxf(sand_y + 0.06, 0.06)
+		var p_h := maxf(wl - p_low - 0.05, 0.1)
+		var p_box := AABB(Vector3(box.position.x + 0.06, p_low, box.position.y + 0.06), Vector3(maxf(box.size.x - 0.12, 0.1), p_h, maxf(box.size.y - 0.12, 0.1)))
+		water_particles.sync_config(p_box, water_config, str(data.design.get("kind", "")) == "ellipse", raw_bubbles, eff_gain, illum.avg_color, raw_fx)
+		var packed: Dictionary = lighting_view.pack_shader_lights(bed, box, height, eff_gain)
+		water_particles.sync_lights(int(packed.count), packed.pos, packed.dir, packed.col, packed.cone)
+
+	bubble_view.sync(raw_bubbles, raw_fx, box, sand_y, wl, editing)
+	_update_surface_ripples()
+
+	# 5. Fish underwater optics & C# patrol solver
+	var bed_top := sand_y
+	for h in bed.get("heights", []):
+		bed_top = maxf(bed_top, sand_y + h * wl)
+	for entry in swimmers:
+		var p := box.position + box.size * Vector2(entry.item.u, entry.item.v)
+		entry.center = Vector3(p.x, lerpf(bed_top, wl, .54), p.y)
+		entry.radius = minf(Interior.clearance(p, path) - entry.length * .61, entry.length * 1.4)
+		if entry.has("optics"):
+			FishOptics.sync_tank_water(entry.optics, water_config, wl, sand_y, water_clock, global_position, half_xz, Color("d8d0b8"), eff_gain)
+
+	_sync_patrol(path, box, bed, route, wl, sand_y)
+
+	var active: bool = (not swimmers.is_empty()) or (is_instance_valid(water_particles) and water_particles.visible) or bool(lighting_view.has_active_spill()) or (is_instance_valid(lining_root) and lining_root.visible)
+	set_process(active)
+	if active:
+		_process(0.0)
+
+func _sync_patrol(path: PackedVector2Array, box: Rect2, bed: Dictionary, route: Dictionary, wl: float, sand_y: float) -> void:
+	if swimmers.is_empty():
+		if patrol_solver != null:
+			patrol_solver.ClearFish()
+		_patrol_roster_sig.clear()
+		return
+	if patrol_solver == null:
+		patrol_solver = PatrolSolver.new()
+
+	var packed_heights := PackedFloat32Array()
+	for h in bed.get("heights", []):
+		packed_heights.append(float(h))
+	patrol_solver.ConfigureTank(path, wl, sand_y, str(bed.get("substrate", "")) == "bare", packed_heights, Interior.GRID, box)
+
+	var seg_list: Array = []
+	var room_list: Array = []
+	if not route.is_empty():
+		var pts := Passage.points(route)
+		for i in maxi(0, pts.size() - 1):
+			seg_list.append({
+				"a": pts[i],
+				"b": pts[i + 1],
+				"r_a": Passage.node_radius(route, i),
+				"r_b": Passage.segment_width(route, i) * 0.5,
+				"wall_height": Passage.WALL_HEIGHT,
+			})
+		for room in route.get("rooms", []):
+			var node_idx := int(room.get("node", 0))
+			if node_idx >= 0 and node_idx < pts.size():
+				room_list.append({
+					"center": pts[node_idx],
+					"radius": float(room.get("radius", 1.8)),
+					"wall_height": Passage.WALL_HEIGHT,
+				})
+	patrol_solver.SetPassage(seg_list, room_list)
+
+	var prop_obs: Array = []
+	for p_entry in props:
+		prop_obs.append({
+			"transform": p_entry.root.transform,
+			"bounds": p_entry.bounds,
+			"soft": bool(p_entry.get("rooted", false)),
+			"id": str(p_entry.item.get("id", "")),
+		})
+	patrol_solver.SetProps(prop_obs)
+
+	var sig: Array = []
+	for entry in swimmers:
+		sig.append(entry.root.get_instance_id())
+	if sig == _patrol_roster_sig:
+		return
+	_patrol_roster_sig = sig
+
+	patrol_solver.ClearFish()
+	for idx in swimmers.size():
+		var entry := swimmers[idx]
+		var prof: Dictionary = profiles.get(entry.item.id, {})
+		var meta: Dictionary = prof.get("locomotion_meta", {})
+		var start_pos: Vector3 = entry.root.position if entry.get("patrol_live", false) else entry.center
+		var group_id := str(entry.item.get("school", entry.item.get("stock", "")))
+		var solver_idx: int = patrol_solver.AddFish({
+			"species": str(entry.item.id),
+			"length_m": float(entry.length),
+			"ventral_m": float(entry.get("ventral_m", float(entry.length) * 0.11)),
+			"pos": start_pos,
+			"yaw": float(entry.phase),
+			"group_id": group_id,
+			"locomotion_meta": meta,
+			"seed": 4096 + idx * 73 + int(round(float(entry.item.get("u", 0.5)) * 1000.0)),
+		})
+		entry.patrol_index = solver_idx
+		entry.patrol_live = true
+		var sp_bl := float(meta.get("speed_bl_s", {}).get("cruise", 0.85))
+		entry.cruise_speed = clampf(sp_bl * float(entry.length), 0.12, 2.2)
+
+func reconcile(entries: Array[Dictionary], items: Array, fish: bool) -> void:
+	var remaining := entries.duplicate()
+	entries.clear()
+	for item in items:
+		var index := remaining.find_custom(func(e): return e.item == item)
+		if index >= 0:
+			entries.append(remaining.pop_at(index))
+			continue
+		var entry := make_fish(item, entries.size()) if fish else make_prop(item)
+		if not entry.is_empty():
+			entries.append(entry)
+	for old in remaining:
+		old.root.hide()
+		old.root.queue_free()
 
 func resume_fish_from(other: Node3D) -> void:
-    if other==null:return
-    var remaining: Array=other.swimmers.duplicate()
-    for entry in swimmers:
-        if not entry.has("arapaima"):continue
-        var index:=remaining.find_custom(func(e):return e.item==entry.item)
-        if index>=0:
-            entry.arapaima.resume_from(remaining.pop_at(index).arapaima)
-            entry.arapaima.advance(entry,0.0)
+	if other == null or other.patrol_solver == null or patrol_solver == null:
+		return
+	var other_pos: PackedVector3Array = other.patrol_solver.GetPositions()
+	var remaining: Array = other.swimmers.duplicate()
+	var moved := false
+	for entry in swimmers:
+		var index := remaining.find_custom(func(e): return e.item == entry.item)
+		if index >= 0:
+			var src: Dictionary = remaining.pop_at(index)
+			var src_idx := int(src.get("patrol_index", -1))
+			if src_idx >= 0 and src_idx < other_pos.size():
+				entry.root.position = other_pos[src_idx]
+				entry.patrol_live = true
+				moved = true
+	if moved:
+		_patrol_roster_sig.clear()
 
 func make_prop(item: Dictionary) -> Dictionary:
-    var asset:Dictionary=Interior.assets()[item.id]
-    var model: Node3D=(load(asset.model) as PackedScene).instantiate()
-    var anchor:=Node3D.new()
-    add_child(anchor);anchor.add_child(model)
-    var box:=AABB()
-    var first:=true
-    for child: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
-        child.layers=light_layer | 1
-        if asset.has("rooted_current"):
-            Current.apply(child, asset.rooted_current)
-        var extent: AABB=(anchor.global_transform.affine_inverse()*child.global_transform)*child.get_aabb()
-        box=extent if first else box.merge(extent)
-        first=false
-    if item.get("algae",false) and Interior.supports_algae(item.id):
-        for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
-            Algae.apply(mesh)
-    var factor:=1.0/maxf(.001,box.size[box.size.max_axis_index()])
-    var original_transform:=model.transform
-    model.scale*=factor
-    model.position-=Vector3(box.get_center().x,box.position.y,box.get_center().z)*factor
-    return {"item":item,"root":anchor,"bounds":(model.transform*original_transform.affine_inverse())*box}
+	var asset: Dictionary = Interior.assets()[item.id]
+	var model: Node3D = (load(asset.model) as PackedScene).instantiate()
+	var anchor := Node3D.new()
+	add_child(anchor)
+	anchor.add_child(model)
+	var box := AABB()
+	var first := true
+	var is_rooted := asset.has("rooted_current")
+	for child: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		child.layers = light_layer | 1
+		if is_rooted:
+			Current.apply(child, asset.rooted_current)
+			child.set_instance_shader_parameter("current_speed", water_speed)
+		var extent: AABB = (anchor.global_transform.affine_inverse() * child.global_transform) * child.get_aabb()
+		box = extent if first else box.merge(extent)
+		first = false
+	if item.get("algae", false) and Interior.supports_algae(item.id):
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			Algae.apply(mesh)
+	var factor := 1.0 / maxf(.001, box.size[box.size.max_axis_index()])
+	var original_transform := model.transform
+	model.scale *= factor
+	model.position -= Vector3(box.get_center().x, box.position.y, box.get_center().z) * factor
+	return {"item": item, "root": anchor, "bounds": (model.transform * original_transform.affine_inverse()) * box, "rooted": is_rooted}
 
-func make_fish(item: Dictionary,index: int) -> Dictionary:
-    if factory==null:factory=Factory.new()
-    if profiles.is_empty():profiles=factory.load_profiles()
-    var length_m:=Interior.length_m(item.id)
-    var phase:=fmod(index*2.4+item.u*7.0,TAU)
-    var rig:Dictionary=factory.create_display(self,item.id,length_m,profiles[item.id],Vector3.ZERO,phase)
-    if rig.is_empty():return {}
-    for mesh: MeshInstance3D in rig.model.find_children("*","MeshInstance3D",true,false):
-        mesh.layers=light_layer | 1
-    var entry: Dictionary={"item":item,"root":rig.carrier,"controller":rig.controller,"length":length_m,"sign":rig.profile.head_sign,"phase":phase,"optics":FishOptics.wrap_model(rig.model,item.id)}
-    if item.id=="arapaima":
-        entry.arapaima=preload("ArapaimaTankMotion.gd").new()
-        var release=factory._release(factory.model_path(item.id),item.id)
-        entry.arapaima.setup(rig,phase,factory._recipe(release,item.id))
-    return entry
+func make_fish(item: Dictionary, index: int) -> Dictionary:
+	if factory == null:
+		factory = Factory.new()
+	if profiles.is_empty():
+		profiles = factory.load_profiles()
+	var length_m := Interior.length_m(item.id)
+	var phase := fmod(index * 2.4 + item.u * 7.0, TAU)
+	var rig: Dictionary = factory.create_display(self, item.id, length_m, profiles[item.id], Vector3.ZERO, phase)
+	if rig.is_empty():
+		return {}
+	for mesh: MeshInstance3D in rig.model.find_children("*", "MeshInstance3D", true, false):
+		mesh.layers = light_layer | 1
+	var trans_on := bool(water_config.get("fish_translucency", true))
+	var ventral_m := _measure_ventral_m(rig, length_m)
+	var adapter := MotionAdapter.new()
+	var init_dir := Vector3(cos(phase), 0.0, sin(phase))
+	var adapter_ok := bool(adapter.configure(rig.controller, init_dir).get("ok", false))
+	return {
+		"item": item,
+		"root": rig.carrier,
+		"controller": rig.controller,
+		"adapter": adapter if adapter_ok else null,
+		"length": length_m,
+		"ventral_m": ventral_m,
+		"sign": rig.profile.head_sign,
+		"phase": phase,
+		"cruise_speed": 0.45,
+		"patrol_index": -1,
+		"patrol_live": false,
+		"optics": FishOptics.wrap_model(rig.model, item.id, 3.0, 0.05, trans_on),
+	}
+
+static func _measure_ventral_m(rig: Dictionary, length_m: float) -> float:
+	var min_y := INF
+	var inv_carrier: Transform3D = rig.carrier.global_transform.affine_inverse()
+	for m: MeshInstance3D in rig.model.find_children("*", "MeshInstance3D", true, false):
+		var a: AABB = (inv_carrier * m.global_transform) * m.get_aabb()
+		min_y = minf(min_y, a.position.y)
+	if not is_finite(min_y) or min_y >= 0.0:
+		return maxf(0.025, length_m * 0.11)
+	return clampf(-min_y * 0.94, 0.02, length_m * 0.35)
 
 func _process(delta: float) -> void:
-    if not is_visible_in_tree():return
-    elapsed+=delta
-    for entry in swimmers:
-        if entry.has("optics"):
-            FishOptics.set_clock(entry.optics,elapsed)
-            for rec in entry.optics:
-                if is_instance_valid(rec.mesh):
-                    (rec.lit as ShaderMaterial).set_shader_parameter("tank_origin_world",global_position)
-        if entry.has("arapaima"):
-            entry.arapaima.advance(entry,delta)
-            continue
-        entry.controller.step(delta)
-        var a:float=entry.phase+elapsed*.58
-        var tangent:=Vector2(-sin(a),cos(a))*float(entry.sign)
-        entry.root.transform=Transform3D(Basis(Vector3.UP,-tangent.angle()),entry.center+entry.radius*Vector3(cos(a),0,sin(a)))
+	if not is_visible_in_tree():
+		return
+	elapsed += delta
+	water_clock += minf(delta, 0.05) * water_speed
+	if is_instance_valid(water_particles):
+		water_particles.advance(delta)
+	if is_instance_valid(lining_root) and lining_root.visible and lining_mat != null:
+		lining_mat.set_shader_parameter("clock", water_clock)
+		lining_mat.set_shader_parameter("tank_origin_world", global_position)
+	if is_instance_valid(lighting_view):
+		lighting_view.advance_spill(water_clock)
+	if swimmers.is_empty():
+		_fish_skim_ripples = PackedVector4Array()
+		_update_surface_ripples()
+		return
+
+	var step_dt := minf(delta, 0.05)
+	if patrol_solver != null and step_dt > 0.0:
+		patrol_solver.Step(step_dt)
+	var positions: PackedVector3Array = patrol_solver.GetPositions() if patrol_solver != null else PackedVector3Array()
+	var velocities: PackedVector3Array = patrol_solver.GetVelocities() if patrol_solver != null else PackedVector3Array()
+	var forwards: PackedVector3Array = patrol_solver.GetForwards() if patrol_solver != null else PackedVector3Array()
+	var bank_rolls: PackedFloat32Array = patrol_solver.GetBankRolls() if patrol_solver != null else PackedFloat32Array()
+	var gait_drives: PackedFloat32Array = patrol_solver.GetGaitDrives() if patrol_solver != null else PackedFloat32Array()
+	var rest_factors: PackedFloat32Array = patrol_solver.GetRestFactors() if patrol_solver != null else PackedFloat32Array()
+
+	if is_instance_valid(water_particles) and step_dt > 0.0:
+		_fish_skim_ripples = water_particles.emit_fish_wake_bubbles(swimmers, positions, velocities, forwards, bank_rolls, gait_drives, tank_waterline_cache, step_dt)
+	_update_surface_ripples()
+
+	for entry in swimmers:
+		if entry.has("optics"):
+			FishOptics.set_clock(entry.optics, water_clock)
+			FishOptics.set_tank_origin(entry.optics, global_position)
+		var idx := int(entry.get("patrol_index", -1))
+		if idx >= 0 and idx < positions.size():
+			var pos := positions[idx]
+			var vel := velocities[idx]
+			var fwd := forwards[idx]
+			var bank := bank_rolls[idx]
+			var drive := gait_drives[idx]
+			var rest_f := rest_factors[idx] if idx < rest_factors.size() else 0.0
+			var adapter = entry.get("adapter")
+			if adapter != null:
+				if step_dt > 0.0:
+					var obs_vel := vel if vel.length_squared() > 0.0001 else fwd * 0.002
+					adapter.observe(obs_vel, step_dt, bank, drive, float(entry.get("cruise_speed", 0.45)), rest_f)
+				adapter.step(step_dt, 0.85)
+				entry.root.transform = Transform3D(adapter.orientation(), pos)
+			else:
+				entry.controller.step(step_dt)
+				var right := fwd * float(entry.sign)
+				var back := right.cross(Vector3.UP)
+				if back.length_squared() < 0.0001:
+					back = Vector3.BACK
+				back = back.normalized()
+				var up := back.cross(right).normalized()
+				var basis := Basis(right, up, back)
+				if absf(bank) > 0.0001:
+					basis = Basis(right, bank * float(entry.sign)) * basis
+				entry.root.transform = Transform3D(basis.orthonormalized(), pos)
+		else:
+			entry.controller.step(step_dt)

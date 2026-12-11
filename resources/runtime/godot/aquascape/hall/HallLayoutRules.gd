@@ -129,6 +129,7 @@ func _valid_state(data: Variant,content_ids: Variant=null) -> bool:
         if not _finite_number(data.get(key)) or data[key]!=int(data[key]) or data[key]<0 or data[key]>2:return false
     if not Architecture.wall_id(data.get("wall_finish",0),false):return false
     if not preload("HallExteriorWall.gd").valid(data.get("exterior_wall",{})):return false
+    if not preload("res://scripts/aquarium/HallLighting.gd").valid_atmosphere(data.get("hall_atmosphere",{})):return false
     var ids: Array=[];var rows: Array=[];var tanks := 0
     for row in data.objects:
         if not row is Dictionary or not row.get("id") is String or row.id.is_empty() or row.id in ids:return false

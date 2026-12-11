@@ -23,6 +23,8 @@ var wall_with_door := false
 var wall_with_window := false
 var wall_profile_choice := "plain"
 var wall_half_height := false
+var wall_custom_preset: Dictionary = {}
+var column_custom_preset: Dictionary = {}
 var panning := false
 const Architecture=preload("HallArchitecture.gd")
 var region_finish := 0
@@ -53,18 +55,45 @@ func handle_input(event: InputEvent) -> bool:
         dragging=false
     var bridge: RefCounted = host.build_editor
     if bridge!=null and bridge.shells.session.mode!="" and event is InputEventKey and event.pressed:
+        var accel: bool = event.ctrl_pressed or event.meta_pressed
+        var focus := host.get_viewport().gui_get_focus_owner() as Control
+        var typing: bool = focus is LineEdit or focus is TextEdit
         if event.keycode==KEY_ESCAPE:
             if bridge.shells.handles.active>=0:bridge.shells.handles.cancel()
             elif not bridge.shells.session.prop_editor.cancel_drag():bridge.shells.session.cancel()
             return true
-        if event.keycode==KEY_S and (event.ctrl_pressed or event.meta_pressed):
-            var focus := host.get_viewport().gui_get_focus_owner() as Control
+        if event.keycode==KEY_S and accel:
             if focus is LineEdit and focus.get_parent() is SpinBox:
                 (focus.get_parent() as SpinBox).apply()
             bridge.shells.session.save()
             return true
-        if bridge.shells.session.prop_editor.selected_prop>=0 and not event.ctrl_pressed and not event.meta_pressed and not event.echo:
-            if event.keycode in [KEY_W,KEY_E,KEY_R]:
+        if accel and not typing:
+            if event.keycode==KEY_Z:
+                if event.shift_pressed:bridge.shells.session.redo_draft()
+                else:bridge.shells.session.undo_draft()
+                return true
+            if event.keycode==KEY_Y:
+                bridge.shells.session.redo_draft()
+                return true
+            if event.keycode==KEY_D and bridge.shells.session.mode=="interior" and bridge.shells.session.prop_editor.selected_prop>=0:
+                bridge.shells.session.prop_editor.duplicate_selected()
+                return true
+        if not accel and not typing and not event.echo:
+            if bridge.shells.session.mode=="interior" and event.keycode==KEY_I:
+                var ui=bridge.shell_inspector.interior_tools
+                ui.current_tab=1
+                ui.choose_prop_tool("place" if ui.tool=="eyedrop_prop" else "eyedrop_prop")
+                return true
+            if bridge.shells.session.mode=="interior" and bridge.shells.session.prop_editor.selected_prop>=0 and event.keycode in [KEY_DELETE, KEY_BACKSPACE]:
+                var idx: int = bridge.shells.session.prop_editor.selected_prop
+                bridge.shells.session.prop_editor.clear_selection()
+                var rows: Array = bridge.shells.session.draft.get("interior", {}).get("props", []).duplicate(true)
+                if idx>=0 and idx<rows.size():
+                    rows.remove_at(idx)
+                    bridge.shells.session.update_bed({"props": rows})
+                    bridge.shell_inspector.interior_tools.sync(bridge.shells.session.draft.interior, false)
+                return true
+            if bridge.shells.session.prop_editor.selected_prop>=0 and event.keycode in [KEY_W,KEY_E,KEY_R]:
                 bridge.shell_inspector.interior_tools.set_prop_mode({KEY_W:"move",KEY_E:"rotate",KEY_R:"scale"}[event.keycode])
                 return true
         return false
@@ -203,7 +232,9 @@ func _candidate(kind: String,at: Vector3) -> Dictionary:
     if kind=="shell":
         data.design=host.build_editor.shells.active_design.duplicate(true)
         data.name=host.build_editor.shells.active_name
-    if kind=="column":data.height=3.2;data.width=.6;data.round=column_round
+    if kind=="column":
+        data.height=3.2;data.width=.6;data.round=column_round
+        if not column_custom_preset.is_empty():data.merge(column_custom_preset,true)
     if kind=="tank":data.fish_count=0;data.content={}
     return data
 
@@ -230,6 +261,10 @@ func _wall_candidate(start: Vector3,finish: Vector3) -> Dictionary:
     data.wall_profile=wall_profile_choice
     if wall_profile_choice=="rock":data.wall_finish=5;data.name="立体岩壁"
     if wall_half_height:data.height=1.2;data.name="半高墙"
+    if not wall_custom_preset.is_empty():
+        for k in wall_custom_preset:
+            if k not in ["id","kind","at","yaw","length","scale","level"]:
+                data[k]=wall_custom_preset[k]
     if host.active_level>0:data.level=host.active_level
     return data
 
@@ -258,7 +293,7 @@ func _set_tool(kind: String) -> void:
     floor_anchor=null;floor_preview_key=[]
     if is_instance_valid(build_preview):host._clear_geometry(build_preview)
     _refresh_parcel_hints()
-    host.notice={"shell":"把展缸拖到空地，放下后拖外框边线或顶点调大小。","parcel":"点击任意空地铺一块 6×7 米地基，可隔开铺设。","wall":"先点墙起点，再点终点；自动取直线，Esc 取消。","tank":"移动鼠标预览新展缸；Q/E 转向，点击放下，Esc 取消。","bench":"点击空地放长凳。","plinth":"点击空地放展示台。","stair":"点击放楼梯，Q/E 转向，箭头指向上层出口。","floor":"点击铺一格，拖动铺一片。黄色标记是楼梯出口。","floor_erase":"点击或拖动拆除楼板，留下挑空。","":"单击选中物件，再按住它拖动。"}.get(kind,"")
+    host.notice={"eyedropper":"吸管模式：点击场馆内的墙、柱、家具、展缸或地材取样，Esc 退出。","shell":"把展缸拖到空地，放下后拖外框边线或顶点调大小。","parcel":"点击任意空地铺一块 6×7 米地基，可隔开铺设。","wall":"先点墙起点，再点终点；自动取直线，Esc 取消。","tank":"移动鼠标预览新展缸；Q/E 转向，点击放下，Esc 取消。","bench":"点击空地放长凳。","plinth":"点击空地放展示台。","stair":"点击放楼梯，Q/E 转向，箭头指向上层出口。","floor":"点击铺一格，拖动铺一片。黄色标记是楼梯出口。","floor_erase":"点击或拖动拆除楼板，留下挑空。","":"单击选中物件，再按住它拖动。方向键平移镜头，Ctrl/Cmd+D 复制，I 吸管。"}.get(kind,"")
     host._sync_panel()
     if kind in Architecture.REGION_TOOLS:host.notice="拖动选择区域；左侧设置材料或天花高度，Esc 结束。"
     if kind=="column":host.notice="点击放置柱子，选中后调整高度和宽度。"
@@ -275,7 +310,7 @@ func _preview(at: Variant) -> void:
         _preview_floor(at);return
     floor_preview_key=[]
     host._clear_geometry(build_preview)
-    if at==null or pending_kind=="" or not host.editing:return
+    if at==null or pending_kind in ["","eyedropper"] or not host.editing:return
     var box: AABB
     var allowed := false
     if pending_kind=="parcel":
@@ -388,6 +423,100 @@ func _delete_selected() -> void:
     if host.selected<0:return
     var id: String=host.objects[host.selected].data.id
     if host._execute_build("remove",{"id":id}):host.selected=-1;host._sync_panel();host.notice="已删除，可撤销。"
+
+func _duplicate_selected() -> bool:
+    if host.selected<0 or host.selected>=host.objects.size():return false
+    var orig: Dictionary=host.objects[host.selected].data
+    if host.objects.size()>=host.MAX_OBJECTS:host.notice="大厅最多 80 件物品。";return false
+    if orig.kind in ["shell","tank"] and host.objects.filter(func(r):return r.data.kind in ["shell","tank"]).size()>=host.MAX_TANKS:
+        host.notice="本版最多 8 个展缸。";return false
+    var copy: Dictionary=orig.duplicate(true)
+    copy.id="%s-%d-%d" % [orig.kind,Time.get_unix_time_from_system(),id_serial];id_serial+=1
+    var stripped_fish := false
+    if copy.kind=="shell" and host.warehouse_linked and copy.has("interior") and not copy.interior.get("fish",[]).is_empty():
+        copy.interior.fish=[]
+        stripped_fish=true
+    var box: AABB=host._transform(orig)*host._bounds(orig)
+    var snap := 1.0 if orig.kind=="stair" else .5 if orig.kind=="wall" else .25
+    var sx := maxf(snappedf(box.size.x+.5, snap), snap)
+    var sz := maxf(snappedf(box.size.z+.5, snap), snap)
+    var offsets := [
+        Vector2(sx,0), Vector2(-sx,0), Vector2(0,sz), Vector2(0,-sz),
+        Vector2(sx,sz), Vector2(-sx,-sz), Vector2(sx,-sz), Vector2(-sx,sz),
+        Vector2(sx*1.5,0), Vector2(0,sz*1.5)
+    ]
+    for delta in offsets:
+        copy.at=[snappedf(float(orig.at[0])+delta.x, snap), snappedf(float(orig.at[1])+delta.y, snap)]
+        if _valid_placement(copy, host.objects):
+            if host._execute_build("add", {"object": copy}):
+                host.selected=host.objects.size()-1
+                move_selection_id=copy.id
+                host._sync_panel()
+                host.notice="已复制展缸（造型与造景已复制；仓库鱼需单独放入）。" if stripped_fish else "已复制「%s」，可直接拖动调整位置。" % str(copy.get("name","物件"))
+                return true
+    host.notice="周围空间不足，无法直接复制该物件。"
+    return false
+
+func _eyedrop_at(screen: Vector2) -> bool:
+    var idx: int=host._pick(screen)
+    if idx>=0 and idx<host.objects.size():
+        var data: Dictionary=host.objects[idx].data
+        wall_custom_preset.clear()
+        column_custom_preset.clear()
+        match data.kind:
+            "wall":
+                for k in ["name","height","thickness","wall_profile","wall_finish","trim_finish","opening","door","opening_width","opening_height","opening_offset","sill","rock_depth","rock_relief","rock_size"]:
+                    if data.has(k):wall_custom_preset[k]=data[k]
+                wall_profile_choice=str(data.get("wall_profile","plain"))
+                wall_with_door=Architecture.opening(data)=="door"
+                wall_with_window=Architecture.opening(data)=="window"
+                wall_half_height=float(data.get("height",3.2))<=1.5
+                _set_tool("wall")
+                host.notice="已吸取「%s」材质与造型，点击两点继续画墙。" % str(data.get("name","隔墙"))
+                return true
+            "column":
+                for k in ["name","height","width","round"]:
+                    if data.has(k):column_custom_preset[k]=data[k]
+                column_round=bool(data.get("round",false))
+                _set_tool("column")
+                host.notice="已吸取建筑柱样式，点击空地放置。"
+                return true
+            "shell":
+                var tpl: Dictionary=data.design.duplicate(true)
+                tpl.name=str(data.get("name","展缸"))
+                host.build_editor.shells.templates["shell_eyedrop"]=tpl
+                host.build_editor.shells.choose("shell_eyedrop")
+                host.notice="已吸取「%s」缸形，点击空地放置副本。" % tpl.name
+                return true
+            "tank":
+                var presets := [.5,.65,1.0]
+                var best := 1;var best_d := INF
+                for i in presets.size():
+                    var d := absf(float(data.scale)-presets[i])
+                    if d<best_d:best_d=d;best=i
+                tank_size_index=best
+                _set_tool("tank")
+                pending_yaw=float(data.yaw)
+                host.notice="已吸取成品展缸规格，点击空地放置。"
+                return true
+            "bench","plinth","stair":
+                _set_tool(data.kind)
+                pending_yaw=float(data.yaw)
+                host.notice="已吸取「%s」，点击空地继续放置。" % str(data.get("name",data.kind))
+                return true
+    var hit: Variant=_floor_hit(screen)
+    if hit!=null:
+        var cell := Vector3i(floori(hit.x), host.active_level, floori(hit.z))
+        var found := 0
+        for row in host._state().get("floor_finishes", []):
+            if Storeys.key(row)==cell:
+                found=int(row[3]);break
+        region_finish=found
+        _set_tool("finish")
+        host.notice="已吸取地材「%s」，点击或拖动矩形铺设。" % Architecture.FINISH_NAMES[found]
+        return true
+    host.notice="未指向可吸取的物件或地面。"
+    return false
 
 func _selection() -> void:
     selection_box.visible=host.editing and host.selected>=0 and host.objects[host.selected].data.kind!="shell"
