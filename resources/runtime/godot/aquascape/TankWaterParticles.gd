@@ -76,7 +76,7 @@ func _ready() -> void:
 	# 1. Suspended Marine Snow motes (self)
 	_mat = ShaderMaterial.new()
 	_mat.shader = MOTE_SHADER
-	_mat.render_priority = 127
+	_mat.render_priority = 125
 	material_override = _mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -92,7 +92,7 @@ func _ready() -> void:
 	multimesh = mm
 
 	# 2. Legacy micro-bubble curtain
-	var leg := _make_layer("MicroBubbleCurtain", LEGACY_BUBBLE_SHADER, quad, MAX_BUBBLES, 127)
+	var leg := _make_layer("MicroBubbleCurtain", LEGACY_BUBBLE_SHADER, quad, MAX_BUBBLES, 125)
 	_bubble_node = leg.node
 	_bubble_mat = leg.mat
 	for i in MAX_BUBBLES:
@@ -102,7 +102,7 @@ func _ready() -> void:
 		leg.mm.set_instance_custom_data(i, Color(rng.randf(), bsize, rng.randf_range(0.50, 0.92), 0.25 if (i % 2) == 0 else 0.75))
 
 	# 3. Customizable 6-emitter bubble system
-	var cust := _make_layer("CustomBubbleSystem", CUSTOM_BUBBLE_SHADER, quad, MAX_CUSTOM_BUBBLES, 127)
+	var cust := _make_layer("CustomBubbleSystem", CUSTOM_BUBBLE_SHADER, quad, MAX_CUSTOM_BUBBLES, 125)
 	_custom_bubble_node = cust.node
 	_custom_bubble_mat = cust.mat
 	var rng_b := RandomNumberGenerator.new()
@@ -126,7 +126,7 @@ func _ready() -> void:
 			ring.mm.set_instance_custom_data(idx, Color(rng_b.randf(), span_u, float(j) / float(RINGS_PER_EMITTER), float(slot)))
 
 	# 5. Dynamic fish swim-wake bubble ring buffer
-	var wake := _make_layer("FishWakeBubbleSystem", WAKE_BUBBLE_SHADER, quad, MAX_WAKE_BUBBLES, 127)
+	var wake := _make_layer("FishWakeBubbleSystem", WAKE_BUBBLE_SHADER, quad, MAX_WAKE_BUBBLES, 125)
 	_wake_bubble_node = wake.node
 	_wake_bubble_mat = wake.mat
 	for i in MAX_WAKE_BUBBLES:

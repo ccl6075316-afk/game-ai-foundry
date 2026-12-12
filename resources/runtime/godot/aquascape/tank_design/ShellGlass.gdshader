@@ -11,6 +11,13 @@ uniform float surface_ripple = 0.28;
 uniform float surface_wave = 0.22;
 uniform float surface_reflection = 0.16;
 uniform float surface_brightness = 1.0;
+uniform bool water_enabled = true;
+uniform float waterline_y = 2.4;
+uniform float bed_y = 0.08;
+uniform float meniscus_strength = 0.55;
+uniform float glass_style = 1.0;
+uniform float glass_refraction = 0.38;
+uniform float glass_edge_tint = 0.45;
 uniform int passage_count = 0;
 uniform vec4 passage_points[12];
 
@@ -206,9 +213,109 @@ void fragment() {
             ALPHA = clamp(mix(0.88, 0.97, snell_window) * mix(0.45, 1.0, horizon_fade), 0.35, 0.98);
         }
     } else {
-        float ndotv = abs(dot(normalize(NORMAL), normalize(VIEW)));
-        float grazing = pow(1.0 - ndotv, 3.2);
-        ALBEDO = mix(vec3(0.14, 0.32, 0.42), vec3(0.46, 0.70, 0.78), grazing);
-        ALPHA = 0.025 + 0.18 * grazing;
+        // === OPTICAL AQUARIUM GLASS WALL: Waterline Step + 360-deg Capillary Meniscus + Grazing TIR + Thick Edge ===
+        // Rendered at priority 127 (OUTSIDE water volume 123/124 & bubbles 125/126) so dry upper glass & outer specular stay crisp.
+        vec3 view_dir = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+        vec3 n_world = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+        float ndotv = clamp(abs(dot(n_world, view_dir)), 0.0, 1.0);
+        float t = TIME * surface_speed;
+
+        // Match live water wave height along all 4 walls, rounded corners, ellipses, and custom L-shapes
+        float wave_amp_m = clamp(surface_wave, 0.0, 1.0) * 0.055;
+        float wave_dy = 0.0;
+        if (water_enabled && wave_amp_m > 0.0005) {
+            vec2 xz = world_position.xz;
+            float wh = exp(sin(dot(xz, vec2(0.94, 0.34)) * 1.05 + t * 1.05) - 1.0) * 0.30
+                     + exp(sin(dot(xz, vec2(-0.28, 0.96)) * 1.49 + t * 1.21 + 1.73) - 1.0) * 0.186
+                     + exp(sin(dot(xz, vec2(-0.88, -0.47)) * 2.12 + t * 1.39 + 3.46) - 1.0) * 0.115;
+            wave_dy = (wh - 0.30) * wave_amp_m * 2.2;
+            wave_dy += sin(xz.x * 6.5 + t * 2.1) * cos(xz.y * 5.8 - t * 1.7) * wave_amp_m * clamp(surface_ripple, 0.0, 1.0) * 0.22;
+        }
+        float wl_dyn = waterline_y + wave_dy;
+        float dy = local_position.y - wl_dyn;
+        float wet_mask = water_enabled ? (1.0 - smoothstep(-0.005, 0.009, dy)) : 0.0;
+        float dry_mask = 1.0 - wet_mask;
+
+        // Glass material profile: 0=ultra-clear, 1=standard aquarium, 2=thick acrylic, 3=frameless minimal
+        vec3 edge_tint_col = vec3(0.10, 0.50, 0.56);
+        float style_vis = 1.0;
+        if (glass_style < 0.5) {
+            edge_tint_col = vec3(0.56, 0.78, 0.84);
+            style_vis = 0.85;
+        } else if (glass_style > 2.5) {
+            edge_tint_col = vec3(0.45, 0.70, 0.78);
+            style_vis = 0.32;
+        } else if (glass_style > 1.5) {
+            edge_tint_col = vec3(0.12, 0.60, 0.80);
+            style_vis = 1.28;
+        }
+
+        // 1) Above-waterline DRY glass (air on both sides -> brighter dual-surface Fresnel reflection)
+        float grazing_dry = pow(1.0 - ndotv, 2.8);
+        vec3 dry_col = mix(vec3(0.62, 0.74, 0.80), vec3(0.84, 0.92, 0.96), grazing_dry);
+        float dry_alpha = (0.048 + 0.28 * grazing_dry) * style_vis;
+
+        // 2) Below-waterline WET glass (water n=1.333 kills inner air-glass haze -> crystal clear head-on,
+        //    glossy TIR internal mirror + thick acrylic cyan edge at oblique grazing angles!)
+        float grazing_wet = pow(1.0 - ndotv, 2.4);
+        float edge_amt = clamp(glass_edge_tint, 0.0, 1.0) * style_vis;
+        float refr_amt = clamp(glass_refraction, 0.0, 1.0);
+
+        // Simulated Total Internal Reflection (critical angle ~48.6 deg -> ndotv < 0.66) on oblique side walls
+        float tir_mask = smoothstep(0.66, 0.14, ndotv) * wet_mask * refr_amt;
+        float h_frac = clamp((local_position.y - bed_y) / max(waterline_y - bed_y, 0.25), 0.0, 1.0);
+        vec3 tir_sand = mix(shallow_tint * 0.78, vec3(0.56, 0.66, 0.62), 0.36);
+        vec3 tir_mid = mix(deep_tint * 1.15, shallow_tint * 1.22, h_frac);
+        vec3 tir_top = mix(shallow_tint * 1.18, highlight_tint * 1.04, 0.52);
+        vec3 tir_col = mix(tir_sand, tir_mid, smoothstep(0.0, 0.32, h_frac));
+        tir_col = mix(tir_col, tir_top, smoothstep(0.68, 1.0, h_frac));
+        // Gentle low-frequency broad luminance swell (avoids front/back wall double-grating moire)
+        float tir_wave = 0.95 + 0.05 * sin((world_position.x + world_position.z) * 0.85 - t * 1.15);
+        tir_col *= tir_wave * clamp(surface_brightness, 0.18, 1.75);
+
+        // Soften far/back-facing glass grazing slightly so overlapping front+back walls never beat into moire
+        float face_vis = FRONT_FACING ? 1.0 : 0.72;
+
+        // Sand-to-glass bottom optical contact band anchors liquid tightly into the wet substrate edge
+        float bed_seam = exp(-pow(max(local_position.y - bed_y, 0.0) / 0.055, 2.0)) * wet_mask * smoothstep(-0.04, 0.01, local_position.y - bed_y);
+
+        vec3 wet_col = mix(edge_tint_col * 0.75, edge_tint_col * 1.15, grazing_wet);
+        wet_col = mix(wet_col, tir_col, clamp(tir_mask * 0.78, 0.0, 0.85));
+        wet_col = mix(wet_col, deep_tint * 0.55, bed_seam * 0.45);
+        float wet_alpha = (0.012 + grazing_wet * (0.16 * edge_amt + 0.14 * refr_amt) + tir_mask * 0.22 + bed_seam * 0.075 * style_vis) * face_vis;
+
+        // Combine above/below waterline states
+        vec3 base_col = mix(wet_col, dry_col, dry_mask);
+        float base_alpha = mix(wet_alpha, dry_alpha, dry_mask);
+
+        // Crisp outer-surface architectural gallery specular highlight (sits cleanly outside the water)
+        vec3 spec_l = normalize(vec3(0.32, 0.78, 0.54));
+        float outer_spec = pow(max(abs(dot(n_world, normalize(view_dir + spec_l))), 0.0), 72.0) * (0.28 + 0.45 * dry_mask) * clamp(surface_reflection * 2.8 + 0.25, 0.15, 1.1) * style_vis;
+        base_col += vec3(0.92, 0.97, 1.0) * outer_spec;
+        base_alpha += outer_spec * 0.45;
+
+        // 3) 360-deg Two-Tone Physical Capillary Meniscus (bright silver-aqua crest over dark refractive trough)
+        if (water_enabled && meniscus_strength > 0.005) {
+            float men_s = clamp(meniscus_strength, 0.0, 1.0);
+            float crest_band = exp(-pow((dy - 0.008) / 0.012, 2.0));
+            float trough_band = exp(-pow((dy + 0.015) / 0.018, 2.0));
+            float perim = world_position.x * 2.9 + world_position.z * 3.1;
+            float shimmer = 0.78 + (0.16 + 0.18 * clamp(surface_ripple, 0.0, 1.0)) * sin(perim + t * 2.6 + sin(perim * 0.55 - t * 1.4));
+            float view_boost = 0.82 + 0.48 * pow(1.0 - ndotv, 1.5);
+
+            // Dark refractive trough immediately below waterline
+            float t_a = trough_band * men_s * 0.34;
+            base_col = mix(base_col, deep_tint * 0.38, clamp(t_a * 1.6, 0.0, 0.85));
+            base_alpha = max(base_alpha, t_a);
+
+            // Bright silver-aqua capillary lip climbing the glass
+            vec3 crest_col = mix(shallow_tint * 1.25, mix(highlight_tint, vec3(0.96, 0.995, 1.0), 0.72), 0.68) * shimmer * clamp(surface_brightness, 0.25, 1.65);
+            float c_a = clamp(crest_band * men_s * 0.78 * view_boost, 0.0, 0.88);
+            base_col = mix(base_col, crest_col, clamp(c_a * 1.35, 0.0, 0.96));
+            base_alpha = max(base_alpha, c_a);
+        }
+
+        ALBEDO = base_col;
+        ALPHA = clamp(base_alpha, 0.0, 0.92);
     }
 }

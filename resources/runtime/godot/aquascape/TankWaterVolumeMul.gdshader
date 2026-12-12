@@ -3,9 +3,10 @@ render_mode blend_mul, unshaded, fog_disabled, cull_disabled, depth_test_disable
 #include "res://scripts/aquarium/passage/PassageDryVolume.gdshaderinc"
 #include "res://scripts/aquarium/water_shaders/WaterVolumeCommon.gdshaderinc"
 
-// Pass 1 (render_priority = 125): Analytic per-channel RGB spectral absorption
-// multiplied over the live framebuffer (preserving opaque geometry AND all
-// transparent fish bodies, translucent fins, and tank glass drawn at priority 0..124).
+// Pass 1 (render_priority = 123): Analytic per-channel RGB spectral absorption
+// + zero-thickness porous underwater wetness (for imported rocks, reefs, and submerged surfaces
+// even at wet_len ≈ 0mm right against the glass wall).
+// Multiplied over the live framebuffer before Pass 2 (priority 124), bubbles (125/126), and glass (127).
 
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 uniform int water_count = 0;
@@ -16,6 +17,8 @@ uniform vec4 water_color[8];
 uniform vec4 water_optics[8];
 uniform vec4 water_extra[8];
 uniform vec4 water_extinction[8];
+uniform vec4 water_contact[8]; // x=wetness, y=edge_caustics, z=glass_handles_meniscus, w=reserved
+uniform vec4 water_radii[8];   // per-corner radii in meters: (-,-), (+,-), (+,+), (-,+)
 uniform float water_clock[8];
 uniform float water_has_clock = 0.0;
 uniform float clock = 0.0;
@@ -79,35 +82,55 @@ void fragment() {
 		}
 
 		vec2 segment = ray_box(p, d, distance_to_hit, dynamic_top_local);
-		if (shape_kind > 0.5 && segment.y > segment.x) {
-			segment = clip_ellipse(p, d, segment);
+		if (segment.y > segment.x) {
+			if (shape_kind > 0.5) {
+				segment = clip_ellipse(p, d, segment);
+			} else {
+				segment = clip_rounded_rect(p, d, segment, half_m.xz, water_radii[i]);
+			}
 		}
 		float wet_len = passage_wet_length(origin, direction, segment);
-		if (wet_len < 0.0005) {
+
+		vec3 hit_local = local_point(hit, i);
+		vec3 hit_m = vec3(hit_local.x * scale_x, hit_local.y * scale_y, hit_local.z * scale_z);
+		bool hit_inside = inside_water_shape(hit_local, dynamic_top_local, shape_kind, half_m.xz, water_radii[i], 0.04) && !passage_contains(hit);
+
+		if (wet_len < 0.0005 && !hit_inside) {
 			continue;
 		}
 		covered = true;
 
-		vec4 optics = water_optics[i];
-		vec4 tint = water_color[i];
-		vec3 shallow_scatter = tint.rgb;
-		float scatter_strength = max(tint.a, 0.0);
-		float visibility_m = max(optics.x, 0.5);
-		vec3 extinction_rgb = (water_extinction[i].x + water_extinction[i].y + water_extinction[i].z) > 0.01
-			? water_extinction[i].rgb
-			: mix(vec3(1.85, 0.85, 1.15), vec3(2.95, 1.02, 0.52), clamp((shallow_scatter.b - shallow_scatter.r) * 1.6 + 0.5, 0.0, 1.0));
-		float meniscus_strength = water_extinction[i].a;
+		// Universal zero-thickness porous wetness for submerged rocks/reefs/props right up to the glass wall (wet_len ≈ 0).
+		float wetness_amt = clamp(water_contact[i].x, 0.0, 1.0);
+		if (hit_inside && wetness_amt > 0.005) {
+			float sub_wet = smoothstep(dynamic_top_m + 0.045, dynamic_top_m - 0.02, hit_m.y) * wetness_amt;
+			vec3 porous_mul = mix(vec3(1.0), vec3(0.81, 0.87, 0.91), sub_wet);
+			total_trans *= porous_mul;
+		}
 
-		vec3 ext = extinction_rgb * (1.0 / visibility_m) * max(scatter_strength, 0.05);
-		total_trans *= exp(-ext * wet_len);
+		if (wet_len >= 0.0005) {
+			vec4 optics = water_optics[i];
+			vec4 tint = water_color[i];
+			vec3 shallow_scatter = tint.rgb;
+			float absorption_strength = max(tint.a, 0.0);
+			float visibility_m = max(optics.x, 0.5);
+			vec3 extinction_rgb = (water_extinction[i].x + water_extinction[i].y + water_extinction[i].z) > 0.01
+				? water_extinction[i].rgb
+				: mix(vec3(1.85, 0.85, 1.15), vec3(2.95, 1.02, 0.52), clamp((shallow_scatter.b - shallow_scatter.r) * 1.6 + 0.5, 0.0, 1.0));
+			float meniscus_strength = water_extinction[i].a;
 
-		if (meniscus_strength > 0.01 && wave_amp_m > 0.001) {
-			vec3 entry_local = p + d * segment.x;
-			vec3 entry_m = vec3(entry_local.x * scale_x, entry_local.y * scale_y, entry_local.z * scale_z);
-			if (abs(entry_m.z - half_m.z) < 0.08) {
-				float dist_to_line = abs(entry_m.y - dynamic_top_m);
-				float band = exp(-pow(dist_to_line / 0.042, 2.0));
-				meniscus_blend = max(meniscus_blend, band * meniscus_strength);
+			vec3 ext = extinction_rgb * (1.0 / visibility_m) * absorption_strength;
+			total_trans *= exp(-ext * wet_len);
+
+			// Legacy front-wall meniscus only when tank glass shader does not own the 360-deg meniscus.
+			if (water_contact[i].z < 0.5 && meniscus_strength > 0.01 && wave_amp_m > 0.001) {
+				vec3 entry_local = p + d * segment.x;
+				vec3 entry_m = vec3(entry_local.x * scale_x, entry_local.y * scale_y, entry_local.z * scale_z);
+				if (abs(entry_m.z - half_m.z) < 0.08) {
+					float dist_to_line = abs(entry_m.y - dynamic_top_m);
+					float band = exp(-pow(dist_to_line / 0.042, 2.0));
+					meniscus_blend = max(meniscus_blend, band * meniscus_strength);
+				}
 			}
 		}
 	}

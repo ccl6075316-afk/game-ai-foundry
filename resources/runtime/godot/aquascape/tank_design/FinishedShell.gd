@@ -1,108 +1,171 @@
 extends RefCounted
-## Display mesh for a committed tank, with independently drawn bed, glass and water.
+## Display mesh for a committed tank, with independently drawn wettable bed, optical glass, and water surface.
 const Design = preload("ShellDesign.gd")
 const BEDS = {
-    "fine_sand": ["细沙", preload("res://assets/aquascape-sand-v1/fine-sand.png")],
-    "river_gravel": ["河砾", preload("res://assets/aquascape-substrates-v2/river_gravel.png")],
-    "aquasoil_dark": ["深色底泥", preload("res://assets/aquascape-substrates-v2/aquasoil_dark.png")],
-    "quartz_white": ["白石英", preload("res://assets/aquascape-substrates-v2/quartz_white.png")],
-    "bare": ["裸缸底（无沙）", null]
+	"fine_sand": ["细沙", preload("res://assets/aquascape-sand-v1/fine-sand.png")],
+	"river_gravel": ["河砾", preload("res://assets/aquascape-substrates-v2/river_gravel.png")],
+	"aquasoil_dark": ["深色底泥", preload("res://assets/aquascape-substrates-v2/aquasoil_dark.png")],
+	"quartz_white": ["白石英", preload("res://assets/aquascape-substrates-v2/quartz_white.png")],
+	"bare": ["裸缸底（无沙）", null]
 }
-const Interior=preload("ShellInterior.gd")
+const Interior = preload("ShellInterior.gd")
+const WaterProfile = preload("../TankWaterProfile.gd")
 const FFT_NORMAL_TEX := preload("res://scripts/aquarium/water_textures/water_fft_normal.png")
-const DEFAULT_BED = {"substrate":"fine_sand","depth_cm":5}
+const GLASS_SHADER := preload("ShellGlass.gdshader")
+const SUBSTRATE_WET_SHADER := preload("res://scripts/aquarium/water_shaders/ShellSubstrateWet.gdshader")
+const DEFAULT_BED = {"substrate": "fine_sand", "depth_cm": 5}
 static var finishes := {}
 
 static func valid_interior(value: Variant) -> bool:
-    return value is Dictionary and value.get("substrate") is String and BEDS.has(value.substrate) and Design.number(value.get("depth_cm")) and value.depth_cm>=0 and value.depth_cm<=20 and (value.substrate!="bare" or (value.depth_cm==0 and value.get("heights",[]).is_empty())) and Interior.valid(value)
+	return value is Dictionary and value.get("substrate") is String and BEDS.has(value.substrate) and Design.number(value.get("depth_cm")) and value.depth_cm >= 0 and value.depth_cm <= 20 and (value.substrate != "bare" or (value.depth_cm == 0 and value.get("heights", []).is_empty())) and Interior.valid(value)
+
+static func apply_substrate_water_params(mat: ShaderMaterial, water_cfg: Dictionary, waterline_y: float) -> void:
+	if mat == null or mat.shader != SUBSTRATE_WET_SHADER:
+		return
+	mat.set_shader_parameter("water_enabled", bool(water_cfg.get("enabled", true)))
+	mat.set_shader_parameter("waterline_y", waterline_y)
+	mat.set_shader_parameter("wetness", clampf(float(water_cfg.get("wetness", WaterProfile.DEFAULT.wetness)), 0.0, 1.0))
+	mat.set_shader_parameter("wet_tint", WaterProfile.as_color(water_cfg.get("tint", WaterProfile.DEFAULT.tint)))
+
+static func apply_glass_water_params(mat: ShaderMaterial, water_cfg: Dictionary, waterline_y: float, bed_y: float, surf_bright: float = -1.0) -> void:
+	if mat == null or mat.shader != GLASS_SHADER:
+		return
+	var bright := surf_bright if surf_bright >= 0.0 else clampf(float(water_cfg.get("surface_glow", 1.0)), 0.03, 2.2)
+	mat.set_shader_parameter("shallow_tint", WaterProfile.as_color(water_cfg.get("tint", WaterProfile.DEFAULT.tint)))
+	mat.set_shader_parameter("deep_tint", WaterProfile.as_color(water_cfg.get("deep_scatter", WaterProfile.DEFAULT.deep_scatter)))
+	mat.set_shader_parameter("highlight_tint", WaterProfile.as_color(water_cfg.get("shaft_color", WaterProfile.DEFAULT.shaft_color)))
+	mat.set_shader_parameter("surface_speed", float(water_cfg.get("current_speed", 1.0)))
+	mat.set_shader_parameter("surface_ripple", float(water_cfg.get("ripple", 0.28)))
+	mat.set_shader_parameter("surface_wave", float(water_cfg.get("wave_amp", 0.22)))
+	mat.set_shader_parameter("surface_reflection", float(water_cfg.get("reflection", 0.16)))
+	mat.set_shader_parameter("surface_brightness", bright)
+	mat.set_shader_parameter("water_enabled", bool(water_cfg.get("enabled", true)))
+	mat.set_shader_parameter("waterline_y", waterline_y)
+	mat.set_shader_parameter("bed_y", bed_y)
+	mat.set_shader_parameter("meniscus_strength", clampf(float(water_cfg.get("meniscus_strength", WaterProfile.DEFAULT.meniscus_strength)), 0.0, 1.0))
+	mat.set_shader_parameter("glass_style", float(clampi(int(round(float(water_cfg.get("glass_style", WaterProfile.DEFAULT.glass_style)))), 0, 3)))
+	mat.set_shader_parameter("glass_refraction", clampf(float(water_cfg.get("glass_refraction", WaterProfile.DEFAULT.glass_refraction)), 0.0, 1.0))
+	mat.set_shader_parameter("glass_edge_tint", clampf(float(water_cfg.get("glass_edge_tint", WaterProfile.DEFAULT.glass_edge_tint)), 0.0, 1.0))
 
 static func paint(id: String) -> Material:
-    if finishes.has(id):return finishes[id]
-    if id in ["glass","water"]:
-        var transparent := ShaderMaterial.new()
-        transparent.shader=preload("ShellGlass.gdshader")
-        transparent.set_shader_parameter("water",id=="water")
-        if id=="water":
-            transparent.set_shader_parameter("fft_normal_tex", FFT_NORMAL_TEX)
-        transparent.render_priority=4 if id=="glass" else 3
-        finishes[id]=transparent
-    else:
-        var solid := StandardMaterial3D.new()
-        solid.cull_mode=BaseMaterial3D.CULL_DISABLED
-        if BEDS.has(id) and id!="bare":
-            solid.albedo_texture=BEDS[id][1]
-            solid.emission_enabled=true
-            solid.emission_texture=BEDS[id][1]
-            solid.emission_energy_multiplier=.15
-        else:
-            solid.albedo_color=Color("#70898b") if id=="bare" else Color("#485961")
-            solid.metallic=0.0 if id=="bare" else .42
-            solid.roughness=.9 if id=="bare" else .36
-        finishes[id]=solid
-    return finishes[id]
+	if finishes.has(id):
+		return finishes[id]
+	if id in ["glass", "water"]:
+		var transparent := ShaderMaterial.new()
+		transparent.shader = GLASS_SHADER
+		transparent.set_shader_parameter("water", id == "water")
+		if id == "water":
+			transparent.set_shader_parameter("fft_normal_tex", FFT_NORMAL_TEX)
+		# Glass renders at priority 127 (OUTSIDE water volume 123/124 and bubbles 125) so outer glass specular,
+		# 360-deg meniscus, and dry/wet waterline transition stay razor crisp!
+		transparent.render_priority = 127 if id == "glass" else 3
+		finishes[id] = transparent
+	elif BEDS.has(id):
+		var sub := ShaderMaterial.new()
+		sub.shader = SUBSTRATE_WET_SHADER
+		if id != "bare" and BEDS[id][1] != null:
+			sub.set_shader_parameter("use_texture", true)
+			sub.set_shader_parameter("albedo_tex", BEDS[id][1])
+			sub.set_shader_parameter("base_roughness", 0.92)
+		else:
+			sub.set_shader_parameter("use_texture", false)
+			sub.set_shader_parameter("base_color", Color("#70898b"))
+			sub.set_shader_parameter("base_roughness", 0.88)
+		sub.set_shader_parameter("base_metallic", 0.0)
+		apply_substrate_water_params(sub, WaterProfile.DEFAULT, 2.4)
+		finishes[id] = sub
+	else:
+		var solid := StandardMaterial3D.new()
+		solid.cull_mode = BaseMaterial3D.CULL_DISABLED
+		solid.albedo_color = Color("#485961")
+		solid.metallic = 0.42
+		solid.roughness = 0.36
+		finishes[id] = solid
+	return finishes[id]
 
-static func face_vertex(mesh: ImmediateMesh,p: Vector2,y: float,n: Vector3) -> void:
-    mesh.surface_set_normal(n)
-    mesh.surface_set_uv(p*1.25)
-    mesh.surface_add_vertex(Vector3(p.x,y,p.y))
+static func face_vertex(mesh: ImmediateMesh, p: Vector2, y: float, n: Vector3) -> void:
+	mesh.surface_set_normal(n)
+	mesh.surface_set_uv(p * 1.25)
+	mesh.surface_add_vertex(Vector3(p.x, y, p.y))
 
 static func cap(mesh: ImmediateMesh, path: PackedVector2Array, triangles: PackedInt32Array, y: float, material: Material) -> void:
-    mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,material)
-    for i in triangles:face_vertex(mesh,path[i],y,Vector3.UP)
-    mesh.surface_end()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
+	for i in triangles:
+		face_vertex(mesh, path[i], y, Vector3.UP)
+	mesh.surface_end()
 
-static func band(mesh: ImmediateMesh,path: PackedVector2Array,low: float,high: float,material: Material) -> void:
-    mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,material)
-    for i in path.size():
-        var a := path[i]
-        var b := path[(i+1)%path.size()]
-        var normal := Vector3(b.y-a.y,0,a.x-b.x).normalized()
-        for j in [0,1,2,0,2,3]:
-            face_vertex(mesh,a if j in [0,3] else b,low if j<2 else high,normal)
-    mesh.surface_end()
+static func band(mesh: ImmediateMesh, path: PackedVector2Array, low: float, high: float, material: Material) -> void:
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
+	var n_pts := path.size()
+	var seg_normals: Array[Vector3] = []
+	seg_normals.resize(n_pts)
+	for i in n_pts:
+		var a := path[i]
+		var b := path[(i + 1) % n_pts]
+		seg_normals[i] = Vector3(b.y - a.y, 0.0, a.x - b.x).normalized()
+	for i in n_pts:
+		var a := path[i]
+		var b := path[(i + 1) % n_pts]
+		var n_cur := seg_normals[i]
+		var n_prev := seg_normals[(i - 1 + n_pts) % n_pts]
+		var n_next := seg_normals[(i + 1) % n_pts]
+		# Smooth normals across curved arcs (rounded corners / ellipses) while keeping sharp box corners crisp
+		var na := (n_prev + n_cur).normalized() if n_prev.dot(n_cur) > 0.75 else n_cur
+		var nb := (n_cur + n_next).normalized() if n_cur.dot(n_next) > 0.75 else n_cur
+		for j in [0, 1, 2, 0, 2, 3]:
+			var is_a: bool = (j == 0 or j == 3)
+			face_vertex(mesh, a if is_a else b, low if j < 2 else high, na if is_a else nb)
+	mesh.surface_end()
 
 static func build(data: Dictionary) -> ImmediateMesh:
-    var path := Design.contour(data.design)
-    var triangles := Geometry2D.triangulate_polygon(path)
-    var height: float=data.design.height
-    var interior: Dictionary=data.get("interior",DEFAULT_BED)
-    var bed_y := .04 if interior.substrate=="bare" else float(interior.depth_cm)*.01
-    var mesh := ImmediateMesh.new()
-    if interior.get("heights",[]).is_empty():
-        cap(mesh,path,triangles,bed_y,paint(interior.substrate))
-    else:
-        preload("ShellBedMesh.gd").draw(mesh,path,Interior.bounds(data.design),interior,height,paint(interior.substrate))
-    var base_rim:=minf(.025,bed_y)
-    if not interior.get("heights",[]).is_empty():
-        preload("ShellBedMesh.gd").edges(mesh,path,Interior.bounds(data.design),interior,height,paint(interior.substrate))
-    else:
-        base_rim=bed_y
-    band(mesh,path,0,base_rim,paint("rim"))
-    var glass:ShaderMaterial=paint("glass").duplicate()
-    var passage:Dictionary=interior.get("passage",{})
-    var route_points:=PackedVector4Array()
-    var passage_path:Array=passage.get("points",[])
-    for i in passage_path.size():
-        var point:Array=passage_path[i]
-        var start_radius:=preload("ShellPassage.gd").node_radius(passage,i)
-        var end_radius:=preload("ShellPassage.gd").segment_width(passage,mini(i,passage_path.size()-2))*.5
-        route_points.append(Vector4(point[0],point[1],start_radius,end_radius))
-    var count:=route_points.size()
-    route_points.resize(12)
-    glass.set_shader_parameter("passage_count",count)
-    glass.set_shader_parameter("passage_points",route_points)
-    band(mesh,path,base_rim,height,glass)
-    var water_cfg: Dictionary = preload("../TankWaterProfile.gd").from_shell_interior(interior)
-    if water_cfg.get("enabled", true):
-        var water_cap: ShaderMaterial = paint("water").duplicate()
-        water_cap.set_shader_parameter("shallow_tint", Color(water_cfg.tint))
-        water_cap.set_shader_parameter("deep_tint", Color(water_cfg.deep_scatter))
-        water_cap.set_shader_parameter("highlight_tint", Color(water_cfg.shaft_color))
-        water_cap.set_shader_parameter("surface_speed", float(water_cfg.current_speed))
-        water_cap.set_shader_parameter("surface_ripple", float(water_cfg.ripple))
-        water_cap.set_shader_parameter("surface_wave", float(water_cfg.wave_amp))
-        water_cap.set_shader_parameter("surface_reflection", float(water_cfg.reflection))
-        water_cap.set_shader_parameter("surface_brightness", float(water_cfg.get("surface_glow", 1.0)))
-        cap(mesh,path,triangles,height-minf(.09,height*.05),water_cap)
-    band(mesh,path,height-.018,height,paint("rim"))
-    return mesh
+	var path := Design.contour(data.design)
+	var triangles := Geometry2D.triangulate_polygon(path)
+	var height: float = data.design.height
+	var interior: Dictionary = data.get("interior", DEFAULT_BED)
+	var bed_y := 0.04 if interior.substrate == "bare" else float(interior.depth_cm) * 0.01
+	var wl := Interior.waterline(height)
+	var water_cfg: Dictionary = WaterProfile.from_shell_interior(interior)
+
+	var bed_mat: Material = paint(interior.substrate).duplicate()
+	if bed_mat is ShaderMaterial:
+		apply_substrate_water_params(bed_mat as ShaderMaterial, water_cfg, wl)
+
+	# Inset substrate polygon 4mm inside the glass contour so sand walls NEVER coplanar Z-fight with glass!
+	var inset_polys := Geometry2D.offset_polygon(path, -0.004, Geometry2D.JOIN_MITER)
+	var sand_path: PackedVector2Array = inset_polys[0] if not inset_polys.is_empty() and inset_polys[0].size() >= 3 else path
+	var sand_tris := Geometry2D.triangulate_polygon(sand_path)
+
+	var mesh := ImmediateMesh.new()
+	if interior.get("heights", []).is_empty():
+		cap(mesh, sand_path, sand_tris, bed_y, bed_mat)
+	else:
+		preload("ShellBedMesh.gd").draw(mesh, sand_path, Interior.bounds(data.design), interior, height, bed_mat)
+	var base_rim := minf(0.025, bed_y)
+	if not interior.get("heights", []).is_empty():
+		preload("ShellBedMesh.gd").edges(mesh, sand_path, Interior.bounds(data.design), interior, height, bed_mat, base_rim)
+	else:
+		base_rim = bed_y
+	band(mesh, path, 0, base_rim, paint("rim"))
+
+	var glass: ShaderMaterial = paint("glass").duplicate()
+	var passage: Dictionary = interior.get("passage", {})
+	var route_points := PackedVector4Array()
+	var passage_path: Array = passage.get("points", [])
+	for i in passage_path.size():
+		var point: Array = passage_path[i]
+		var start_radius := preload("ShellPassage.gd").node_radius(passage, i)
+		var end_radius := preload("ShellPassage.gd").segment_width(passage, mini(i, passage_path.size() - 2)) * 0.5
+		route_points.append(Vector4(point[0], point[1], start_radius, end_radius))
+	var count := route_points.size()
+	route_points.resize(12)
+	glass.set_shader_parameter("passage_count", count)
+	glass.set_shader_parameter("passage_points", route_points)
+	apply_glass_water_params(glass, water_cfg, wl, bed_y)
+	band(mesh, path, base_rim, height, glass)
+
+	if water_cfg.get("enabled", true):
+		var water_cap: ShaderMaterial = paint("water").duplicate()
+		apply_glass_water_params(water_cap, water_cfg, wl, bed_y)
+		cap(mesh, path, triangles, wl, water_cap)
+	band(mesh, path, height - 0.018, height, paint("rim"))
+	return mesh
