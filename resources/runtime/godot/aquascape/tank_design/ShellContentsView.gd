@@ -100,7 +100,8 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 		if is_instance_valid(lining_root):
 			lining_root.visible = false
 		return
-	var geom_key := [box.position, box.size, height]
+	var radii_sig: Variant = data.design.get("radii", [0.0, 0.0, 0.0, 0.0])
+	var geom_key := [box.position, box.size, height, radii_sig]
 	if not is_instance_valid(lining_root) or geom_key != lining_key:
 		if is_instance_valid(lining_root):
 			remove_child(lining_root)
@@ -110,26 +111,42 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 		add_child(lining_root)
 		lining_mat = ShaderMaterial.new()
 		lining_mat.shader = LINING_SHADER
-		var cx := box.get_center().x
-		var cz := box.get_center().y
-		var w := maxf(box.size.x - 0.02, 0.1)
-		var d := maxf(box.size.y - 0.02, 0.1)
 		var h := maxf(height - 0.02, 0.1)
-		for spec in [
-			[Vector3(cx, h * 0.5, box.position.y + 0.015), Vector2(w, h), 0.0],
-			[Vector3(box.position.x + 0.015, h * 0.5, cz), Vector2(d, h), PI * 0.5],
-			[Vector3(box.end.x - 0.015, h * 0.5, cz), Vector2(d, h), -PI * 0.5],
-		]:
-			var mi := MeshInstance3D.new()
-			var qm := QuadMesh.new()
-			qm.size = spec[1]
-			mi.mesh = qm
-			mi.position = spec[0]
-			mi.rotation.y = spec[2]
-			mi.material_override = lining_mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.layers = light_layer | 1
-			lining_root.add_child(mi)
+		var contour := Design.contour(data.design)
+		var inset_polys := Geometry2D.offset_polygon(contour, -0.018, Geometry2D.JOIN_MITER)
+		var lp: PackedVector2Array = inset_polys[0] if not inset_polys.is_empty() and inset_polys[0].size() >= 3 else contour
+		var front_r := 0.0
+		if radii_sig is Array and radii_sig.size() == 4:
+			front_r = maxf(float(radii_sig[2]), float(radii_sig[3]))
+		var front_z := box.end.y - maxf(0.08, front_r + 0.02)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n_pts := lp.size()
+		for i in n_pts:
+			var a := lp[i]
+			var b := lp[(i + 1) % n_pts]
+			var mid_z := (a.y + b.y) * 0.5
+			# Keep front viewing window and front rounded corners completely open; wrap back wall, back corners & side walls!
+			if mid_z >= front_z:
+				continue
+			# Inward-facing quad (cull_back hides it from outside isometric camera while showing smoothly from front/inside)
+			var v00 := Vector3(a.x, 0.01, a.y)
+			var v10 := Vector3(b.x, 0.01, b.y)
+			var v11 := Vector3(b.x, h, b.y)
+			var v01 := Vector3(a.x, h, a.y)
+			var inward_n := Vector3(a.y - b.y, 0.0, b.x - a.x).normalized()
+			st.set_normal(inward_n); st.add_vertex(v00)
+			st.set_normal(inward_n); st.add_vertex(v01)
+			st.set_normal(inward_n); st.add_vertex(v11)
+			st.set_normal(inward_n); st.add_vertex(v00)
+			st.set_normal(inward_n); st.add_vertex(v11)
+			st.set_normal(inward_n); st.add_vertex(v10)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = lining_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.layers = light_layer | 1
+		lining_root.add_child(mi)
 		lining_key = geom_key
 
 	lining_root.visible = true
@@ -157,17 +174,23 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 	lining_mat.set_shader_parameter("half_xz", Vector2(maxf(box.size.x * 0.5, 0.2), maxf(box.size.y * 0.5, 0.2)))
 	lining_mat.set_shader_parameter("tank_origin_world", global_position if is_inside_tree() else Vector3.ZERO)
 
-func _sync_water_surface_materials(surf_glow: float, eff_gain: float) -> void:
+func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float, bed_y: float) -> void:
 	_water_surface_mats.clear()
 	var parent_mesh := get_parent() as MeshInstance3D
 	if parent_mesh == null or parent_mesh.mesh == null:
 		return
 	var ceil_bright := clampf(surf_glow * clampf(0.03 + eff_gain * 0.97, 0.03, 2.2), 0.03, 2.2)
+	var finished_cls := preload("FinishedShell.gd")
 	for s in parent_mesh.mesh.get_surface_count():
 		var sm := parent_mesh.mesh.surface_get_material(s) as ShaderMaterial
-		if sm != null and bool(sm.get_shader_parameter("water")):
-			sm.set_shader_parameter("surface_brightness", ceil_bright)
-			_water_surface_mats.append(sm)
+		if sm == null:
+			continue
+		if sm.shader == finished_cls.GLASS_SHADER:
+			finished_cls.apply_glass_water_params(sm, water_config, wl, bed_y, ceil_bright)
+			if bool(sm.get_shader_parameter("water")):
+				_water_surface_mats.append(sm)
+		elif sm.shader == finished_cls.SUBSTRATE_WET_SHADER:
+			finished_cls.apply_substrate_water_params(sm, water_config, wl)
 
 func _update_surface_ripples() -> void:
 	if is_instance_valid(bubble_view):
@@ -211,9 +234,9 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 			for mesh: MeshInstance3D in entry.root.find_children("*", "MeshInstance3D", true, false):
 				mesh.set_instance_shader_parameter("current_speed", water_speed)
 
-	# 3. Ocean back-lining & shell water ceiling brightness
+	# 3. Ocean back-lining & shell water ceiling / optical glass / wettable substrate materials
 	_sync_back_lining(data, bed, box, height, wl, illum)
-	_sync_water_surface_materials(surf_glow, eff_gain)
+	_sync_water_surface_materials(surf_glow, eff_gain, wl, sand_y)
 
 	# 4. GPU water particles & Mie-lit bubbles + physical bubble hardware & surface ripples
 	var raw_bubbles: Array = bed.get("bubbles", [])

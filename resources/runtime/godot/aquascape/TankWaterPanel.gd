@@ -12,6 +12,8 @@ var labels: Dictionary = {}
 var color_buttons: Dictionary = {}
 var preset_buttons: Array[Button] = []
 var surface_buttons: Array[Button] = []
+var clarity_buttons: Array[Button] = []
+var glass_buttons: Array[Button] = []
 var lighting_buttons: Array[Button] = []
 var preset_picker: OptionButton
 var enabled_box: CheckBox
@@ -27,7 +29,8 @@ var syncing := false
 
 const SLIDER_META := {
 	"visibility_m": {"caption": "能见度（米）", "step": 0.5, "fmt": "m"},
-	"strength": {"caption": "整体水雾浓度", "step": 0.01, "fmt": "pct"},
+	"strength": {"caption": "水体清澈蓝染（吸收）", "step": 0.01, "fmt": "pct"},
+	"scatter_fog": {"caption": "水中散射雾感", "step": 0.01, "fmt": "pct"},
 	"red_absorption": {"caption": "红光衰减深度", "step": 0.01, "fmt": "pct"},
 	"blue_clarity": {"caption": "蓝光通透度", "step": 0.01, "fmt": "pct"},
 	"vertical_decay": {"caption": "纵深变暗速率", "step": 0.01, "fmt": "f2"},
@@ -50,6 +53,10 @@ const SLIDER_META := {
 	"lining_brightness": {"caption": "背板天光亮度", "step": 0.05, "fmt": "x"},
 	"lining_vignette": {"caption": "背板暗角收边", "step": 0.02, "fmt": "pct"},
 	"gallery_spill": {"caption": "缸前外溢蓝光", "step": 0.01, "fmt": "pct"},
+	"wetness": {"caption": "水下浸润感（湿沙/湿岩）", "step": 0.01, "fmt": "pct"},
+	"glass_refraction": {"caption": "玻璃折射与侧壁反光", "step": 0.01, "fmt": "pct"},
+	"glass_edge_tint": {"caption": "玻璃切边青绿浓度", "step": 0.01, "fmt": "pct"},
+	"edge_caustics": {"caption": "贴边焦散覆盖", "step": 0.01, "fmt": "pct"},
 }
 
 func _ready() -> void:
@@ -232,8 +239,70 @@ func _ready() -> void:
 			changed.emit("back_lining", v))
 	toggles.add_child(back_lining_box)
 
-	# --- 3 个高频滑条 ---
-	for key in ["visibility_m", "shaft_strength", "caustics"]:
+	# --- 水体通透 3 档一键切换（纯空气清透 / 清雾宝石蓝 / 深海雾感蓝） ---
+	var clarity_heading := Label.new()
+	clarity_heading.text = "水体通透（3 档一键对比）"
+	clarity_heading.add_theme_font_size_override("font_size", 13)
+	list.add_child(clarity_heading)
+
+	var clarity_row := HBoxContainer.new()
+	clarity_row.add_theme_constant_override("separation", 4)
+	list.add_child(clarity_row)
+	clarity_buttons.clear()
+	for i in Profile.CLARITY_PRESETS.size():
+		var cp: Dictionary = Profile.CLARITY_PRESETS[i]
+		var cbtn := Button.new()
+		cbtn.text = cp.name
+		cbtn.tooltip_text = cp.label
+		cbtn.toggle_mode = true
+		cbtn.focus_mode = Control.FOCUS_NONE
+		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cbtn.add_theme_font_size_override("font_size", 11)
+		cbtn.pressed.connect(func():
+			if syncing:
+				return
+			_highlight_clarity_buttons(i)
+			interaction_started.emit()
+			changed.emit("strength", float(cp.strength))
+			changed.emit("scatter_fog", float(cp.scatter_fog))
+			interaction_ended.emit())
+		clarity_row.add_child(cbtn)
+		clarity_buttons.append(cbtn)
+
+	# --- 缸壁玻璃材质（4 档一键切换：超白无色 / 标准水族 / 厚亚克力 / 极简通透） ---
+	var glass_heading := Label.new()
+	glass_heading.text = "缸壁材质（%d 档）" % Profile.GLASS_STYLES.size()
+	glass_heading.add_theme_font_size_override("font_size", 13)
+	list.add_child(glass_heading)
+
+	var glass_row := HBoxContainer.new()
+	glass_row.add_theme_constant_override("separation", 4)
+	list.add_child(glass_row)
+	glass_buttons.clear()
+	for i in Profile.GLASS_STYLES.size():
+		var gs: Dictionary = Profile.GLASS_STYLES[i]
+		var gbtn := Button.new()
+		gbtn.text = gs.name
+		gbtn.tooltip_text = gs.label
+		gbtn.toggle_mode = true
+		gbtn.focus_mode = Control.FOCUS_NONE
+		gbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gbtn.add_theme_font_size_override("font_size", 11)
+		gbtn.pressed.connect(func():
+			if syncing:
+				return
+			_highlight_glass_buttons(int(gs.style))
+			interaction_started.emit()
+			changed.emit("glass_style", int(gs.style))
+			changed.emit("glass_refraction", float(gs.glass_refraction))
+			changed.emit("glass_edge_tint", float(gs.glass_edge_tint))
+			changed.emit("meniscus_strength", float(gs.meniscus_strength))
+			interaction_ended.emit())
+		glass_row.add_child(gbtn)
+		glass_buttons.append(gbtn)
+
+	# --- 高频滑条（吸收蓝染、散射雾感与水下浸润独立可调） ---
+	for key in ["visibility_m", "strength", "scatter_fog", "wetness", "shaft_strength", "caustics"]:
 		_add_slider(list, key)
 
 	# --- 折叠区：水体高级微调（仅纯水体光学，不与上方灯光重复） ---
@@ -257,7 +326,6 @@ func _ready() -> void:
 	_add_group_header(advanced_box, "水色与吸收")
 	tint_button = _add_color_row(advanced_box, "tint", "浅层水色")
 	_add_color_row(advanced_box, "deep_scatter", "深层水色")
-	_add_slider(advanced_box, "strength")
 	_add_slider(advanced_box, "red_absorption")
 	_add_slider(advanced_box, "blue_clarity")
 	_add_slider(advanced_box, "vertical_decay")
@@ -280,6 +348,9 @@ func _ready() -> void:
 	_add_slider(advanced_box, "ripple")
 	_add_slider(advanced_box, "reflection")
 	_add_slider(advanced_box, "meniscus_strength")
+	_add_slider(advanced_box, "glass_refraction")
+	_add_slider(advanced_box, "glass_edge_tint")
+	_add_slider(advanced_box, "edge_caustics")
 	_add_slider(advanced_box, "current_speed")
 	_add_slider(advanced_box, "particle_density")
 	_add_slider(advanced_box, "bubble_curtain")
@@ -386,9 +457,30 @@ func _highlight_surface_buttons(active_idx: int) -> void:
 	for i in surface_buttons.size():
 		surface_buttons[i].set_pressed_no_signal(i == active_idx)
 
+func _highlight_clarity_buttons(active_idx: int) -> void:
+	for i in clarity_buttons.size():
+		clarity_buttons[i].set_pressed_no_signal(i == active_idx)
+
+func _highlight_glass_buttons(active_style: int) -> void:
+	for i in glass_buttons.size():
+		glass_buttons[i].set_pressed_no_signal(i == active_style)
+
 func _highlight_lighting_buttons(active_mode: int) -> void:
 	for i in lighting_buttons.size():
 		lighting_buttons[i].set_pressed_no_signal(i == active_mode)
+
+func _match_clarity_preset(cfg: Dictionary) -> int:
+	var best := -1
+	var best_err := 0.24
+	var st := float(cfg.get("strength", 0.82))
+	var fg := float(cfg.get("scatter_fog", 0.30))
+	for i in Profile.CLARITY_PRESETS.size():
+		var cp: Dictionary = Profile.CLARITY_PRESETS[i]
+		var err := absf(st - float(cp.strength)) + absf(fg - float(cp.scatter_fog))
+		if err < best_err:
+			best_err = err
+			best = i
+	return best
 
 func _match_surface_preset(cfg: Dictionary) -> int:
 	var best := -1
@@ -435,5 +527,7 @@ func bind(config: Dictionary, tank_name: String = "") -> void:
 	else:
 		_highlight_preset_buttons(-1)
 	_highlight_surface_buttons(_match_surface_preset(cfg))
+	_highlight_clarity_buttons(_match_clarity_preset(cfg))
+	_highlight_glass_buttons(clampi(int(round(float(cfg.get("glass_style", 1)))), 0, 3))
 	_highlight_lighting_buttons(clampi(int(round(float(cfg.get("lighting_mode", 0)))), 0, 2))
 	syncing = false

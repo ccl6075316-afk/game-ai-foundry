@@ -9,7 +9,7 @@ render_mode blend_add, unshaded, fog_disabled, cull_disabled, depth_test_disable
 
 uniform sampler2D scene_color : hint_screen_texture, repeat_disable, filter_nearest;
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
-uniform sampler2D caustics_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D caustics_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform int water_count = 0;
 uniform vec4 water_x[8];
 uniform vec4 water_y[8];
@@ -22,9 +22,12 @@ uniform vec4 water_shaft[8];
 uniform vec4 water_extinction[8];
 uniform vec4 water_caustic_tint[8];
 uniform vec4 water_light_tilt[8];
+uniform vec4 water_contact[8]; // x=wetness, y=edge_caustics, z=glass_handles_meniscus, w=reserved
+uniform vec4 water_radii[8];   // per-corner radii in meters: (-,-), (+,-), (+,+), (-,+)
 uniform float water_clock[8];
 uniform float water_lighting_mode[8];
 uniform vec4 water_light_focus[8];
+uniform float water_scatter_fog[8];
 uniform float water_has_clock = 0.0;
 uniform float clock = 0.0;
 
@@ -38,17 +41,6 @@ vec3 local_point(vec3 p, int i) {
 
 vec3 local_direction(vec3 d, int i) {
 	return vec3(dot(water_x[i].xyz, d), dot(water_y[i].xyz, d), dot(water_z[i].xyz, d));
-}
-
-bool inside_water(vec3 p, float top_local, float shape_kind, float margin) {
-	if (p.x < -3.0 - margin || p.x > 3.0 + margin || p.y < -margin || p.y > top_local + margin || p.z < -1.5 - margin || p.z > 1.5 + margin) {
-		return false;
-	}
-	if (shape_kind > 0.5) {
-		vec2 pe = vec2(p.x / 3.0, p.z / 1.5);
-		return dot(pe, pe) <= 1.0 + margin * 0.35;
-	}
-	return true;
 }
 
 float hg_phase(float cos_theta, float g) {
@@ -137,17 +129,28 @@ void fragment() {
 	vec3 origin = near_point;
 	float distance_to_hit = max(0.0, dot(hit - origin, direction));
 
-	// Compute screen-space world derivatives unconditionally before control flow for GLSL ES / Metal safety
-	vec3 hit_dx = dFdx(hit);
-	vec3 hit_dy = dFdy(hit);
+	// Edge-preserving 2-pixel central-difference depth-normal reconstruction.
+	// Eliminates 24-bit OpenGL Compatibility depth-quantization staircase moire on flat sand & vertical backdrops!
+	vec2 px2 = 2.0 / max(VIEWPORT_SIZE, vec2(1.0));
+	float d_r = texture(scene_depth, clamp(SCREEN_UV + vec2(px2.x, 0.0), vec2(0.001), vec2(0.999))).r;
+	float d_l = texture(scene_depth, clamp(SCREEN_UV - vec2(px2.x, 0.0), vec2(0.001), vec2(0.999))).r;
+	float d_u = texture(scene_depth, clamp(SCREEN_UV + vec2(0.0, px2.y), vec2(0.001), vec2(0.999))).r;
+	float d_d = texture(scene_depth, clamp(SCREEN_UV - vec2(0.0, px2.y), vec2(0.001), vec2(0.999))).r;
+	vec3 hit_dx = (abs(d_r - raw_depth) < abs(d_l - raw_depth))
+		? (unproject(SCREEN_UV + vec2(px2.x, 0.0), d_r, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX) - hit)
+		: (hit - unproject(SCREEN_UV - vec2(px2.x, 0.0), d_l, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX));
+	vec3 hit_dy = (abs(d_u - raw_depth) < abs(d_d - raw_depth))
+		? (unproject(SCREEN_UV + vec2(0.0, px2.y), d_u, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX) - hit)
+		: (hit - unproject(SCREEN_UV - vec2(0.0, px2.y), d_d, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX));
 	vec3 cross_n = cross(hit_dx, hit_dy);
 	float clen = length(cross_n);
 	vec3 hit_n_world = clen > 1e-6 ? (cross_n / clen) : vec3(0.0, 1.0, 0.0);
 	if (dot(hit_n_world, -direction) < 0.0) {
 		hit_n_world = -hit_n_world;
 	}
-	float deriv_guard = 1.0 - smoothstep(0.18, 0.50, max(length(hit_dx), length(hit_dy)));
-	float up_mask = smoothstep(0.24, 0.78, hit_n_world.y) * deriv_guard;
+	float deriv_guard = 1.0 - smoothstep(0.45, 1.15, max(length(hit_dx), length(hit_dy)));
+	// Clean threshold well above vertical-wall depth quantization noise (prevents swimming caustic moire on backdrops!)
+	float up_mask = smoothstep(0.36, 0.78, hit_n_world.y) * deriv_guard;
 
 	vec3 color = texture(scene_color, SCREEN_UV).rgb;
 	vec3 added_caustics = vec3(0.0);
@@ -156,8 +159,6 @@ void fragment() {
 	float meniscus_blend = 0.0;
 	vec3 meniscus_target = vec3(0.0);
 	bool covered = false;
-
-	float ign = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 
 	for (int i = 0; i < 8; i++) {
 		if (i >= water_count) {
@@ -190,11 +191,19 @@ void fragment() {
 		}
 
 		vec2 segment = ray_box(p, d, distance_to_hit, dynamic_top_local);
-		if (shape_kind > 0.5 && segment.y > segment.x) {
-			segment = clip_ellipse(p, d, segment);
+		if (segment.y > segment.x) {
+			if (shape_kind > 0.5) {
+				segment = clip_ellipse(p, d, segment);
+			} else {
+				segment = clip_rounded_rect(p, d, segment, half_m.xz, water_radii[i]);
+			}
 		}
 		float wet_len = passage_wet_length(origin, direction, segment);
-		if (wet_len < 0.0005) {
+		vec3 hit_local = local_point(hit, i);
+		vec3 hit_m = vec3(hit_local.x * scale_x, hit_local.y * scale_y, hit_local.z * scale_z);
+		bool hit_inside = inside_water_shape(hit_local, dynamic_top_local, shape_kind, half_m.xz, water_radii[i], 0.06) && !passage_contains(hit);
+
+		if (wet_len < 0.0005 && !hit_inside) {
 			continue;
 		}
 		covered = true;
@@ -202,7 +211,8 @@ void fragment() {
 		vec4 optics = water_optics[i];
 		vec4 tint = water_color[i];
 		vec3 shallow_scatter = tint.rgb;
-		float scatter_strength = max(tint.a, 0.0);
+		float absorption_strength = max(tint.a, 0.0);
+		float fog_strength = max(water_scatter_fog[i], 0.0);
 		float visibility_m = max(optics.x, 0.5);
 		float reflection_amt = clamp(optics.y, 0.0, 0.4);
 		float caustic_strength = max(optics.w, 0.0);
@@ -222,10 +232,8 @@ void fragment() {
 		float surface_glow = water_light_tilt[i].w > 0.0001 ? clamp(water_light_tilt[i].w, 0.01, 2.8) : 1.0;
 		float light_mode = water_lighting_mode[i];
 		vec4 light_focus = water_light_focus[i];
-
-		vec3 hit_local = local_point(hit, i);
-		vec3 hit_m = vec3(hit_local.x * scale_x, hit_local.y * scale_y, hit_local.z * scale_z);
-		bool hit_inside = inside_water(hit_local, dynamic_top_local, shape_kind, 0.06) && !passage_contains(hit);
+		float edge_caustics = clamp(water_contact[i].y, 0.0, 1.0);
+		float glass_owns_meniscus = water_contact[i].z;
 
 		vec3 d_m_dir = normalize(vec3(d.x * scale_x, d.y * scale_y, d.z * scale_z));
 		vec3 light_dir_norm = normalize(light_tilt);
@@ -233,9 +241,9 @@ void fragment() {
 		float ray_cross = length(cross(d_m_dir, light_dir_norm));
 		float shaft_view_mask = smoothstep(0.18, 0.72, ray_cross) * (1.0 - 0.90 * top_down);
 
-		// 1) Normal-aware refractive wave-lens caustics + soft white-sand ambient bounce (zero pool grid)
-		if (hit_inside && caustic_strength > 0.001 && hit_m.y < dynamic_top_m - 0.08) {
-			float below_surface = smoothstep(0.08, 0.42, dynamic_top_m - hit_m.y);
+		// 1) Zero-margin normal-aware refractive wave-lens caustics right up to the glass contact seam
+		if (hit_inside && caustic_strength > 0.001 && hit_m.y < dynamic_top_m - 0.015) {
+			float below_surface = smoothstep(0.015, 0.24, dynamic_top_m - hit_m.y);
 			if (up_mask * below_surface > 0.005) {
 				float depth_below = max(0.0, dynamic_top_m - hit_m.y);
 				vec2 proj_xz = hit_m.xz + (light_tilt.xz / max(light_tilt.y, 0.25)) * depth_below;
@@ -245,9 +253,11 @@ void fragment() {
 				float c_b = refractive_caustic(proj_xz - vec2(disp, 0.0), caustic_scale, depth_below, t_tank, ripple_amt);
 				vec3 c_rgb = vec3(c_r, c_g, c_b) * caustic_color;
 				float depth_fade = exp(-depth_below * 0.14);
-				float pool = mix(skylight_envelope(proj_xz, half_m.xz, light_mode, light_focus), 0.94, top_down * 0.85);
+				float raw_pool = skylight_envelope(proj_xz, half_m.xz, light_mode, light_focus);
+				float pool = mix(mix(raw_pool, max(raw_pool, 0.82), edge_caustics * 0.65), 0.94, top_down * 0.85);
 				vec2 floor_edge = abs(hit_m.xz) / max(half_m.xz, vec2(0.1));
-				float edge_soft = 1.0 - mix(0.12, 0.48, step(0.5, light_mode) * step(light_mode, 1.5)) * smoothstep(0.72, 1.0, max(floor_edge.x, floor_edge.y));
+				float base_edge_soft = 1.0 - mix(0.12, 0.48, step(0.5, light_mode) * step(light_mode, 1.5)) * smoothstep(0.72, 1.0, max(floor_edge.x, floor_edge.y));
+				float edge_soft = mix(base_edge_soft, 1.0, edge_caustics);
 				float surface_boost = mix(0.45, 1.25, clamp(dot(color, vec3(0.3, 0.55, 0.15)) * 2.2, 0.0, 1.0));
 				// Crisp physical ray-traced caustics on sand & reef rocks (gentle attenuation in top-down)
 				float top_caustic_atten = mix(1.0, 0.58, top_down);
@@ -256,14 +266,22 @@ void fragment() {
 			}
 		}
 
+		if (wet_len < 0.0005) {
+			continue;
+		}
+
 		// 2) Stratified spectral absorption + dual-lobe Henyey-Greenstein volumetric shafts
-		const int STEPS = 12;
+		// Smooth 16-step midpoint Riemann integration (zero screen-space IGN dither moire on backdrops!)
+		const int STEPS = 16;
 		float seg_span = max(segment.y - segment.x, 0.0001);
 		float dt = seg_span / float(STEPS);
 		float wet_ratio = clamp(wet_len / seg_span, 0.0, 1.0);
+		float ds = dt * wet_ratio;
 		float sigma_t = 1.0 / visibility_m;
-		vec3 step_ext = extinction_rgb * sigma_t * max(scatter_strength, 0.05);
-		vec3 step_trans = exp(-step_ext * dt * wet_ratio);
+		vec3 step_ext = extinction_rgb * sigma_t * absorption_strength;
+		vec3 step_trans = exp(-step_ext * ds);
+		vec3 x_ext = step_ext * ds;
+		vec3 integ_factor = mix(vec3(ds), (vec3(1.0) - step_trans) / max(step_ext, vec3(1e-5)), greaterThan(x_ext, vec3(1e-4)));
 
 		// PZ2 WaterVolume dual-lobe phase (pForwardScatter=0.75, pBackwardScatter=-0.50, weight=0.50)
 		float cos_phase = dot(d_m_dir, -light_dir_norm);
@@ -274,7 +292,7 @@ void fragment() {
 		vec3 tank_scatter = vec3(0.0);
 
 		for (int s = 0; s < STEPS; s++) {
-			float t_s = segment.x + (float(s) + ign) * dt;
+			float t_s = segment.x + (float(s) + 0.5) * dt;
 			if (dry_count > 0 && passage_contains(origin + direction * t_s)) {
 				continue;
 			}
@@ -284,7 +302,7 @@ void fragment() {
 			float depth_below = max(0.0, half_m.y - pos_m.y);
 
 			vec3 local_scatter = vec3(0.0);
-			if (scatter_strength > 0.001) {
+			if (fog_strength > 0.001) {
 				float down_light = exp(-depth_below * vertical_decay);
 				vec2 norm_xz = pos_m.xz / max(half_m.xz, vec2(0.1));
 				float radial_glow;
@@ -301,7 +319,7 @@ void fragment() {
 				float pool_s = mix(skylight_envelope(pos_m.xz, half_m.xz, light_mode, light_focus), 0.84, top_down);
 				float surface_halo = exp(-depth_below * 1.18) * 0.34 * surface_glow * pool_s * mix(1.0, 0.24, top_down);
 				float lum_gain = mix(surface_glow, clamp(surface_glow, 0.10, 2.2), top_down * 0.35);
-				local_scatter += (water_col * down_light * center_glow * lum_gain + shallow_scatter * surface_halo) * scatter_strength * sigma_t * 1.18;
+				local_scatter += (water_col * down_light * center_glow * lum_gain + shallow_scatter * surface_halo) * fog_strength * sigma_t * 1.18;
 			}
 
 			if (shaft_strength > 0.001 && shaft_view_mask > 0.004) {
@@ -316,7 +334,7 @@ void fragment() {
 				local_scatter += shaft_color * ray_val * ray_depth_fade * glass_clearance * mie_phase * shaft_view_mask * shaft_strength * 0.26;
 			}
 
-			vec3 integ = local_scatter * (vec3(1.0) - step_trans) / max(step_ext, vec3(0.0001));
+			vec3 integ = local_scatter * integ_factor;
 			tank_scatter += tank_trans * integ;
 			tank_trans *= step_trans;
 		}
@@ -335,8 +353,8 @@ void fragment() {
 		total_scatter += total_trans * tank_scatter;
 		total_trans *= tank_trans;
 
-		// 3) Crisp silvery-aqua liquid meniscus highlight right along a moving front-glass waterline
-		if (meniscus_strength > 0.01 && wave_amp_m > 0.001) {
+		// 3) Legacy front-glass meniscus only when tank glass shader does not own the 360-deg meniscus
+		if (glass_owns_meniscus < 0.5 && meniscus_strength > 0.01 && wave_amp_m > 0.001) {
 			vec3 entry_local = p + d * segment.x;
 			vec3 entry_m = vec3(entry_local.x * scale_x, entry_local.y * scale_y, entry_local.z * scale_z);
 			if (abs(entry_m.z - half_m.z) < 0.08) {

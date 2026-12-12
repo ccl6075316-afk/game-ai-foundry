@@ -9,6 +9,7 @@ const DEFAULT := {
 	"deep_scatter": "0b2a42",
 	"visibility_m": 8.0,
 	"strength": 0.82,
+	"scatter_fog": 0.30,
 	"red_absorption": 0.62,
 	"blue_clarity": 0.35,
 	"vertical_decay": 0.22,
@@ -36,11 +37,23 @@ const DEFAULT := {
 	"lining_vignette": 0.35,
 	"lighting_mode": 0,
 	"gallery_spill": 0.0,
+	"wetness": 0.72,
+	"glass_style": 1,
+	"glass_refraction": 0.38,
+	"glass_edge_tint": 0.45,
+	"edge_caustics": 0.85,
 }
 
 const REQUIRED_V1_NUMERIC := ["visibility_m", "strength", "reflection", "ripple", "caustics"]
 const COLOR_KEYS := ["tint", "deep_scatter", "shaft_color", "caustic_color"]
 const BOOL_KEYS := ["enabled", "fish_translucency", "back_lining"]
+
+const GLASS_STYLES := [
+	{"id": "ultra_clear", "style": 0, "name": "超白无色", "label": "超白低铁鱼缸玻璃：极低青绿偏色，高通透度 + 锐利水线弯月面", "glass_refraction": 0.30, "glass_edge_tint": 0.16, "meniscus_strength": 0.58},
+	{"id": "standard_aquarium", "style": 1, "name": "标准水族", "label": "经典水族馆钢化玻璃：适度青绿切边 + 真实水线分界与侧壁内反射", "glass_refraction": 0.40, "glass_edge_tint": 0.46, "meniscus_strength": 0.62},
+	{"id": "thick_acrylic", "style": 2, "name": "厚亚克力", "label": "海洋馆巨型厚亚克力：沉实冰青切边 + 明显液态折射感与侧壁镜面", "glass_refraction": 0.64, "glass_edge_tint": 0.72, "meniscus_strength": 0.76},
+	{"id": "frameless_minimal", "style": 3, "name": "极简通透", "label": "几乎隐形的极简玻璃：极轻贴壁接触线，适合无干扰展示水体", "glass_refraction": 0.12, "glass_edge_tint": 0.06, "meniscus_strength": 0.24},
+]
 
 const LIGHTING_MODES := [
 	{"id": "skylight_array", "mode": 0, "name": "均匀天幕", "label": "全宽均匀高照度天窗灯阵（迪拜/亚特兰蒂斯全亮感）"},
@@ -51,6 +64,7 @@ const LIGHTING_MODES := [
 const LIMITS := {
 	"visibility_m": [2.0, 30.0],
 	"strength": [0.0, 1.0],
+	"scatter_fog": [0.0, 1.0],
 	"red_absorption": [0.0, 1.0],
 	"blue_clarity": [0.0, 1.0],
 	"vertical_decay": [0.0, 0.8],
@@ -74,6 +88,11 @@ const LIMITS := {
 	"lining_vignette": [0.0, 1.0],
 	"lighting_mode": [0, 2],
 	"gallery_spill": [0.0, 1.0],
+	"wetness": [0.0, 1.0],
+	"glass_style": [0, 3],
+	"glass_refraction": [0.0, 1.0],
+	"glass_edge_tint": [0.0, 1.0],
+	"edge_caustics": [0.0, 1.0],
 }
 
 # PZ2-inspired 5 water surface agitation presets (Placid / Calm / Rippling / Flowing / Choppy).
@@ -86,6 +105,13 @@ const SURFACE_PRESETS := [
 	{"id": "choppy", "name": "碎浪", "label": "剧烈碎浪", "wave_amp": 0.84, "ripple": 0.88, "reflection": 0.20, "current_speed": 1.95, "meniscus_strength": 0.95},
 ]
 
+# 3-state clarity quick switcher (Air-Clear / Clear Jewel Blue / Foggy Deep Blue)
+const CLARITY_PRESETS := [
+	{"id": "air_clear", "name": "纯空气清透", "label": "蓝染 0% + 雾感 0%：零吸光零雾化，只留水面、光柱、焦散与泡泡", "strength": 0.0, "scatter_fog": 0.0},
+	{"id": "jewel_blue", "name": "清雾宝石蓝", "label": "蓝染 90% + 雾感 0%：彻底清雾零发蒙，保留纯净透亮的水下蓝调", "strength": 0.90, "scatter_fog": 0.0},
+	{"id": "foggy_ocean", "name": "深海雾感蓝", "label": "蓝染 92% + 雾感 65%：开启柔和体积散射水雾，增强深海纵深氛围", "strength": 0.92, "scatter_fog": 0.65},
+]
+
 # Indices 1 (经典蓝观赏缸) and 2 (深海蓝洞大洋, tint=19547b) preserve legacy preset index compatibility.
 const PRESETS := [
 	{
@@ -95,6 +121,7 @@ const PRESETS := [
 		"deep_scatter": "0c3c56",
 		"visibility_m": 14.0,
 		"strength": 0.78,
+		"scatter_fog": 0.24,
 		"red_absorption": 0.55,
 		"blue_clarity": 0.45,
 		"vertical_decay": 0.15,
@@ -127,6 +154,7 @@ const PRESETS := [
 		"deep_scatter": "0b2a42",
 		"visibility_m": 8.0,
 		"strength": 0.82,
+		"scatter_fog": 0.30,
 		"red_absorption": 0.62,
 		"blue_clarity": 0.35,
 		"vertical_decay": 0.22,
@@ -159,6 +187,7 @@ const PRESETS := [
 		"deep_scatter": "05142b",
 		"visibility_m": 9.5,
 		"strength": 0.94,
+		"scatter_fog": 0.42,
 		"red_absorption": 0.92,
 		"blue_clarity": 0.55,
 		"vertical_decay": 0.34,
@@ -191,6 +220,7 @@ const PRESETS := [
 		"deep_scatter": "042054",
 		"visibility_m": 16.5,
 		"strength": 0.94,
+		"scatter_fog": 0.28,
 		"red_absorption": 0.92,
 		"blue_clarity": 0.92,
 		"vertical_decay": 0.19,
@@ -226,6 +256,7 @@ const PRESETS := [
 		"deep_scatter": "0a74aa",
 		"visibility_m": 19.0,
 		"strength": 0.88,
+		"scatter_fog": 0.22,
 		"red_absorption": 0.82,
 		"blue_clarity": 0.85,
 		"vertical_decay": 0.09,
@@ -261,6 +292,7 @@ const PRESETS := [
 		"deep_scatter": "052e8c",
 		"visibility_m": 16.0,
 		"strength": 0.96,
+		"scatter_fog": 0.34,
 		"red_absorption": 0.96,
 		"blue_clarity": 0.92,
 		"vertical_decay": 0.14,
@@ -296,6 +328,7 @@ const PRESETS := [
 		"deep_scatter": "113a34",
 		"visibility_m": 11.5,
 		"strength": 0.74,
+		"scatter_fog": 0.10,
 		"red_absorption": 0.35,
 		"blue_clarity": 0.25,
 		"vertical_decay": 0.18,
@@ -328,6 +361,7 @@ const PRESETS := [
 		"deep_scatter": "24170a",
 		"visibility_m": 5.5,
 		"strength": 0.88,
+		"scatter_fog": 0.48,
 		"red_absorption": 0.12,
 		"blue_clarity": 0.0,
 		"vertical_decay": 0.38,
@@ -360,6 +394,7 @@ const PRESETS := [
 		"deep_scatter": "0d382c",
 		"visibility_m": 13.0,
 		"strength": 0.68,
+		"scatter_fog": 0.10,
 		"red_absorption": 0.30,
 		"blue_clarity": 0.30,
 		"vertical_decay": 0.14,
@@ -392,6 +427,7 @@ const PRESETS := [
 		"deep_scatter": "232914",
 		"visibility_m": 3.8,
 		"strength": 0.92,
+		"scatter_fog": 0.85,
 		"red_absorption": 0.22,
 		"blue_clarity": 0.0,
 		"vertical_decay": 0.44,
@@ -424,6 +460,7 @@ const PRESETS := [
 		"deep_scatter": "040a20",
 		"visibility_m": 10.5,
 		"strength": 0.90,
+		"scatter_fog": 0.32,
 		"red_absorption": 0.85,
 		"blue_clarity": 0.72,
 		"vertical_decay": 0.42,
@@ -451,6 +488,11 @@ const PRESETS := [
 		"lining_vignette": 0.62,
 		"lighting_mode": 1,
 		"gallery_spill": 0.55,
+		"wetness": 0.80,
+		"glass_style": 2,
+		"glass_refraction": 0.62,
+		"glass_edge_tint": 0.70,
+		"edge_caustics": 0.88,
 	},
 	{
 		"id": "atlantis_skylight_bright",
@@ -459,6 +501,7 @@ const PRESETS := [
 		"deep_scatter": "127ed8",
 		"visibility_m": 25.0,
 		"strength": 0.86,
+		"scatter_fog": 0.14,
 		"red_absorption": 0.88,
 		"blue_clarity": 0.96,
 		"vertical_decay": 0.04,
@@ -473,7 +516,7 @@ const PRESETS := [
 		"wave_amp": 0.30,
 		"ripple": 0.28,
 		"reflection": 0.18,
-		"meniscus_strength": 0.70,
+		"meniscus_strength": 0.72,
 		"surface_glow": 1.56,
 		"particle_density": 0.18,
 		"bubble_curtain": 0.22,
@@ -486,6 +529,11 @@ const PRESETS := [
 		"lining_vignette": 0.04,
 		"lighting_mode": 0,
 		"gallery_spill": 0.96,
+		"wetness": 0.76,
+		"glass_style": 2,
+		"glass_refraction": 0.58,
+		"glass_edge_tint": 0.64,
+		"edge_caustics": 0.95,
 	},
 ]
 
@@ -534,6 +582,8 @@ static func normalized(value: Dictionary = {}) -> Dictionary:
 		if value.has(key):
 			if key == "lighting_mode":
 				result[key] = clampi(int(round(float(value[key]))), 0, 2)
+			elif key == "glass_style":
+				result[key] = clampi(int(round(float(value[key]))), 0, 3)
 			else:
 				result[key] = value[key]
 	if value.has("preset") and value["preset"] is String:
