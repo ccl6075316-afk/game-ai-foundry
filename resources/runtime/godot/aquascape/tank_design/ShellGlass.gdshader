@@ -276,13 +276,9 @@ void fragment() {
         // Soften far/back-facing glass grazing slightly so overlapping front+back walls never beat into moire
         float face_vis = FRONT_FACING ? 1.0 : 0.72;
 
-        // Sand-to-glass bottom optical contact band anchors liquid tightly into the wet substrate edge
-        float bed_seam = exp(-pow(max(local_position.y - bed_y, 0.0) / 0.055, 2.0)) * wet_mask * smoothstep(-0.04, 0.01, local_position.y - bed_y);
-
         vec3 wet_col = mix(edge_tint_col * 0.75, edge_tint_col * 1.15, grazing_wet);
         wet_col = mix(wet_col, tir_col, clamp(tir_mask * 0.78, 0.0, 0.85));
-        wet_col = mix(wet_col, deep_tint * 0.55, bed_seam * 0.45);
-        float wet_alpha = (0.012 + grazing_wet * (0.16 * edge_amt + 0.14 * refr_amt) + tir_mask * 0.22 + bed_seam * 0.075 * style_vis) * face_vis;
+        float wet_alpha = (0.012 + grazing_wet * (0.16 * edge_amt + 0.14 * refr_amt) + tir_mask * 0.22) * face_vis;
 
         // Combine above/below waterline states
         vec3 base_col = mix(wet_col, dry_col, dry_mask);
