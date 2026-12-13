@@ -45,3 +45,15 @@ progress.json
 # Database evidence is versioned; generated Python caches are not.
 /resources/fish-database/**/__pycache__/
 /resources/fish-database/**/*.pyc
+# Local binary archives (no longer tracked via Git LFS; kept on local disk / Baidu backup)
+/resources/fish-database/artifacts/
+*.blend
+/resources/volume-fish/octopus-start-20261123/**/*.glb
+/resources/volume-fish/loggerhead-start-20261119/**/*.glb
+/resources/volume-fish/manta-start-20261119/**/*.glb
+/resources/fish-database/references/recovered-history-20261108/**/*.zip
+/resources/fish-database/references/recovered-history-20261108/**/*.pdf
+/resources/fish-database/references/recovered-history-20261108/**/*.glb
+/resources/aquarium-management-reference/pz2-code-shaders-supplement-20261210/*.zip
+/docs/reviews/fish-reference-comparison-20261105.pdf
+/resources/volume-fish/width-reference-20261031/sources/raw/*.pdf
