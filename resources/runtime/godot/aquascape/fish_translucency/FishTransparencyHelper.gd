@@ -144,7 +144,9 @@ static func apply_to_model(
 
 				var fin_mat := ShaderMaterial.new()
 				fin_mat.shader = _sh_fin_trans
-				fin_mat.render_priority = 2
+				# Render translucent fins AFTER water volume passes (123/124) & BEFORE outer glass (127)
+				# with embedded analytical underwater transmission so distant backgrounds stay depth-accurate!
+				fin_mat.render_priority = 125
 				bind_common.call(fin_mat)
 				fin_mat.set_shader_parameter("is_fin", true)
 				fin_mat.set_shader_parameter("alpha_scissor", scissor_val)

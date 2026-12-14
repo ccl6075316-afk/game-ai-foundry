@@ -1,10 +1,11 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_always, cull_back, diffuse_burley, specular_schlick_ggx;
-
-// Production-optimized Pass 2 (`next_pass`) for Translucent Fins ONLY (UV.x >= 0.5):
-// - `depth_draw_always` guarantees exact 3D depth order when pectoral overlaps pelvic or far fins!
-// - `cull_back` renders only the outer surface of closed 3D fin blades (zero double-wall darkening).
-// - Replaces heavy 18-iteration Voronoi caustics with a lightweight 2-wave analytical underwater shimmer (~60% less ALU!).
+// Depth-correct forward translucent fin pass (render_priority = 125, AFTER water volume passes 123/124,
+// BEFORE outer glass 127):
+// - `depth_draw_never` ensures the opaque background seen THROUGH semi-transparent fin membranes receives its
+//   EXACT deep water absorption & fog from Pass 123/124 (zero cutout halo!), while depth testing against opaque
+//   fish bodies and rocks remains 100% exact.
+// - Embeds analytical two-leg Beer-Lambert absorption + scatter fog at the fin's true 3D position!
+render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform bool has_albedo_tex = true;
@@ -41,6 +42,16 @@ uniform vec3 sand_bounce_color : source_color = vec3(0.76, 0.78, 0.70);
 uniform vec3 caustic_color : source_color = vec3(0.88, 0.96, 0.94);
 uniform float caustic_strength = 0.48;
 uniform float reflection_strength = 1.0;
+
+// Embedded forward underwater transmission & scatter (matches TankWaterVolumeBoxMul/Add without depth-buffer error!)
+uniform vec3 water_extinction = vec3(2.45, 0.95, 0.62);
+uniform float water_visibility_m = 8.0;
+uniform float water_strength = 0.0;
+uniform float water_scatter_fog = 0.0;
+uniform vec3 water_shallow_tint : source_color = vec3(0.18, 0.51, 0.61);
+uniform vec3 water_deep_tint : source_color = vec3(0.04, 0.16, 0.26);
+uniform float water_vertical_decay = 0.22;
+uniform float water_surface_glow = 1.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -173,5 +184,42 @@ void fragment() {
 		fin_sss = fin_tint * (0.18 * overhead_trans * pool + 0.40 * backlit * pool + 0.22 * fresnel * pool) * fin_translucency * sss_w * depth_atten;
 	}
 
-	EMISSION = (ambient_fill + sand_bounce + caustic_lift + fin_sss) * reflection_strength;
+	vec3 fin_emit = (ambient_fill + sand_bounce + caustic_lift + fin_sss) * reflection_strength;
+
+	// Embedded forward underwater optical integration (exact fin 3D position -> camera entry in tank box)
+	if (water_strength > 0.001 || water_scatter_fog > 0.001) {
+		vec3 cam_local = CAMERA_POSITION_WORLD - tank_origin_world;
+		vec3 ray_vec = tank_pos - cam_local;
+		float ray_dist = length(ray_vec);
+		vec3 ray_dir = ray_vec / max(ray_dist, 0.0001);
+		vec3 safe_d = mix(vec3(-1e-6), vec3(1e-6), greaterThanEqual(ray_dir, vec3(0.0)));
+		safe_d = mix(ray_dir, safe_d, lessThan(abs(ray_dir), vec3(1e-6)));
+		vec3 bmin = vec3(-tank_half_xz.x, 0.0, -tank_half_xz.y);
+		vec3 bmax = vec3(tank_half_xz.x, max(waterline, 0.1), tank_half_xz.y);
+		vec3 t1 = (bmin - cam_local) / safe_d;
+		vec3 t2 = (bmax - cam_local) / safe_d;
+		vec3 tmin = min(t1, t2);
+		float t_enter = max(0.0, max(tmin.x, max(tmin.y, tmin.z)));
+		float wet_len = max(0.0, ray_dist - t_enter);
+
+		float inv_vis = 1.0 / max(water_visibility_m, 0.5);
+		vec3 ext = water_extinction * inv_vis * max(water_strength, 0.0);
+		float eff_depth = depth_below / (1.0 + depth_below * 0.06);
+		float min_e = min(ext.r, min(ext.g, ext.b));
+		vec3 ext_down = (ext - vec3(min_e)) * 0.92 + vec3(min_e) * 0.35;
+		vec3 trans = exp(-ext_down * eff_depth) * exp(-ext * wet_len);
+
+		ALBEDO = final_albedo * trans;
+		fin_emit *= trans;
+		if (water_scatter_fog > 0.001 && wet_len > 0.001) {
+			float h_frac = clamp(tank_pos.y / max(waterline, 0.1), 0.0, 1.0);
+			float down_l = exp(-depth_below * water_vertical_decay);
+			vec3 w_col = mix(water_deep_tint, water_shallow_tint, pow(h_frac, 0.70));
+			vec3 fog_a = vec3(1.0) - exp(-ext * wet_len);
+			float scalar_fog = 1.0 - exp(-inv_vis * water_scatter_fog * wet_len * 0.85);
+			fin_emit += w_col * down_l * water_surface_glow * max(fog_a * water_scatter_fog, vec3(scalar_fog * 0.55));
+		}
+	}
+
+	EMISSION = fin_emit;
 }

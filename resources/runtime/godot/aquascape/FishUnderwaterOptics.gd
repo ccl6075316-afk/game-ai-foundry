@@ -125,6 +125,13 @@ static func sync_tank_water(
 	var fill_gain := clampf(float(cfg.get("fish_fill_gain", 1.0)), 0.5, 1.8)
 	var refl := clampf((0.72 + float(cfg.get("reflection", 0.12)) * 1.1) * fill_gain * lg, 0.06, 2.4)
 	var tilt := Vector3(float(cfg.get("light_tilt_x", 0.24)), 1.0, float(cfg.get("light_tilt_z", 0.14)))
+	var ext_vec := WaterProfile.extinction_vector(
+		float(cfg.get("red_absorption", WaterProfile.DEFAULT.red_absorption)),
+		float(cfg.get("blue_clarity", WaterProfile.DEFAULT.blue_clarity))
+	)
+	var scatter_fog := clampf(float(cfg.get("scatter_fog", WaterProfile.DEFAULT.scatter_fog)), 0.0, 1.0)
+	var v_decay := clampf(float(cfg.get("vertical_decay", WaterProfile.DEFAULT.vertical_decay)), 0.0, 0.8)
+	var surf_glow := clampf(float(cfg.get("surface_glow", 1.0)) * lg, 0.03, 2.4)
 
 	var params := {
 		"tank_origin_world": tank_origin_world,
@@ -139,6 +146,14 @@ static func sync_tank_water(
 		"caustic_color": caustic_col,
 		"caustic_strength": caustics_total,
 		"reflection_strength": refl,
+		"water_extinction": ext_vec,
+		"water_visibility_m": maxf(vis, 0.5),
+		"water_strength": maxf(strength, 0.0),
+		"water_scatter_fog": scatter_fog,
+		"water_shallow_tint": tint,
+		"water_deep_tint": deep,
+		"water_vertical_decay": v_decay,
+		"water_surface_glow": surf_glow,
 	}
 	apply_records(records, true, params, trans_on)
 

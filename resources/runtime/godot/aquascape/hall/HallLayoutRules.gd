@@ -6,7 +6,7 @@ const WaterProfile=preload("res://scripts/aquarium/TankWaterProfile.gd")
 const ShellDesign = preload("../tank_design/ShellDesign.gd")
 const Architecture=preload("HallArchitecture.gd")
 const MAX_OBJECTS=80
-const MAX_TANKS=8
+const MAX_TANKS=32
 var placement_error := ""
 
 func _bounds(data: Dictionary) -> AABB:

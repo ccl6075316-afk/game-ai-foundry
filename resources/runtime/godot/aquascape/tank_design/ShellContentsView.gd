@@ -13,6 +13,7 @@ const Design = preload("ShellDesign.gd")
 const Passage = preload("ShellPassage.gd")
 const Factory = preload("../FishInstanceFactory.gd")
 const FishOptics = preload("../FishUnderwaterOptics.gd")
+const PropOptics = preload("ShellPropOptics.gd")
 const WaterProfile = preload("../TankWaterProfile.gd")
 const WaterParticles = preload("../TankWaterParticles.gd")
 const LINING_SHADER = preload("../TankLiningBackdrop.gdshader")
@@ -54,6 +55,7 @@ var tank_bed_cache: Dictionary = {}
 var _water_surface_mats: Array[ShaderMaterial] = []
 var _glass_mats: Array[ShaderMaterial] = []
 var _fish_skim_ripples := PackedVector4Array()
+var _prop_occluders: Array[Dictionary] = []
 
 # Compatibility properties forwarded to modular sub-views
 var custom_light_entries: Array[Dictionary]:
@@ -271,6 +273,9 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 		if entry.get("rooted", false):
 			for mesh: MeshInstance3D in entry.root.find_children("*", "MeshInstance3D", true, false):
 				mesh.set_instance_shader_parameter("current_speed", water_speed)
+		if entry.has("optics"):
+			PropOptics.sync_tank_water(entry.optics, water_config, wl, sand_y, tank_wave_amp_cache, water_clock, global_position if is_inside_tree() else Vector3.ZERO, eff_gain)
+	_rebuild_prop_occluders()
 
 	# 3. Ocean back-lining & shell water ceiling / optical glass / wettable substrate materials
 	_sync_back_lining(data, bed, box, height, wl, illum)
@@ -449,7 +454,82 @@ func make_prop(item: Dictionary) -> Dictionary:
 	var original_transform := model.transform
 	model.scale *= factor
 	model.position -= Vector3(box.get_center().x, box.position.y, box.get_center().z) * factor
-	return {"item": item, "root": anchor, "bounds": (model.transform * original_transform.affine_inverse()) * box, "rooted": is_rooted}
+	var prop_optics := PropOptics.wrap_model(anchor)
+	return {"item": item, "root": anchor, "bounds": (model.transform * original_transform.affine_inverse()) * box, "rooted": is_rooted, "optics": prop_optics}
+
+func _rebuild_prop_occluders() -> void:
+	_prop_occluders.clear()
+	var cands: Array[Dictionary] = []
+	for entry in props:
+		if bool(entry.get("rooted", false)):
+			continue
+		var root_node: Node3D = entry.root
+		if not is_instance_valid(root_node):
+			continue
+		var b: AABB = entry.bounds
+		var xform: Transform3D = root_node.transform
+		var sx := xform.basis.x.length()
+		var sy := xform.basis.y.length()
+		var sz := xform.basis.z.length()
+		var hx := maxf(0.06, b.size.x * sx * 0.44)
+		var hy := maxf(0.06, b.size.y * sy * 0.45)
+		var hz := maxf(0.06, b.size.z * sz * 0.44)
+		var vol := hx * hy * hz
+		if maxf(hx, maxf(hy, hz)) < 0.14 or vol < 0.004:
+			continue
+		var world_center: Vector3 = xform * b.get_center()
+		var yaw := xform.basis.orthonormalized().get_euler().y
+		cands.append({
+			"vol": vol,
+			"cy": Vector4(world_center.x, world_center.y, world_center.z, yaw),
+			"hs": Vector4(hx, hy, hz, 0.22),
+		})
+	cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.vol) > float(b.vol))
+	for i in mini(cands.size(), 14):
+		_prop_occluders.append(cands[i])
+
+func get_water_occluders() -> Dictionary:
+	# Combines top 14 solid props + top 10 largest live swimming fish into 24 tank-local oriented ellipsoids
+	# for real-time caustic & 16-step volumetric god-ray shadow occlusion in TankWaterVolumeBox.gdshader!
+	var cy_arr := PackedVector4Array()
+	var hs_arr := PackedVector4Array()
+	cy_arr.resize(24)
+	hs_arr.resize(24)
+	var n := 0
+	for p_occ in _prop_occluders:
+		if n >= 14:
+			break
+		cy_arr[n] = p_occ.cy
+		hs_arr[n] = p_occ.hs
+		n += 1
+
+	var fish_cands: Array[Dictionary] = []
+	for entry in swimmers:
+		var root_node: Node3D = entry.root
+		if not is_instance_valid(root_node):
+			continue
+		var length_m := float(entry.get("length", 0.4))
+		if length_m < 0.28:
+			continue
+		var pos := root_node.position
+		var yaw := root_node.basis.orthonormalized().get_euler().y
+		var sp := str(entry.item.get("id", ""))
+		var is_ray := ("ray" in sp) or ("manta" in sp)
+		var hx := clampf(length_m * (0.44 if is_ray else 0.46), 0.14, 3.2)
+		var hy := clampf((float(entry.get("dorsal_m", length_m * 0.14)) + float(entry.get("ventral_m", length_m * 0.11))) * 0.48, 0.05, 0.95)
+		var hz := clampf(length_m * (0.46 if is_ray else 0.14), 0.06, 2.2)
+		fish_cands.append({
+			"len": length_m,
+			"cy": Vector4(pos.x, pos.y, pos.z, yaw),
+			"hs": Vector4(hx, hy, hz, 0.26),
+		})
+	fish_cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.len) > float(b.len))
+	for i in mini(fish_cands.size(), 24 - n):
+		cy_arr[n] = fish_cands[i].cy
+		hs_arr[n] = fish_cands[i].hs
+		n += 1
+
+	return {"count": n, "centers_yaw": cy_arr, "half_soft": hs_arr}
 
 func make_fish(item: Dictionary, index: int) -> Dictionary:
 	if factory == null:
@@ -533,6 +613,9 @@ func _process(delta: float) -> void:
 	if is_instance_valid(lining_root) and lining_root.visible and lining_mat != null:
 		lining_mat.set_shader_parameter("clock", water_clock)
 		lining_mat.set_shader_parameter("tank_origin_world", global_position)
+	for entry in props:
+		if entry.has("optics"):
+			PropOptics.set_clock_and_origin(entry.optics, water_clock, global_position)
 	if is_instance_valid(lighting_view):
 		lighting_view.advance_spill(water_clock)
 	if swimmers.is_empty():
@@ -548,6 +631,7 @@ func _process(delta: float) -> void:
 	var forwards: PackedVector3Array = patrol_solver.GetForwards() if patrol_solver != null else PackedVector3Array()
 	var bank_rolls: PackedFloat32Array = patrol_solver.GetBankRolls() if patrol_solver != null else PackedFloat32Array()
 	var gait_drives: PackedFloat32Array = patrol_solver.GetGaitDrives() if patrol_solver != null else PackedFloat32Array()
+	var cruise_speeds: PackedFloat32Array = patrol_solver.GetCruiseSpeeds() if patrol_solver != null else PackedFloat32Array()
 	var rest_factors: PackedFloat32Array = patrol_solver.GetRestFactors() if patrol_solver != null else PackedFloat32Array()
 
 	if is_instance_valid(water_particles) and step_dt > 0.0:
@@ -577,9 +661,10 @@ func _process(delta: float) -> void:
 			if adapter != null:
 				if step_dt > 0.0:
 					var obs_vel := vel if vel.length_squared() > 0.0001 else fwd * 0.002
-					adapter.observe(obs_vel, step_dt, bank, drive, float(entry.get("cruise_speed", 0.45)), rest_f)
+					var true_cruise: float = cruise_speeds[idx] if idx < cruise_speeds.size() else float(entry.get("cruise_speed", 0.45))
+					adapter.observe(obs_vel, step_dt, bank, drive, true_cruise, rest_f)
 				adapter.step(step_dt, 0.85)
-				entry.root.transform = Transform3D(adapter.orientation(), pos)
+				entry.root.transform = Transform3D(adapter.orientation(), adapter.carrier_position(pos))
 			else:
 				entry.controller.step(step_dt)
 				var right := fwd * float(entry.sign)
