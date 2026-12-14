@@ -45,7 +45,14 @@ var water_config: Dictionary = WaterProfile.DEFAULT.duplicate(true)
 var light_layer := 0
 var editing := false
 var tank_waterline_cache := 2.4
+var tank_full_wl_cache := 2.4
+var tank_sand_y_cache := 0.08
+var tank_height_cache := 2.5
+var tank_wave_amp_cache := 0.0
+var tank_box_cache := Rect2(-3.0, -1.5, 6.0, 3.0)
+var tank_bed_cache: Dictionary = {}
 var _water_surface_mats: Array[ShaderMaterial] = []
+var _glass_mats: Array[ShaderMaterial] = []
 var _fish_skim_ripples := PackedVector4Array()
 
 # Compatibility properties forwarded to modular sub-views
@@ -100,8 +107,9 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 		if is_instance_valid(lining_root):
 			lining_root.visible = false
 		return
+	var coverage := clampi(int(round(float(water_config.get("lining_coverage", 1)))), 0, 1)
 	var radii_sig: Variant = data.design.get("radii", [0.0, 0.0, 0.0, 0.0])
-	var geom_key := [box.position, box.size, height, radii_sig]
+	var geom_key := [box.position, box.size, height, radii_sig, coverage]
 	if not is_instance_valid(lining_root) or geom_key != lining_key:
 		if is_instance_valid(lining_root):
 			remove_child(lining_root)
@@ -115,9 +123,12 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 		var contour := Design.contour(data.design)
 		var inset_polys := Geometry2D.offset_polygon(contour, -0.018, Geometry2D.JOIN_MITER)
 		var lp: PackedVector2Array = inset_polys[0] if not inset_polys.is_empty() and inset_polys[0].size() >= 3 else contour
+		var back_r := 0.0
 		var front_r := 0.0
 		if radii_sig is Array and radii_sig.size() == 4:
+			back_r = maxf(float(radii_sig[0]), float(radii_sig[1]))
 			front_r = maxf(float(radii_sig[2]), float(radii_sig[3]))
+		var back_z := box.position.y + maxf(0.08, back_r + 0.02)
 		var front_z := box.end.y - maxf(0.08, front_r + 0.02)
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -126,10 +137,15 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 			var a := lp[i]
 			var b := lp[(i + 1) % n_pts]
 			var mid_z := (a.y + b.y) * 0.5
-			# Keep front viewing window and front rounded corners completely open; wrap back wall, back corners & side walls!
-			if mid_z >= front_z:
-				continue
-			# Inward-facing quad (cull_back hides it from outside isometric camera while showing smoothly from front/inside)
+			if coverage == 0:
+				# Back-only mode: cover ONLY the back (-Z) wall & back rounded corners, leaving left/right glass clear!
+				if mid_z > back_z:
+					continue
+			else:
+				# Three-sided mode: keep front viewing window & front rounded corners open; wrap back + left + right!
+				if mid_z >= front_z:
+					continue
+			# Inward-facing quad (cull_back hides it from outside isometric/rear views while showing cleanly from front/inside)
 			var v00 := Vector3(a.x, 0.01, a.y)
 			var v10 := Vector3(b.x, 0.01, b.y)
 			var v11 := Vector3(b.x, h, b.y)
@@ -150,20 +166,28 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 		lining_key = geom_key
 
 	lining_root.visible = true
-	var tint := WaterProfile.as_color(water_config.get("tint", WaterProfile.DEFAULT.tint), Color("2f829c"))
-	var deep := WaterProfile.as_color(water_config.get("deep_scatter", WaterProfile.DEFAULT.deep_scatter), Color("0b2a42"))
 	var glow := clampf(float(water_config.get("surface_glow", 1.0)), 0.4, 1.8)
 	var g_t := clampf((glow - 0.4) / 1.4, 0.0, 1.0)
 	var eff_gain := float(illum.gain)
 	var l_bright := clampf(float(water_config.get("lining_brightness", 1.0)) * clampf(0.015 + eff_gain * 0.985, 0.015, 2.8), 0.01, 3.2)
 	var l_vig := clampf(float(water_config.get("lining_vignette", 0.35)), 0.0, 1.0)
-	var upper := deep.lerp(tint, 0.72) * lerpf(0.80, 1.15, g_t)
-	var mid := deep.lerp(tint, 0.46) * lerpf(0.72, 1.04, g_t)
-	var lower := deep.lerp(tint, 0.24) * lerpf(0.62, 0.94, g_t)
-	if bool(illum.has_custom) and eff_gain > 0.02:
-		var avg_c: Color = illum.avg_color
-		upper = upper.lerp(upper * avg_c * 1.25, 0.35)
-		mid = mid.lerp(mid * avg_c * 1.15, 0.25)
+	var upper: Color
+	var mid: Color
+	var lower: Color
+	if bool(water_config.get("lining_custom_color", false)):
+		upper = WaterProfile.as_color(water_config.get("lining_top_color", WaterProfile.DEFAULT.lining_top_color), Color("1d74a8"))
+		lower = WaterProfile.as_color(water_config.get("lining_bottom_color", WaterProfile.DEFAULT.lining_bottom_color), Color("061c34"))
+		mid = lower.lerp(upper, 0.52)
+	else:
+		var tint := WaterProfile.as_color(water_config.get("tint", WaterProfile.DEFAULT.tint), Color("2f829c"))
+		var deep := WaterProfile.as_color(water_config.get("deep_scatter", WaterProfile.DEFAULT.deep_scatter), Color("0b2a42"))
+		upper = deep.lerp(tint, 0.72) * lerpf(0.80, 1.15, g_t)
+		mid = deep.lerp(tint, 0.46) * lerpf(0.72, 1.04, g_t)
+		lower = deep.lerp(tint, 0.24) * lerpf(0.62, 0.94, g_t)
+		if bool(illum.has_custom) and eff_gain > 0.02:
+			var avg_c: Color = illum.avg_color
+			upper = upper.lerp(upper * avg_c * 1.25, 0.35)
+			mid = mid.lerp(mid * avg_c * 1.15, 0.25)
 	lining_mat.set_shader_parameter("upper_color", upper)
 	lining_mat.set_shader_parameter("mid_color", mid)
 	lining_mat.set_shader_parameter("lower_color", lower)
@@ -171,11 +195,15 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 	lining_mat.set_shader_parameter("lining_vignette", l_vig)
 	lining_mat.set_shader_parameter("tank_height", height)
 	lining_mat.set_shader_parameter("waterline", wl)
+	lining_mat.set_shader_parameter("wave_amp_m", tank_wave_amp_cache)
+	lining_mat.set_shader_parameter("surface_ripple", float(water_config.get("ripple", WaterProfile.DEFAULT.ripple)))
+	lining_mat.set_shader_parameter("full_height_backing", bool(water_config.get("lining_custom_color", false)))
 	lining_mat.set_shader_parameter("half_xz", Vector2(maxf(box.size.x * 0.5, 0.2), maxf(box.size.y * 0.5, 0.2)))
 	lining_mat.set_shader_parameter("tank_origin_world", global_position if is_inside_tree() else Vector3.ZERO)
 
 func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float, bed_y: float) -> void:
 	_water_surface_mats.clear()
+	_glass_mats.clear()
 	var parent_mesh := get_parent() as MeshInstance3D
 	if parent_mesh == null or parent_mesh.mesh == null:
 		return
@@ -186,9 +214,12 @@ func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float,
 		if sm == null:
 			continue
 		if sm.shader == finished_cls.GLASS_SHADER:
-			finished_cls.apply_glass_water_params(sm, water_config, wl, bed_y, ceil_bright)
+			finished_cls.apply_glass_water_params(sm, water_config, wl, bed_y, ceil_bright, tank_height_cache)
+			sm.set_shader_parameter("wave_clock", water_clock)
 			if bool(sm.get_shader_parameter("water")):
 				_water_surface_mats.append(sm)
+			else:
+				_glass_mats.append(sm)
 		elif sm.shader == finished_cls.SUBSTRATE_WET_SHADER:
 			finished_cls.apply_substrate_water_params(sm, water_config, wl)
 
@@ -212,13 +243,20 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 	var box := Interior.bounds(data.design)
 	var path := Design.contour(data.design)
 	var height: float = data.design.height
-	var wl := Interior.waterline(height)
-	var sand_y := float(bed.depth_cm) * .01
+	var full_wl := Interior.waterline(height)
+	var wl := Interior.effective_waterline(height, bed)
+	var sand_y := 0.04 if str(bed.get("substrate", "fine_sand")) == "bare" else float(bed.depth_cm) * .01
 	var half_xz := Vector2(maxf(box.size.x * .5, 0.5), maxf(box.size.y * .5, 0.5))
 	tank_waterline_cache = wl
+	tank_full_wl_cache = full_wl
+	tank_sand_y_cache = sand_y
+	tank_height_cache = height
+	tank_box_cache = box
+	tank_bed_cache = bed
 
 	water_config = WaterProfile.from_shell_interior(bed)
 	water_speed = clampf(float(water_config.get("current_speed", 1.0)), 0.2, 2.5)
+	tank_wave_amp_cache = WaterProfile.wave_amp_meters(water_config, wl, height)
 	var surf_glow := clampf(float(water_config.get("surface_glow", 1.0)), 0.4, 1.8)
 
 	# 1. Lighting sub-view (default skylight or 0..6 custom lamps + spill)
@@ -252,25 +290,32 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 	bubble_view.sync(raw_bubbles, raw_fx, box, sand_y, wl, editing)
 	_update_surface_ripples()
 
-	# 5. Fish underwater optics & C# patrol solver
+	# 5. Fish underwater optics & C# patrol solver (strictly clamped below effective waterline)
 	var bed_top := sand_y
 	for h in bed.get("heights", []):
-		bed_top = maxf(bed_top, sand_y + h * wl)
+		bed_top = maxf(bed_top, sand_y + float(h) * full_wl)
 	for entry in swimmers:
 		var p := box.position + box.size * Vector2(entry.item.u, entry.item.v)
-		entry.center = Vector3(p.x, lerpf(bed_top, wl, .54), p.y)
+		var local_fy := Interior.floor_y(Vector2(entry.item.u, entry.item.v), bed, height)
+		var d_m := float(entry.get("dorsal_m", entry.length * 0.14))
+		var v_m := float(entry.get("ventral_m", entry.length * 0.11))
+		var safe_max_y := wl - d_m - 0.025
+		var safe_min_y := local_fy + v_m + 0.015
+		var spawn_y := lerpf(minf(bed_top, safe_max_y), safe_max_y, 0.54) if safe_min_y <= safe_max_y else lerpf(local_fy, wl, 0.50)
+		entry.center = Vector3(p.x, clampf(spawn_y, minf(safe_min_y, safe_max_y), maxf(safe_min_y, safe_max_y)), p.y)
 		entry.radius = minf(Interior.clearance(p, path) - entry.length * .61, entry.length * 1.4)
 		if entry.has("optics"):
 			FishOptics.sync_tank_water(entry.optics, water_config, wl, sand_y, water_clock, global_position, half_xz, Color("d8d0b8"), eff_gain)
 
-	_sync_patrol(path, box, bed, route, wl, sand_y)
+	var patrol_wl := maxf(sand_y + 0.15, wl - tank_wave_amp_cache * 0.65)
+	_sync_patrol(path, box, bed, route, patrol_wl, full_wl, sand_y)
 
-	var active: bool = (not swimmers.is_empty()) or (is_instance_valid(water_particles) and water_particles.visible) or bool(lighting_view.has_active_spill()) or (is_instance_valid(lining_root) and lining_root.visible)
+	var active: bool = bool(water_config.get("enabled", true)) or (not swimmers.is_empty()) or (is_instance_valid(water_particles) and water_particles.visible) or bool(lighting_view.has_active_spill()) or (is_instance_valid(lining_root) and lining_root.visible)
 	set_process(active)
 	if active:
 		_process(0.0)
 
-func _sync_patrol(path: PackedVector2Array, box: Rect2, bed: Dictionary, route: Dictionary, wl: float, sand_y: float) -> void:
+func _sync_patrol(path: PackedVector2Array, box: Rect2, bed: Dictionary, route: Dictionary, wl: float, full_wl: float, sand_y: float) -> void:
 	if swimmers.is_empty():
 		if patrol_solver != null:
 			patrol_solver.ClearFish()
@@ -279,9 +324,11 @@ func _sync_patrol(path: PackedVector2Array, box: Rect2, bed: Dictionary, route: 
 	if patrol_solver == null:
 		patrol_solver = PatrolSolver.new()
 
+	# Scale terrain fractions by full_wl / wl so FishPatrolSolver.FloorY matches physical dunes at any water_level.
+	var height_scale := full_wl / maxf(wl, 0.2)
 	var packed_heights := PackedFloat32Array()
 	for h in bed.get("heights", []):
-		packed_heights.append(float(h))
+		packed_heights.append(clampf(float(h) * height_scale, -1.0, 1.0))
 	patrol_solver.ConfigureTank(path, wl, sand_y, str(bed.get("substrate", "")) == "bare", packed_heights, Interior.GRID, box)
 
 	var seg_list: Array = []
@@ -417,7 +464,7 @@ func make_fish(item: Dictionary, index: int) -> Dictionary:
 	for mesh: MeshInstance3D in rig.model.find_children("*", "MeshInstance3D", true, false):
 		mesh.layers = light_layer | 1
 	var trans_on := bool(water_config.get("fish_translucency", true))
-	var ventral_m := _measure_ventral_m(rig, length_m)
+	var v_ext := _measure_vertical_extents(rig, length_m)
 	var adapter := MotionAdapter.new()
 	var init_dir := Vector3(cos(phase), 0.0, sin(phase))
 	var adapter_ok := bool(adapter.configure(rig.controller, init_dir).get("ok", false))
@@ -427,7 +474,8 @@ func make_fish(item: Dictionary, index: int) -> Dictionary:
 		"controller": rig.controller,
 		"adapter": adapter if adapter_ok else null,
 		"length": length_m,
-		"ventral_m": ventral_m,
+		"ventral_m": v_ext.x,
+		"dorsal_m": v_ext.y,
 		"sign": rig.profile.head_sign,
 		"phase": phase,
 		"cruise_speed": 0.45,
@@ -436,21 +484,50 @@ func make_fish(item: Dictionary, index: int) -> Dictionary:
 		"optics": FishOptics.wrap_model(rig.model, item.id, 3.0, 0.05, trans_on),
 	}
 
-static func _measure_ventral_m(rig: Dictionary, length_m: float) -> float:
+static func _measure_vertical_extents(rig: Dictionary, length_m: float) -> Vector2:
+	# Returns Vector2(ventral_m, dorsal_m) measured directly from the 3D fish AABB relative to carrier origin.
 	var min_y := INF
+	var max_y := -INF
 	var inv_carrier: Transform3D = rig.carrier.global_transform.affine_inverse()
 	for m: MeshInstance3D in rig.model.find_children("*", "MeshInstance3D", true, false):
 		var a: AABB = (inv_carrier * m.global_transform) * m.get_aabb()
 		min_y = minf(min_y, a.position.y)
-	if not is_finite(min_y) or min_y >= 0.0:
-		return maxf(0.025, length_m * 0.11)
-	return clampf(-min_y * 0.94, 0.02, length_m * 0.35)
+		max_y = maxf(max_y, a.end.y)
+	var ventral_m := maxf(0.025, length_m * 0.11) if (not is_finite(min_y) or min_y >= 0.0) else clampf(-min_y * 0.96, 0.02, length_m * 0.36)
+	var dorsal_m := maxf(0.035, length_m * 0.16) if (not is_finite(max_y) or max_y <= 0.0) else clampf(max_y * 1.06, 0.03, length_m * 0.45)
+	return Vector2(ventral_m, dorsal_m)
+
+func _clamp_fish_in_water(pos: Vector3, entry: Dictionary) -> Vector3:
+	var wl := tank_waterline_cache
+	var fy := tank_sand_y_cache
+	if not tank_bed_cache.is_empty() and tank_box_cache.size.x > 0.05 and tank_box_cache.size.y > 0.05:
+		var uv := Vector2(
+			clampf((pos.x - tank_box_cache.position.x) / tank_box_cache.size.x, 0.0, 1.0),
+			clampf((pos.z - tank_box_cache.position.y) / tank_box_cache.size.y, 0.0, 1.0)
+		)
+		fy = Interior.floor_y(uv, tank_bed_cache, tank_height_cache)
+	var v_m := float(entry.get("ventral_m", float(entry.length) * 0.11))
+	var d_m := float(entry.get("dorsal_m", float(entry.length) * 0.16))
+	var wave_trough := tank_wave_amp_cache * 0.65
+	var max_y := wl - wave_trough - d_m - 0.045
+	var min_y := fy + v_m + 0.015
+	if min_y > max_y:
+		pos.y = lerpf(minf(fy, wl - wave_trough - 0.03), wl - wave_trough - 0.02, 0.48)
+	else:
+		pos.y = clampf(pos.y, min_y, max_y)
+	return pos
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	elapsed += delta
 	water_clock += minf(delta, 0.05) * water_speed
+	for sm in _water_surface_mats:
+		if sm != null:
+			sm.set_shader_parameter("wave_clock", water_clock)
+	for gm in _glass_mats:
+		if gm != null:
+			gm.set_shader_parameter("wave_clock", water_clock)
 	if is_instance_valid(water_particles):
 		water_particles.advance(delta)
 	if is_instance_valid(lining_root) and lining_root.visible and lining_mat != null:
@@ -483,12 +560,19 @@ func _process(delta: float) -> void:
 			FishOptics.set_tank_origin(entry.optics, global_position)
 		var idx := int(entry.get("patrol_index", -1))
 		if idx >= 0 and idx < positions.size():
-			var pos := positions[idx]
+			var pos := _clamp_fish_in_water(positions[idx], entry)
 			var vel := velocities[idx]
 			var fwd := forwards[idx]
 			var bank := bank_rolls[idx]
 			var drive := gait_drives[idx]
 			var rest_f := rest_factors[idx] if idx < rest_factors.size() else 0.0
+			# Flatten upward pitch whenever fish approaches the lowered water surface so dorsal/nose stay underwater
+			var top_limit := tank_waterline_cache - tank_wave_amp_cache * 0.65 - float(entry.get("dorsal_m", float(entry.length) * 0.14)) - 0.055
+			if pos.y >= top_limit and vel.y > 0.0:
+				vel.y = 0.0
+				fwd.y = minf(fwd.y, 0.0)
+				if fwd.length_squared() > 0.0001:
+					fwd = fwd.normalized()
 			var adapter = entry.get("adapter")
 			if adapter != null:
 				if step_dt > 0.0:

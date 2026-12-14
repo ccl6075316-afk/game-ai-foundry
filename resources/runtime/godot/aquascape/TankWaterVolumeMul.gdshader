@@ -100,7 +100,19 @@ void fragment() {
 		}
 		covered = true;
 
-		// Universal zero-thickness porous wetness for submerged rocks/reefs/props right up to the glass wall (wet_len ≈ 0).
+		// Shared optical parameters for both first-leg downward depth absorption and second-leg view ray absorption.
+		vec4 optics = water_optics[i];
+		vec4 tint = water_color[i];
+		vec3 shallow_scatter = tint.rgb;
+		float absorption_strength = max(tint.a, 0.0);
+		float visibility_m = max(optics.x, 0.5);
+		vec3 extinction_rgb = (water_extinction[i].x + water_extinction[i].y + water_extinction[i].z) > 0.01
+			? water_extinction[i].rgb
+			: mix(vec3(1.85, 0.85, 1.15), vec3(2.95, 1.02, 0.52), clamp((shallow_scatter.b - shallow_scatter.r) * 1.6 + 0.5, 0.0, 1.0));
+		float meniscus_strength = water_extinction[i].a;
+		vec3 ext = extinction_rgb * (1.0 / visibility_m) * absorption_strength;
+
+		// 1) Universal zero-thickness porous wetness for submerged rocks/reefs/props right up to the glass wall (wet_len ≈ 0).
 		float wetness_amt = clamp(water_contact[i].x, 0.0, 1.0);
 		if (hit_inside && wetness_amt > 0.005) {
 			float sub_wet = smoothstep(dynamic_top_m + 0.045, dynamic_top_m - 0.02, hit_m.y) * wetness_amt;
@@ -108,18 +120,20 @@ void fragment() {
 			total_trans *= porous_mul;
 		}
 
-		if (wet_len >= 0.0005) {
-			vec4 optics = water_optics[i];
-			vec4 tint = water_color[i];
-			vec3 shallow_scatter = tint.rgb;
-			float absorption_strength = max(tint.a, 0.0);
-			float visibility_m = max(optics.x, 0.5);
-			vec3 extinction_rgb = (water_extinction[i].x + water_extinction[i].y + water_extinction[i].z) > 0.01
-				? water_extinction[i].rgb
-				: mix(vec3(1.85, 0.85, 1.15), vec3(2.95, 1.02, 0.52), clamp((shallow_scatter.b - shallow_scatter.r) * 1.6 + 0.5, 0.0, 1.0));
-			float meniscus_strength = water_extinction[i].a;
+		// 2) First-leg downward water-depth spectral absorption (sunlight travels from top surface down to sand/fish):
+		// Even at wet_len ≈ 0mm right behind the front glass, bottom sand & rocks sit under meters of water
+		// so they naturally soak up chromatic water light without adding any fog or darkening the dominant channel!
+		if (hit_inside && absorption_strength > 0.001) {
+			float depth_below = max(0.0, dynamic_top_m - hit_m.y);
+			float eff_depth = depth_below / (1.0 + depth_below * 0.06);
+			float min_e = min(ext.r, min(ext.g, ext.b));
+			vec3 ext_chroma = ext - vec3(min_e);
+			vec3 ext_down = ext_chroma * 0.92 + vec3(min_e) * 0.35;
+			total_trans *= exp(-ext_down * eff_depth);
+		}
 
-			vec3 ext = extinction_rgb * (1.0 / visibility_m) * absorption_strength;
+		// 3) Second-leg view-ray spectral absorption (hit -> camera through water)
+		if (wet_len >= 0.0005) {
 			total_trans *= exp(-ext * wet_len);
 
 			// Legacy front-wall meniscus only when tank glass shader does not own the 360-deg meniscus.

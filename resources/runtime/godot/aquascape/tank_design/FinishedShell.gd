@@ -15,6 +15,8 @@ const GLASS_SHADER := preload("ShellGlass.gdshader")
 const SUBSTRATE_WET_SHADER := preload("res://scripts/aquarium/water_shaders/ShellSubstrateWet.gdshader")
 const DEFAULT_BED = {"substrate": "fine_sand", "depth_cm": 5}
 static var finishes := {}
+static var _water_grid_path := PackedVector2Array()
+static var _water_grid_verts := PackedVector2Array()
 
 static func valid_interior(value: Variant) -> bool:
 	return value is Dictionary and value.get("substrate") is String and BEDS.has(value.substrate) and Design.number(value.get("depth_cm")) and value.depth_cm >= 0 and value.depth_cm <= 20 and (value.substrate != "bare" or (value.depth_cm == 0 and value.get("heights", []).is_empty())) and Interior.valid(value)
@@ -27,10 +29,11 @@ static func apply_substrate_water_params(mat: ShaderMaterial, water_cfg: Diction
 	mat.set_shader_parameter("wetness", clampf(float(water_cfg.get("wetness", WaterProfile.DEFAULT.wetness)), 0.0, 1.0))
 	mat.set_shader_parameter("wet_tint", WaterProfile.as_color(water_cfg.get("tint", WaterProfile.DEFAULT.tint)))
 
-static func apply_glass_water_params(mat: ShaderMaterial, water_cfg: Dictionary, waterline_y: float, bed_y: float, surf_bright: float = -1.0) -> void:
+static func apply_glass_water_params(mat: ShaderMaterial, water_cfg: Dictionary, waterline_y: float, bed_y: float, surf_bright: float = -1.0, tank_height: float = -1.0) -> void:
 	if mat == null or mat.shader != GLASS_SHADER:
 		return
 	var bright := surf_bright if surf_bright >= 0.0 else clampf(float(water_cfg.get("surface_glow", 1.0)), 0.03, 2.2)
+	var wave_amp_m := WaterProfile.wave_amp_meters(water_cfg, waterline_y, tank_height)
 	mat.set_shader_parameter("shallow_tint", WaterProfile.as_color(water_cfg.get("tint", WaterProfile.DEFAULT.tint)))
 	mat.set_shader_parameter("deep_tint", WaterProfile.as_color(water_cfg.get("deep_scatter", WaterProfile.DEFAULT.deep_scatter)))
 	mat.set_shader_parameter("highlight_tint", WaterProfile.as_color(water_cfg.get("shaft_color", WaterProfile.DEFAULT.shaft_color)))
@@ -41,7 +44,9 @@ static func apply_glass_water_params(mat: ShaderMaterial, water_cfg: Dictionary,
 	mat.set_shader_parameter("surface_brightness", bright)
 	mat.set_shader_parameter("water_enabled", bool(water_cfg.get("enabled", true)))
 	mat.set_shader_parameter("waterline_y", waterline_y)
+	mat.set_shader_parameter("tank_height", tank_height)
 	mat.set_shader_parameter("bed_y", bed_y)
+	mat.set_shader_parameter("wave_amp_m", wave_amp_m)
 	mat.set_shader_parameter("meniscus_strength", clampf(float(water_cfg.get("meniscus_strength", WaterProfile.DEFAULT.meniscus_strength)), 0.0, 1.0))
 	mat.set_shader_parameter("glass_style", float(clampi(int(round(float(water_cfg.get("glass_style", WaterProfile.DEFAULT.glass_style)))), 0, 3)))
 	mat.set_shader_parameter("glass_refraction", clampf(float(water_cfg.get("glass_refraction", WaterProfile.DEFAULT.glass_refraction)), 0.0, 1.0))
@@ -94,6 +99,30 @@ static func cap(mesh: ImmediateMesh, path: PackedVector2Array, triangles: Packed
 		face_vertex(mesh, path[i], y, Vector3.UP)
 	mesh.surface_end()
 
+static func water_cap_grid(mesh: ImmediateMesh, path: PackedVector2Array, box: Rect2, y: float, material: Material) -> void:
+	# Subdivided contour-clipped grid (~0.42m cells) so 3D rolling waves smoothly deform the entire water surface & front waterline!
+	if path != _water_grid_path:
+		var verts := PackedVector2Array()
+		var nx := clampi(ceili(box.size.x / 0.42), 14, 36)
+		var nz := clampi(ceili(box.size.y / 0.42), 10, 24)
+		var step := Vector2(box.size.x / float(nx), box.size.y / float(nz))
+		for z in nz:
+			for x in nx:
+				var p := box.position + Vector2(float(x) * step.x, float(z) * step.y)
+				var tile := PackedVector2Array([p, p + Vector2(step.x, 0.0), p + step, p + Vector2(0.0, step.y)])
+				for poly in Geometry2D.intersect_polygons(path, tile):
+					for j in Geometry2D.triangulate_polygon(poly):
+						verts.append(poly[j])
+		if verts.is_empty():
+			for j in Geometry2D.triangulate_polygon(path):
+				verts.append(path[j])
+		_water_grid_path = path
+		_water_grid_verts = verts
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
+	for p in _water_grid_verts:
+		face_vertex(mesh, p, y, Vector3.UP)
+	mesh.surface_end()
+
 static func band(mesh: ImmediateMesh, path: PackedVector2Array, low: float, high: float, material: Material) -> void:
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
 	var n_pts := path.size()
@@ -123,7 +152,7 @@ static func build(data: Dictionary) -> ImmediateMesh:
 	var height: float = data.design.height
 	var interior: Dictionary = data.get("interior", DEFAULT_BED)
 	var bed_y := 0.04 if interior.substrate == "bare" else float(interior.depth_cm) * 0.01
-	var wl := Interior.waterline(height)
+	var wl := Interior.effective_waterline(height, interior)
 	var water_cfg: Dictionary = WaterProfile.from_shell_interior(interior)
 
 	var bed_mat: Material = paint(interior.substrate).duplicate()
@@ -160,12 +189,12 @@ static func build(data: Dictionary) -> ImmediateMesh:
 	route_points.resize(12)
 	glass.set_shader_parameter("passage_count", count)
 	glass.set_shader_parameter("passage_points", route_points)
-	apply_glass_water_params(glass, water_cfg, wl, bed_y)
+	apply_glass_water_params(glass, water_cfg, wl, bed_y, -1.0, height)
 	band(mesh, path, base_rim, height, glass)
 
 	if water_cfg.get("enabled", true):
 		var water_cap: ShaderMaterial = paint("water").duplicate()
-		apply_glass_water_params(water_cap, water_cfg, wl, bed_y)
-		cap(mesh, path, triangles, wl, water_cap)
+		apply_glass_water_params(water_cap, water_cfg, wl, bed_y, -1.0, height)
+		water_cap_grid(mesh, path, Interior.bounds(data.design), wl, water_cap)
 	band(mesh, path, height - 0.018, height, paint("rim"))
 	return mesh

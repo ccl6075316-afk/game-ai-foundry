@@ -80,6 +80,14 @@ static func clearance(p: Vector2,path: PackedVector2Array) -> float:
 static func waterline(height: float) -> float:
     return height-minf(.09,height*.05)
 
+static func effective_waterline(height: float, bed: Dictionary) -> float:
+    var full_wl := waterline(height)
+    var wcfg := WaterProfile.from_shell_interior(bed)
+    var level := clampf(float(wcfg.get("water_level", 1.0)), 0.25, 1.0)
+    var base_y := 0.04 if str(bed.get("substrate", "fine_sand")) == "bare" else float(bed.get("depth_cm", 5.0)) * 0.01
+    var min_wl := minf(full_wl, maxf(base_y + 0.14, 0.22))
+    return clampf(full_wl * level, min_wl, full_wl)
+
 static func floor_y(uv: Vector2, bed: Dictionary, height: float) -> float:
     if bed.substrate=="bare":return .04
     var base := float(bed.depth_cm)*.01
@@ -95,7 +103,7 @@ static func floor_y(uv: Vector2, bed: Dictionary, height: float) -> float:
 
 static func prop_anchor_y(id: String, uv: Vector2, bed: Dictionary, height: float, basis: Basis, local_bounds: AABB) -> float:
     if assets()[id].get("placement_anchor") in ["water_surface", "top_hang"]:
-        return waterline(height) - .004 - (Transform3D(basis, Vector3.ZERO) * local_bounds).end.y
+        return effective_waterline(height, bed) - .004 - (Transform3D(basis, Vector3.ZERO) * local_bounds).end.y
     return floor_y(uv,bed,height)
 
 static func prop_pose(item: Dictionary,box: Rect2,path: PackedVector2Array,bed: Dictionary,height: float,local_bounds: AABB) -> Transform3D:

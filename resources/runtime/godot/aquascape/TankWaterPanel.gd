@@ -14,11 +14,14 @@ var preset_buttons: Array[Button] = []
 var surface_buttons: Array[Button] = []
 var clarity_buttons: Array[Button] = []
 var glass_buttons: Array[Button] = []
+var lining_coverage_buttons: Array[Button] = []
+var lining_style_buttons: Array[Button] = []
 var lighting_buttons: Array[Button] = []
 var preset_picker: OptionButton
 var enabled_box: CheckBox
 var translucency_box: CheckBox
 var back_lining_box: CheckBox
+var lining_custom_box: CheckBox
 var tint_button: ColorPickerButton
 var advanced_toggle: Button
 var advanced_box: VBoxContainer
@@ -28,6 +31,7 @@ var current_preset_index := 1
 var syncing := false
 
 const SLIDER_META := {
+	"water_level": {"caption": "缸内水位高度", "step": 0.01, "fmt": "pct"},
 	"visibility_m": {"caption": "能见度（米）", "step": 0.5, "fmt": "m"},
 	"strength": {"caption": "水体清澈蓝染（吸收）", "step": 0.01, "fmt": "pct"},
 	"scatter_fog": {"caption": "水中散射雾感", "step": 0.01, "fmt": "pct"},
@@ -269,6 +273,36 @@ func _ready() -> void:
 		clarity_row.add_child(cbtn)
 		clarity_buttons.append(cbtn)
 
+	# --- 单面镜背板包覆（3 档：无背板 / 仅后背板 / 三面包覆） ---
+	var cov_heading := Label.new()
+	cov_heading.text = "单面镜背板（%d 档）" % Profile.LINING_COVERAGES.size()
+	cov_heading.add_theme_font_size_override("font_size", 13)
+	list.add_child(cov_heading)
+
+	var cov_row := HBoxContainer.new()
+	cov_row.add_theme_constant_override("separation", 4)
+	list.add_child(cov_row)
+	lining_coverage_buttons.clear()
+	for i in Profile.LINING_COVERAGES.size():
+		var lc: Dictionary = Profile.LINING_COVERAGES[i]
+		var lbtn := Button.new()
+		lbtn.text = lc.name
+		lbtn.tooltip_text = lc.label
+		lbtn.toggle_mode = true
+		lbtn.focus_mode = Control.FOCUS_NONE
+		lbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbtn.add_theme_font_size_override("font_size", 11)
+		lbtn.pressed.connect(func():
+			if syncing:
+				return
+			_highlight_lining_coverage_buttons(i)
+			interaction_started.emit()
+			changed.emit("back_lining", bool(lc.back_lining))
+			changed.emit("lining_coverage", int(lc.lining_coverage))
+			interaction_ended.emit())
+		cov_row.add_child(lbtn)
+		lining_coverage_buttons.append(lbtn)
+
 	# --- 缸壁玻璃材质（4 档一键切换：超白无色 / 标准水族 / 厚亚克力 / 极简通透） ---
 	var glass_heading := Label.new()
 	glass_heading.text = "缸壁材质（%d 档）" % Profile.GLASS_STYLES.size()
@@ -301,8 +335,8 @@ func _ready() -> void:
 		glass_row.add_child(gbtn)
 		glass_buttons.append(gbtn)
 
-	# --- 高频滑条（吸收蓝染、散射雾感与水下浸润独立可调） ---
-	for key in ["visibility_m", "strength", "scatter_fog", "wetness", "shaft_strength", "caustics"]:
+	# --- 高频滑条（水位高度、吸收蓝染、散射雾感与水下浸润独立可调） ---
+	for key in ["water_level", "visibility_m", "strength", "scatter_fog", "wetness", "shaft_strength", "caustics"]:
 		_add_slider(list, key)
 
 	# --- 折叠区：水体高级微调（仅纯水体光学，不与上方灯光重复） ---
@@ -357,6 +391,57 @@ func _ready() -> void:
 
 	# 4. 背板、外溢光与鱼体光学
 	_add_group_header(advanced_box, "背板与鱼体光学")
+	var lstyle_row := HBoxContainer.new()
+	lstyle_row.add_theme_constant_override("separation", 4)
+	advanced_box.add_child(lstyle_row)
+	lining_style_buttons.clear()
+	for i in Profile.LINING_STYLE_PRESETS.size():
+		var ls: Dictionary = Profile.LINING_STYLE_PRESETS[i]
+		var sbtn := Button.new()
+		sbtn.text = ls.name
+		sbtn.tooltip_text = ls.label
+		sbtn.toggle_mode = true
+		sbtn.focus_mode = Control.FOCUS_NONE
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sbtn.add_theme_font_size_override("font_size", 11)
+		sbtn.pressed.connect(func():
+			if syncing:
+				return
+			_highlight_lining_style_buttons(i)
+			interaction_started.emit()
+			var use_custom := bool(ls.lining_custom_color)
+			if use_custom:
+				changed.emit("back_lining", true)
+			changed.emit("lining_custom_color", use_custom)
+			for ck in ["lining_top_color", "lining_bottom_color", "lining_brightness", "lining_vignette"]:
+				if ls.has(ck):
+					changed.emit(ck, ls[ck])
+			interaction_ended.emit())
+		lstyle_row.add_child(sbtn)
+		lining_style_buttons.append(sbtn)
+
+	lining_custom_box = CheckBox.new()
+	lining_custom_box.text = "背板使用独立自定义配色"
+	lining_custom_box.tooltip_text = "关闭时自动跟随水体颜色与缸顶灯色；开启后使用下方顶部/底部自定义取色"
+	lining_custom_box.focus_mode = Control.FOCUS_NONE
+	lining_custom_box.add_theme_font_size_override("font_size", 12)
+	lining_custom_box.toggled.connect(func(v: bool):
+		if not syncing:
+			interaction_started.emit()
+			if v:
+				changed.emit("back_lining", true)
+			changed.emit("lining_custom_color", v)
+			interaction_ended.emit())
+	advanced_box.add_child(lining_custom_box)
+
+	var top_picker := _add_color_row(advanced_box, "lining_top_color", "背板顶部色")
+	var bot_picker := _add_color_row(advanced_box, "lining_bottom_color", "背板底部色")
+	for lp: ColorPickerButton in [top_picker, bot_picker]:
+		lp.color_changed.connect(func(_c: Color):
+			if not syncing:
+				changed.emit("back_lining", true)
+				changed.emit("lining_custom_color", true))
+
 	_add_slider(advanced_box, "lining_brightness")
 	_add_slider(advanced_box, "lining_vignette")
 	_add_slider(advanced_box, "gallery_spill")
@@ -465,6 +550,30 @@ func _highlight_glass_buttons(active_style: int) -> void:
 	for i in glass_buttons.size():
 		glass_buttons[i].set_pressed_no_signal(i == active_style)
 
+func _highlight_lining_coverage_buttons(active_idx: int) -> void:
+	for i in lining_coverage_buttons.size():
+		lining_coverage_buttons[i].set_pressed_no_signal(i == active_idx)
+
+func _highlight_lining_style_buttons(active_idx: int) -> void:
+	for i in lining_style_buttons.size():
+		lining_style_buttons[i].set_pressed_no_signal(i == active_idx)
+
+func _match_lining_coverage(cfg: Dictionary) -> int:
+	if not bool(cfg.get("back_lining", false)):
+		return 0
+	return 1 if clampi(int(round(float(cfg.get("lining_coverage", 1)))), 0, 1) == 0 else 2
+
+func _match_lining_style(cfg: Dictionary) -> int:
+	if not bool(cfg.get("lining_custom_color", false)):
+		return 0
+	var top_hex := str(cfg.get("lining_top_color", "")).to_lower()
+	var bot_hex := str(cfg.get("lining_bottom_color", "")).to_lower()
+	for i in range(1, Profile.LINING_STYLE_PRESETS.size()):
+		var ls: Dictionary = Profile.LINING_STYLE_PRESETS[i]
+		if top_hex == str(ls.get("lining_top_color", "")).to_lower() and bot_hex == str(ls.get("lining_bottom_color", "")).to_lower():
+			return i
+	return -1
+
 func _highlight_lighting_buttons(active_mode: int) -> void:
 	for i in lighting_buttons.size():
 		lighting_buttons[i].set_pressed_no_signal(i == active_mode)
@@ -513,6 +622,8 @@ func bind(config: Dictionary, tank_name: String = "") -> void:
 	translucency_box.set_pressed_no_signal(bool(cfg.fish_translucency))
 	if is_instance_valid(back_lining_box):
 		back_lining_box.set_pressed_no_signal(bool(cfg.back_lining))
+	if is_instance_valid(lining_custom_box):
+		lining_custom_box.set_pressed_no_signal(bool(cfg.get("lining_custom_color", false)))
 	for key in color_buttons:
 		(color_buttons[key] as ColorPickerButton).color = Color(str(cfg[key]))
 	for key in sliders:
@@ -529,5 +640,7 @@ func bind(config: Dictionary, tank_name: String = "") -> void:
 	_highlight_surface_buttons(_match_surface_preset(cfg))
 	_highlight_clarity_buttons(_match_clarity_preset(cfg))
 	_highlight_glass_buttons(clampi(int(round(float(cfg.get("glass_style", 1)))), 0, 3))
+	_highlight_lining_coverage_buttons(_match_lining_coverage(cfg))
+	_highlight_lining_style_buttons(_match_lining_style(cfg))
 	_highlight_lighting_buttons(clampi(int(round(float(cfg.get("lighting_mode", 0)))), 0, 2))
 	syncing = false

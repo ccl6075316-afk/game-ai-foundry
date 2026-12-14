@@ -12,8 +12,11 @@ uniform float surface_wave = 0.22;
 uniform float surface_reflection = 0.16;
 uniform float surface_brightness = 1.0;
 uniform bool water_enabled = true;
-uniform float waterline_y = 2.4;
+uniform float waterline_y = -1.0;
+uniform float tank_height = -1.0;
 uniform float bed_y = 0.08;
+uniform float wave_amp_m = 0.04;
+uniform float wave_clock = -1.0;
 uniform float meniscus_strength = 0.55;
 uniform float glass_style = 1.0;
 uniform float glass_refraction = 0.38;
@@ -29,9 +32,44 @@ uniform vec4 ripple_events[16];
 varying vec3 local_position;
 varying vec3 world_position;
 
+float waterline_wave_dy(vec2 xz_m, float t, float amp_m, float ripple_amt) {
+    if (amp_m <= 0.0005) {
+        return 0.0;
+    }
+    float w1 = sin(dot(xz_m, vec2(1.42, 0.58)) + t * 1.85) * 0.46;
+    float w2 = sin(dot(xz_m, vec2(-0.85, 1.82)) + t * 2.35 + 1.4) * 0.30;
+    float w3 = sin(dot(xz_m, vec2(2.35, -1.55)) - t * 2.80 + 2.9) * 0.16;
+    float w4 = cos(dot(xz_m, vec2(-3.10, -2.40)) + t * 3.40 + 0.7) * 0.08;
+    float dy = (w1 + w2 + w3 + w4) * amp_m;
+    dy += sin(xz_m.x * 6.5 + t * 2.1) * cos(xz_m.y * 5.8 - t * 1.7) * amp_m * clamp(ripple_amt, 0.0, 1.0) * 0.22;
+    return dy;
+}
+
+vec2 waterline_wave_slope(vec2 xz_m, float t, float amp_m) {
+    if (amp_m <= 0.0005) {
+        return vec2(0.0);
+    }
+    vec2 g = cos(dot(xz_m, vec2(1.42, 0.58)) + t * 1.85) * vec2(1.42, 0.58) * 0.46;
+    g += cos(dot(xz_m, vec2(-0.85, 1.82)) + t * 2.35 + 1.4) * vec2(-0.85, 1.82) * 0.30;
+    g += cos(dot(xz_m, vec2(2.35, -1.55)) - t * 2.80 + 2.9) * vec2(2.35, -1.55) * 0.16;
+    g -= sin(dot(xz_m, vec2(-3.10, -2.40)) + t * 3.40 + 0.7) * vec2(-3.10, -2.40) * 0.08;
+    return g * amp_m;
+}
+
 void vertex() {
-    local_position = VERTEX;
-    world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    vec3 v = VERTEX;
+    if (water) {
+        float base_y = waterline_y > 0.0 ? waterline_y : v.y;
+        float t = wave_clock >= 0.0 ? wave_clock : TIME * surface_speed;
+        float eff_amp = water_enabled ? max(wave_amp_m, 0.0) : 0.0;
+        vec2 local_xz = v.xz;
+        float dy = waterline_wave_dy(local_xz, t, eff_amp, surface_ripple);
+        float max_top = tank_height > 0.0 ? (tank_height - 0.018) : (base_y + eff_amp * 1.3);
+        v.y = clamp(base_y + dy, bed_y + 0.04, max(bed_y + 0.05, max_top));
+        VERTEX = v;
+    }
+    local_position = v;
+    world_position = (MODEL_MATRIX * vec4(v, 1.0)).xyz;
 }
 
 // Sample dual counter-scrolling non-integer-scaled 2D FFT normal map + PZ2 distance anti-tiling + dynamic ripple rings.
@@ -108,14 +146,15 @@ void fragment() {
         vec3 view_dir = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
         float cam_dist = length(CAMERA_POSITION_WORLD - world_position);
         bool looking_from_below = view_dir.y < -0.005;
-        float t = TIME * surface_speed;
+        float t = wave_clock >= 0.0 ? wave_clock : TIME * surface_speed;
+        vec2 geo_slope = waterline_wave_slope(local_position.xz, t, water_enabled ? max(wave_amp_m, 0.0) : 0.0);
 
         if (!looking_from_below) {
             // === TOP SURFACE (PZ2 TiledWaterSurface + real aquarium overhead photos 17/18) ===
             float norm_amp = mix(0.32, 1.45, clamp(surface_ripple * 0.65 + surface_wave * 0.45, 0.0, 1.0));
             // Slight mip smoothing (0.65) keeps top-down wave ribbons broad and glossy, never noisy sand
             vec4 wf = sample_fft_water(world_position.xz * 0.92, cam_dist, t, norm_amp, 0.65);
-            vec3 n = normalize(vec3(wf.x, 1.0, wf.y));
+            vec3 n = normalize(vec3(wf.x - geo_slope.x * 1.45, 1.0, wf.y - geo_slope.y * 1.45));
 
             float ndotv = clamp(dot(n, view_dir), 0.0, 1.0);
             float fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.0);
@@ -171,7 +210,7 @@ void fragment() {
                 sin(p_s.x * 0.38 + p_s.y * 1.05 + t * 1.05) * 0.13 + cos(p_s.x * 0.78 - p_s.y * 0.55 - t * 0.92) * 0.09
             ) * mix(0.45, 1.35, wave_drive) * mix(0.45, 1.0, elev);
 
-            vec2 slope = wf_broad.xy + wf_mid.xy + swell_g;
+            vec2 slope = wf_broad.xy + wf_mid.xy + swell_g + geo_slope * 1.15;
             float foam = clamp(wf_broad.w + wf_mid.w, 0.0, 1.0);
 
             vec3 n_down = normalize(vec3(-slope.x, -1.0, -slope.y));
@@ -218,20 +257,14 @@ void fragment() {
         vec3 view_dir = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
         vec3 n_world = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
         float ndotv = clamp(abs(dot(n_world, view_dir)), 0.0, 1.0);
-        float t = TIME * surface_speed;
 
         // Match live water wave height along all 4 walls, rounded corners, ellipses, and custom L-shapes
-        float wave_amp_m = clamp(surface_wave, 0.0, 1.0) * 0.055;
-        float wave_dy = 0.0;
-        if (water_enabled && wave_amp_m > 0.0005) {
-            vec2 xz = world_position.xz;
-            float wh = exp(sin(dot(xz, vec2(0.94, 0.34)) * 1.05 + t * 1.05) - 1.0) * 0.30
-                     + exp(sin(dot(xz, vec2(-0.28, 0.96)) * 1.49 + t * 1.21 + 1.73) - 1.0) * 0.186
-                     + exp(sin(dot(xz, vec2(-0.88, -0.47)) * 2.12 + t * 1.39 + 3.46) - 1.0) * 0.115;
-            wave_dy = (wh - 0.30) * wave_amp_m * 2.2;
-            wave_dy += sin(xz.x * 6.5 + t * 2.1) * cos(xz.y * 5.8 - t * 1.7) * wave_amp_m * clamp(surface_ripple, 0.0, 1.0) * 0.22;
-        }
-        float wl_dyn = waterline_y + wave_dy;
+        float t = wave_clock >= 0.0 ? wave_clock : TIME * surface_speed;
+        float eff_amp = water_enabled ? max(wave_amp_m, 0.0) : 0.0;
+        float wave_dy = waterline_wave_dy(local_position.xz, t, eff_amp, surface_ripple);
+        float eff_wl_y = waterline_y > 0.0 ? waterline_y : 2.4;
+        float max_top = tank_height > 0.0 ? (tank_height - 0.018) : (eff_wl_y + eff_amp * 1.3);
+        float wl_dyn = clamp(eff_wl_y + wave_dy, bed_y + 0.04, max(bed_y + 0.05, max_top));
         float dy = local_position.y - wl_dyn;
         float wet_mask = water_enabled ? (1.0 - smoothstep(-0.005, 0.009, dy)) : 0.0;
         float dry_mask = 1.0 - wet_mask;
@@ -263,7 +296,7 @@ void fragment() {
 
         // Simulated Total Internal Reflection (critical angle ~48.6 deg -> ndotv < 0.66) on oblique side walls
         float tir_mask = smoothstep(0.66, 0.14, ndotv) * wet_mask * refr_amt;
-        float h_frac = clamp((local_position.y - bed_y) / max(waterline_y - bed_y, 0.25), 0.0, 1.0);
+        float h_frac = clamp((local_position.y - bed_y) / max(eff_wl_y - bed_y, 0.25), 0.0, 1.0);
         vec3 tir_sand = mix(shallow_tint * 0.78, vec3(0.56, 0.66, 0.62), 0.36);
         vec3 tir_mid = mix(deep_tint * 1.15, shallow_tint * 1.22, h_frac);
         vec3 tir_top = mix(shallow_tint * 1.18, highlight_tint * 1.04, 0.52);

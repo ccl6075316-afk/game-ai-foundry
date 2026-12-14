@@ -73,8 +73,8 @@ func _shell_water_config(data: Dictionary) -> Dictionary:
 
 func _advance_tank_clock(key: String, dt: float, speed: float) -> float:
 	if frozen:
-		return clock
-	var cur := float(tank_clocks.get(key, clock))
+		return float(tank_clocks.get(key, 0.0))
+	var cur := float(tank_clocks.get(key, 0.0))
 	cur += dt * clampf(speed, 0.2, 2.5)
 	tank_clocks[key] = cur
 	return cur
@@ -115,6 +115,8 @@ func sync(rows: Array, delta: float = 0.0) -> void:
 		var has_custom_tint := false
 		var glass_owns_meniscus := 0.0
 		var corner_radii := Vector4.ZERO
+		var shell_height := -1.0
+		var synced_clock := -1.0
 		var sub_xforms: Array[Transform3D] = []
 		if row.get("tank") != null:
 			var raw_water: Dictionary = row.data.get("water", {})
@@ -142,9 +144,13 @@ func sync(rows: Array, delta: float = 0.0) -> void:
 			if not config.get("enabled", true):
 				continue
 			var box := ShellDesign.bounds(design)
-			waterline = ShellInterior.waterline(float(design.height))
+			shell_height = float(design.height)
+			waterline = ShellInterior.effective_waterline(shell_height, row.data.get("interior", {}))
 			if box.size.x < 0.1 or box.size.z < 0.1 or waterline < 0.1:
 				continue
+			var contents_node: Node = shell_root.get_node_or_null("Shell/Contents")
+			if contents_node != null and "water_clock" in contents_node:
+				synced_clock = float(contents_node.water_clock)
 			glass_owns_meniscus = 1.0
 			shape_kind = 1.0 if kind_name == "ellipse" else 0.0
 			if kind_name == "rect":
@@ -188,7 +194,7 @@ func sync(rows: Array, delta: float = 0.0) -> void:
 		seen_keys[clock_key] = true
 		var is_raw_exhibit := config.has("extinction") and config.extinction is Vector3
 		var speed := float(config.get("current_speed", 1.0))
-		var tank_clock := _advance_tank_clock(clock_key, dt, speed)
+		var tank_clock := synced_clock if synced_clock >= 0.0 else _advance_tank_clock(clock_key, dt, speed)
 		var wetness := clampf(float(config.get("wetness", WaterProfile.DEFAULT.wetness)), 0.0, 1.0)
 		var edge_caustics := clampf(float(config.get("edge_caustics", WaterProfile.DEFAULT.edge_caustics)), 0.0, 1.0)
 
@@ -217,7 +223,7 @@ func sync(rows: Array, delta: float = 0.0) -> void:
 			elif is_raw_exhibit:
 				wave_amp_m = float(config.get("wave_amp", 0.0))
 			else:
-				wave_amp_m = float(config.get("wave_amp", WaterProfile.DEFAULT.wave_amp)) * 0.12 * clampf(waterline / 3.0, 0.35, 1.0)
+				wave_amp_m = WaterProfile.wave_amp_meters(config, waterline, shell_height)
 			var raw_shaft := float(config.get("shaft_strength", -1.0))
 			var shaft_str := raw_shaft * clampf(light_gain, 0.0, 2.4) if raw_shaft >= 0.0 else -1.0
 			extras.append(Vector4(scale_x, shape_kind, wave_amp_m, shaft_str))

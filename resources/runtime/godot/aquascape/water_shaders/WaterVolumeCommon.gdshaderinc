@@ -13,11 +13,14 @@ vec3 unproject(vec2 uv, float depth, mat4 inverse_projection, mat4 inverse_view)
 }
 
 float front_wave_height(vec2 xz_m, float t, float wave_amp) {
-	float h = 0.0;
-	h += exp(sin(dot(xz_m, vec2(0.94, 0.34)) * 1.05 + t * 1.05) - 1.0) * 0.30;
-	h += exp(sin(dot(xz_m, vec2(-0.28, 0.96)) * 1.49 + t * 1.21 + 1.73) - 1.0) * 0.186;
-	h += exp(sin(dot(xz_m, vec2(-0.88, -0.47)) * 2.12 + t * 1.39 + 3.46) - 1.0) * 0.115;
-	return (h - 0.30) * wave_amp * 2.2;
+	if (wave_amp <= 0.0005) {
+		return 0.0;
+	}
+	float w1 = sin(dot(xz_m, vec2(1.42, 0.58)) + t * 1.85) * 0.46;
+	float w2 = sin(dot(xz_m, vec2(-0.85, 1.82)) + t * 2.35 + 1.4) * 0.30;
+	float w3 = sin(dot(xz_m, vec2(2.35, -1.55)) - t * 2.80 + 2.9) * 0.16;
+	float w4 = cos(dot(xz_m, vec2(-3.10, -2.40)) + t * 3.40 + 0.7) * 0.08;
+	return (w1 + w2 + w3 + w4) * wave_amp;
 }
 
 vec2 ray_box(vec3 p, vec3 d, float distance_to_hit, float top_local) {

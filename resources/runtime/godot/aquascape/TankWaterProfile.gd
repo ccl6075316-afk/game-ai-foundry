@@ -5,6 +5,7 @@ extends RefCounted
 
 const DEFAULT := {
 	"enabled": true,
+	"water_level": 1.0,
 	"tint": "2f829c",
 	"deep_scatter": "0b2a42",
 	"visibility_m": 8.0,
@@ -33,6 +34,10 @@ const DEFAULT := {
 	"fish_caustics_gain": 1.0,
 	"fish_fill_gain": 1.0,
 	"back_lining": false,
+	"lining_coverage": 1,
+	"lining_custom_color": false,
+	"lining_top_color": "1d74a8",
+	"lining_bottom_color": "061c34",
 	"lining_brightness": 1.0,
 	"lining_vignette": 0.35,
 	"lighting_mode": 0,
@@ -45,8 +50,21 @@ const DEFAULT := {
 }
 
 const REQUIRED_V1_NUMERIC := ["visibility_m", "strength", "reflection", "ripple", "caustics"]
-const COLOR_KEYS := ["tint", "deep_scatter", "shaft_color", "caustic_color"]
-const BOOL_KEYS := ["enabled", "fish_translucency", "back_lining"]
+const COLOR_KEYS := ["tint", "deep_scatter", "shaft_color", "caustic_color", "lining_top_color", "lining_bottom_color"]
+const BOOL_KEYS := ["enabled", "fish_translucency", "back_lining", "lining_custom_color"]
+
+const LINING_COVERAGES := [
+	{"id": "none", "name": "无背板", "label": "四面全透明裸玻璃", "back_lining": false, "lining_coverage": 1},
+	{"id": "back_only", "name": "仅后背板", "label": "仅遮挡后墙（单面镜），左右侧玻璃保持通透", "back_lining": true, "lining_coverage": 0},
+	{"id": "three_sides", "name": "三面包覆", "label": "背墙 + 左右侧墙单面镜全包，营造沉浸海洋馆景深", "back_lining": true, "lining_coverage": 1},
+]
+
+const LINING_STYLE_PRESETS := [
+	{"id": "follow_water", "name": "跟随水色", "label": "自动跟随当前水体浅/深层配色与缸顶灯光", "lining_custom_color": false},
+	{"id": "studio_black", "name": "纯黑影棚", "label": "经典 ADA 黑卡背板：高反差衬托鱼体与水草", "lining_custom_color": true, "lining_top_color": "090e14", "lining_bottom_color": "030508", "lining_brightness": 1.0, "lining_vignette": 0.12},
+	{"id": "frosted_white", "name": "磨砂白光", "label": "经典 ADA 磨砂发光背板：通透清新空气感草缸", "lining_custom_color": true, "lining_top_color": "dceef8", "lining_bottom_color": "88b4cc", "lining_brightness": 1.24, "lining_vignette": 0.10},
+	{"id": "ocean_gradient", "name": "深海渐变", "label": "经典水族馆蓝白渐变背景纸", "lining_custom_color": true, "lining_top_color": "2298dc", "lining_bottom_color": "061c3a", "lining_brightness": 1.15, "lining_vignette": 0.28},
+]
 
 const GLASS_STYLES := [
 	{"id": "ultra_clear", "style": 0, "name": "超白无色", "label": "超白低铁鱼缸玻璃：极低青绿偏色，高通透度 + 锐利水线弯月面", "glass_refraction": 0.30, "glass_edge_tint": 0.16, "meniscus_strength": 0.58},
@@ -62,6 +80,7 @@ const LIGHTING_MODES := [
 ]
 
 const LIMITS := {
+	"water_level": [0.25, 1.0],
 	"visibility_m": [2.0, 30.0],
 	"strength": [0.0, 1.0],
 	"scatter_fog": [0.0, 1.0],
@@ -84,6 +103,7 @@ const LIMITS := {
 	"current_speed": [0.2, 2.5],
 	"fish_caustics_gain": [0.0, 1.5],
 	"fish_fill_gain": [0.5, 1.8],
+	"lining_coverage": [0, 1],
 	"lining_brightness": [0.2, 2.2],
 	"lining_vignette": [0.0, 1.0],
 	"lighting_mode": [0, 2],
@@ -584,6 +604,8 @@ static func normalized(value: Dictionary = {}) -> Dictionary:
 				result[key] = clampi(int(round(float(value[key]))), 0, 2)
 			elif key == "glass_style":
 				result[key] = clampi(int(round(float(value[key]))), 0, 3)
+			elif key == "lining_coverage":
+				result[key] = clampi(int(round(float(value[key]))), 0, 1)
 			else:
 				result[key] = value[key]
 	if value.has("preset") and value["preset"] is String:
@@ -643,3 +665,12 @@ static func extinction_vector(red_absorption: float, blue_clarity: float = 0.35)
 		ext_g,
 		ext_b
 	)
+
+static func wave_amp_meters(water_cfg: Dictionary, waterline_y: float, tank_height: float = -1.0) -> float:
+	if not bool(water_cfg.get("enabled", true)):
+		return 0.0
+	var raw_amp := clampf(float(water_cfg.get("wave_amp", DEFAULT.wave_amp)), 0.0, 1.0) * 0.16 * clampf(waterline_y / 3.0, 0.45, 1.15)
+	if tank_height > 0.0:
+		var max_freeboard := maxf(0.0, tank_height - waterline_y - 0.022)
+		raw_amp = minf(raw_amp, max_freeboard * 0.78)
+	return raw_amp
