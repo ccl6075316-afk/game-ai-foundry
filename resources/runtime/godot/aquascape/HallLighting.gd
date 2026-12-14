@@ -57,7 +57,11 @@ func _ready() -> void:
 	environment.environment.background_mode = Environment.BG_COLOR
 	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	fill = DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-63, -25, 0)
+	# Overhead museum gallery lighting angle (top-down with gentle sculpting slant, never side-window sunbeams)
+	fill.rotation_degrees = Vector3(-74, -22, 0)
+	fill.shadow_blur = 1.6
+	fill.shadow_bias = 0.04
+	fill.directional_shadow_max_distance = 52.0
 	add_child(fill)
 	set_state(true, true)
 
@@ -110,6 +114,12 @@ func set_state(use_exhibit_lighting: bool, construction: bool) -> void:
 		var guide: MeshInstance3D = ref.get_ref()
 		guide.visible = enabled
 		guide.material_override.albedo_color = Color(profile.guide_color)
+	if is_inside_tree():
+		for node in get_tree().get_nodes_in_group("museum_sconce_light"):
+			if node is Light3D:
+				var sl := node as Light3D
+				var base_e: float = float(sl.get_meta("base_energy", 0.58))
+				sl.light_energy = lerpf(base_e, base_e * 1.85, eff_dark)
 
 func apply_profile(config: Dictionary) -> void:
 	# Review can replay V4 with identical geometry, fish pose and camera.

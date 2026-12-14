@@ -3,13 +3,35 @@ extends Control
 const Style = preload("HallInterfaceStyle.gd")
 const Icons = preload("HallPixelIcons.gd")
 var architecture_ui: RefCounted
-var wall_finish_picker: OptionButton
-var exterior_picker: OptionButton
-var exterior_material: OptionButton
+var floor_swatch_buttons: Array[Dictionary] = []
+var wall_swatch_buttons: Array[Dictionary] = []
 var exterior_fields: VBoxContainer
 var exterior_controls := {}
 var exterior_dragging := false
 var exterior_remembered := false
+
+const UNIFIED_FLOOR_SPECS := [
+    {"label": "海洋馆水磨石", "finish": 12, "tex": "res://assets/hall-pbr-v1/textures/real_aq_terrazzo_floor.png"},
+    {"label": "深海防滑板岩", "finish": 13, "tex": "res://assets/hall-pbr-v1/textures/real_aq_dark_slate_floor.png"},
+    {"label": "哑光清水石板", "finish": 14, "tex": "res://assets/hall-pbr-v1/textures/real_aq_warm_stone_floor.png"},
+    {"label": "原木栈道地板", "finish": 15, "tex": "res://assets/hall-pbr-v1/textures/real_aq_teak_floor.png"},
+    {"label": "浅色水磨石", "finish": 3, "tex": "res://assets/hall-materials-v1/terrazzo.png"},
+    {"label": "博物石灰岩", "finish": 7, "tex": "res://assets/hall-pbr-v1/textures/museum_travertine_albedo.png"},
+    {"label": "人字暖橡木", "finish": 9, "tex": "res://assets/hall-pbr-v1/textures/museum_herringbone_oak_albedo.png"},
+    {"label": "经典地砖", "finish": -1, "tex": "res://assets/aquarium-hall-style-v3/hall_floor.png"},
+]
+
+const UNIFIED_WALL_SPECS := [
+    {"label": "墨田蓝灰·柚木", "profile": "modern", "theme": "sumida_slate", "wall_finish": 10, "tex": "res://assets/hall-pbr-v1/textures/real_aq_acoustic_wall.png"},
+    {"label": "清水混凝土·木", "profile": "modern", "theme": "artis_concrete", "wall_finish": 12, "tex": "res://assets/hall-pbr-v1/textures/real_aq_concrete_wall.png"},
+    {"label": "深海暗厅板岩", "profile": "modern", "theme": "churaumi_abyss", "wall_finish": 10, "tex": "res://assets/hall-pbr-v1/textures/real_aq_dark_slate_floor.png"},
+    {"label": "自然灰岩壁", "profile": "rock", "rock_finish": 5, "wall_finish": 5, "tex": "res://assets/hall-materials-v1/rock_wall.png"},
+    {"label": "砂色砌石壁", "profile": "rock", "rock_finish": 4, "wall_finish": 4, "tex": "res://assets/hall-materials-v1/sandstone_wall.png"},
+    {"label": "博物海青护墙", "profile": "museum", "theme": "teal_oak", "wall_finish": 6, "tex": "res://assets/hall-pbr-v1/textures/museum_teal_wall_albedo.png"},
+    {"label": "深海吸声平墙", "profile": "plain", "wall_finish": 10, "tex": "res://assets/hall-pbr-v1/textures/real_aq_acoustic_wall.png"},
+    {"label": "暖柚木格栅墙", "profile": "plain", "wall_finish": 11, "tex": "res://assets/hall-pbr-v1/textures/real_aq_wood_slats.png"},
+    {"label": "清水混凝土墙", "profile": "plain", "wall_finish": 12, "tex": "res://assets/hall-pbr-v1/textures/real_aq_concrete_wall.png"},
+]
 var atmosphere_picker: OptionButton
 var atmosphere_advanced_toggle: Button
 var atmosphere_fields: VBoxContainer
@@ -397,18 +419,71 @@ func _sync_dock_highlight(host: Control) -> void:
     for cat in dock_buttons:
         dock_buttons[cat].set_pressed_no_signal(catalog_open and cat == active_cat)
 
+func _make_swatch_card(parent: Control, caption: String, tex_path: String, card_size: Vector2, action: Callable) -> Button:
+    var b := Button.new()
+    b.custom_minimum_size = card_size
+    b.toggle_mode = true
+    b.focus_mode = Control.FOCUS_NONE
+    b.clip_contents = true
+    var normal_sb := StyleBoxFlat.new()
+    normal_sb.bg_color = Color("#183340")
+    normal_sb.border_color = Color("#345a6b")
+    normal_sb.set_border_width_all(1)
+    normal_sb.set_corner_radius_all(8)
+    var hover_sb := normal_sb.duplicate() as StyleBoxFlat
+    hover_sb.bg_color = Color("#214759")
+    hover_sb.border_color = Color("#58b6cc")
+    var pressed_sb := normal_sb.duplicate() as StyleBoxFlat
+    pressed_sb.bg_color = Color("#16596e")
+    pressed_sb.border_color = Color("#6be6ff")
+    pressed_sb.set_border_width_all(2)
+    b.add_theme_stylebox_override("normal", normal_sb)
+    b.add_theme_stylebox_override("hover", hover_sb)
+    b.add_theme_stylebox_override("pressed", pressed_sb)
+    b.add_theme_stylebox_override("hover_pressed", pressed_sb)
+
+    var vbox := VBoxContainer.new()
+    vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    vbox.offset_left = 4; vbox.offset_right = -4; vbox.offset_top = 4; vbox.offset_bottom = -3
+    vbox.add_theme_constant_override("separation", 3)
+    b.add_child(vbox)
+
+    var pic := TextureRect.new()
+    pic.texture = load(tex_path)
+    pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+    pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    vbox.add_child(pic)
+
+    var txt := Label.new()
+    txt.text = caption
+    txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    txt.add_theme_font_size_override("font_size", 11)
+    txt.add_theme_color_override("font_color", Color("#edf7fa"))
+    txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    vbox.add_child(txt)
+
+    b.pressed.connect(action)
+    parent.add_child(b)
+    return b
+
 func _build_settings(host: Control) -> void:
     settings = PanelContainer.new()
     settings.position = Vector2(18, 92)
+    settings.custom_minimum_size = Vector2(382, 0)
     settings.z_index = 4
     add_child(settings)
     settings.hide()
-    var body := VBoxContainer.new()
-    body.add_theme_constant_override("separation", 10)
-    settings.add_child(body)
+    var outer := VBoxContainer.new()
+    outer.add_theme_constant_override("separation", 8)
+    settings.add_child(outer)
+
     var head := PanelContainer.new()
     head.add_theme_stylebox_override("panel", Style.ribbon(Color("#25566c"), 10))
-    body.add_child(head)
+    outer.add_child(head)
     var hrow := HBoxContainer.new()
     hrow.add_theme_constant_override("separation", 8)
     head.add_child(hrow)
@@ -418,37 +493,81 @@ func _build_settings(host: Control) -> void:
     gicon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     gicon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     hrow.add_child(gicon)
-    var htitle := label(hrow, "场馆设置", 18)
+    var htitle := label(hrow, "场馆地面与墙面", 17)
     htitle.add_theme_color_override("font_color", Color.WHITE)
     htitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     var close_x := _dark_icon_button(hrow, "收起", "all", settings.hide, Style.TEAL)
     close_x.icon = null
 
-    var finishes := HBoxContainer.new()
-    body.add_child(finishes)
-    button(finishes, "全馆地面配色", func(): host.editor._change_finish("floor_style"))
-    button(finishes, "原有墙面配色", func(): host.editor._change_finish("wall_style"))
-    var wall_row := HBoxContainer.new()
-    body.add_child(wall_row)
-    label(wall_row, "全馆墙面材质")
-    wall_finish_picker = OptionButton.new()
-    wall_row.add_child(wall_finish_picker)
-    for entry in preload("HallArchitecture.gd").WALL_NAMES:
-        wall_finish_picker.add_item(entry)
-    wall_finish_picker.item_selected.connect(func(index): host._execute_build("style", {"key": "wall_finish", "value": index}))
+    var scroll := ScrollContainer.new()
+    scroll.custom_minimum_size = Vector2(360, 560)
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    outer.add_child(scroll)
+
+    var body := VBoxContainer.new()
+    body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    body.add_theme_constant_override("separation", 9)
+    scroll.add_child(body)
+
+    # 1. Unified Floor Swatch Grid
+    var fhead := HBoxContainer.new()
+    body.add_child(fhead)
+    var flbl := label(fhead, "全馆地面", 15)
+    flbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var fbrush := button(fhead, "分区刷涂/海浪边…", func():
+        settings.hide(); catalog_open = true; host.build_editor.palette.show_category("地面"); host.build_editor.choose("finish"))
+    fbrush.add_theme_font_size_override("font_size", 12)
+
+    floor_swatch_buttons.clear()
+    var fgrid := GridContainer.new()
+    fgrid.columns = 4
+    fgrid.add_theme_constant_override("h_separation", 6)
+    fgrid.add_theme_constant_override("v_separation", 6)
+    body.add_child(fgrid)
+    for spec in UNIFIED_FLOOR_SPECS:
+        var fin_id: int = int(spec.finish)
+        var btn := _make_swatch_card(fgrid, str(spec.label), str(spec.tex), Vector2(82, 64), func():
+            if panel_sync: return
+            host._execute_build("style", {"key": "base_floor_finish", "value": fin_id}))
+        floor_swatch_buttons.append({"btn": btn, "finish": fin_id})
+
+    body.add_child(HSeparator.new())
+
+    # 2. Unified Wall Swatch Grid (Museum + Rock + Plain all in ONE clean picker!)
+    var whead := HBoxContainer.new()
+    body.add_child(whead)
+    var wlbl := label(whead, "全馆墙面", 15)
+    wlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var wbuild := button(whead, "建造隔墙与立柱…", func():
+        settings.hide(); catalog_open = true; host.editor._set_tool(""); host.build_editor.palette.show_category("墙和柱"))
+    wbuild.add_theme_font_size_override("font_size", 12)
+
+    wall_swatch_buttons.clear()
+    var wgrid := GridContainer.new()
+    wgrid.columns = 3
+    wgrid.add_theme_constant_override("h_separation", 6)
+    wgrid.add_theme_constant_override("v_separation", 6)
+    body.add_child(wgrid)
+    for spec in UNIFIED_WALL_SPECS:
+        var s_copy: Dictionary = spec
+        var btn := _make_swatch_card(wgrid, str(s_copy.label), str(s_copy.tex), Vector2(111, 68), func():
+            if panel_sync: return
+            var ext_patch: Dictionary = {"profile": str(s_copy.profile)}
+            if s_copy.has("theme"):
+                ext_patch["theme"] = str(s_copy.theme)
+            if s_copy.has("rock_finish"):
+                ext_patch["finish"] = int(s_copy.rock_finish)
+            if not host._execute_build("exterior", {"patch": ext_patch, "wall_finish": int(s_copy.wall_finish)}):
+                host._sync_panel())
+        wall_swatch_buttons.append({"btn": btn, "spec": s_copy})
+
     _build_exterior_settings(body, host)
     _build_atmosphere_settings(body, host)
-    var quick_row := HBoxContainer.new()
-    body.add_child(quick_row)
-    button(quick_row, "分区铺地材…", func():
-        settings.hide(); catalog_open = true; host.build_editor.palette.show_category("地面"); host.build_editor.choose("finish"))
-    button(quick_row, "建造墙和柱…", func():
-        settings.hide(); catalog_open = true; host.editor._set_tool(""); host.build_editor.palette.show_category("墙和柱"))
-    var tip := label(body, "选中自建墙：右侧可独立调材质、造型、厚度与洞口。", 13)
-    tip.add_theme_color_override("font_color", Style.MUTED)
+
     var visitors := HBoxContainer.new()
     body.add_child(visitors)
-    label(visitors, "预览游客人数")
+    var vlbl := label(visitors, "预览游客人数", 14)
+    vlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     visitor_spin = SpinBox.new()
     visitor_spin.max_value = 200
     visitor_spin.value = 24
@@ -457,42 +576,32 @@ func _build_settings(host: Control) -> void:
     button(visitors, "清零", func(): visitor_spin.value = 0)
 
 func _build_exterior_settings(body: VBoxContainer, host: Control) -> void:
-    var row := HBoxContainer.new()
-    body.add_child(row)
-    label(row, "自动外墙造型")
-    exterior_picker = OptionButton.new()
-    row.add_child(exterior_picker)
-    exterior_picker.add_item("普通平墙")
-    exterior_picker.add_item("凹凸岩壁")
-    exterior_picker.item_selected.connect(func(index): _patch_exterior(host, {"profile": "rock" if index == 1 else "plain"}))
+    # Shown ONLY when a 3D rock wall is selected; keeps exterior_controls intact for QA & rock sculpting.
     exterior_fields = VBoxContainer.new()
+    exterior_fields.add_theme_constant_override("separation", 4)
     body.add_child(exterior_fields)
-    var material_row := HBoxContainer.new()
-    exterior_fields.add_child(material_row)
-    label(material_row, "外墙岩面材质")
-    exterior_material = OptionButton.new()
-    material_row.add_child(exterior_material)
-    for entry in preload("HallArchitecture.gd").WALL_NAMES:
-        exterior_material.add_item(entry)
-    exterior_material.item_selected.connect(func(index): _patch_exterior(host, {"finish": index}))
-    for spec in [["depth", "单侧凸出上限", .1, 1.2, .05], ["relief", "起伏程度", 0, 1, .05], ["size", "岩块大小", .6, 2, .1]]:
+    var rtitle := label(exterior_fields, "岩壁起伏微调", 13)
+    rtitle.add_theme_color_override("font_color", Style.MUTED)
+    for spec in [["depth", "凸出厚度", .1, 1.2, .05], ["relief", "起伏程度", 0, 1, .05], ["size", "岩块大小", .6, 2, .1]]:
         var line := HBoxContainer.new()
         exterior_fields.add_child(line)
-        var title := label(line, spec[1], 14)
-        title.custom_minimum_size.x = 132
+        var title := label(line, spec[1], 13)
+        title.custom_minimum_size.x = 76
         var slider := HSlider.new()
         slider.min_value = spec[2]
         slider.max_value = spec[3]
         slider.step = spec[4]
-        slider.custom_minimum_size = Vector2(150, 24)
+        slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        slider.custom_minimum_size = Vector2(140, 22)
         line.add_child(slider)
-        var number := label(line, "", 14)
-        number.custom_minimum_size.x = 60
+        var number := label(line, "", 13)
+        number.custom_minimum_size.x = 54
+        number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
         exterior_controls[spec[0]] = {"slider": slider, "label": number}
         slider.drag_started.connect(func(): exterior_dragging = true; exterior_remembered = false)
         slider.drag_ended.connect(func(_changed): exterior_dragging = false; exterior_remembered = false)
         slider.value_changed.connect(func(value): _patch_exterior(host, {spec[0]: value}))
-    var note := label(exterior_fields, "凸出会占用馆内空间，游客自动绕开。", 13)
+    var note := label(exterior_fields, "岩壁凸出会占用馆内空间，游客自动绕开。", 12)
     note.add_theme_color_override("font_color", Style.MUTED)
 
 func _patch_exterior(host: Control, fields: Dictionary) -> void:
@@ -640,11 +749,29 @@ func _build_object_actions(host: Control) -> void:
 func sync(host: Control) -> void:
     if not is_instance_valid(side): return
     panel_sync = true
-    wall_finish_picker.select(int(host._state().get("wall_finish", 0)))
-    var exterior := preload("HallExteriorWall.gd").settings(host._state())
-    exterior_picker.select(1 if exterior.profile == "rock" else 0)
-    exterior_fields.visible = exterior.profile == "rock"
-    exterior_material.select(int(exterior.finish))
+    var state_snap: Dictionary = host._state()
+    var bff: int = int(state_snap.get("base_floor_finish", -1))
+    for item in floor_swatch_buttons:
+        var fb: Button = item.btn
+        fb.set_pressed_no_signal(int(item.finish) == bff)
+    var ext_cls = preload("HallExteriorWall.gd")
+    var exterior: Dictionary = ext_cls.settings(state_snap)
+    var ext_prof: String = str(exterior.profile)
+    var ext_theme: String = ext_cls.theme(state_snap)
+    var wf: int = int(state_snap.get("wall_finish", 0))
+    for item in wall_swatch_buttons:
+        var wb: Button = item.btn
+        var sp: Dictionary = item.spec
+        var active := false
+        if str(sp.profile) == ext_prof:
+            if ext_prof in ["museum", "modern"]:
+                active = str(sp.get("theme", "")) == ext_theme
+            elif ext_prof == "rock":
+                active = int(sp.get("rock_finish", -1)) == int(exterior.finish)
+            else:
+                active = int(sp.get("wall_finish", -1)) == wf
+        wb.set_pressed_no_signal(active)
+    exterior_fields.visible = ext_prof == "rock"
     for key in exterior_controls:
         exterior_controls[key].slider.set_value_no_signal(float(exterior[key]))
         exterior_controls[key].label.text = "%.2f%s" % [exterior[key], "" if key == "relief" else " m"]

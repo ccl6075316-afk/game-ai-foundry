@@ -128,6 +128,7 @@ func _valid_state(data: Variant,content_ids: Variant=null) -> bool:
     for key in ["floor_style","wall_style"]:
         if not _finite_number(data.get(key)) or data[key]!=int(data[key]) or data[key]<0 or data[key]>2:return false
     if not Architecture.wall_id(data.get("wall_finish",0),false):return false
+    if data.has("base_floor_finish") and not Architecture.floor_finish_id(data.get("base_floor_finish",-1),true):return false
     if not preload("HallExteriorWall.gd").valid(data.get("exterior_wall",{})):return false
     if not preload("res://scripts/aquarium/HallLighting.gd").valid_atmosphere(data.get("hall_atmosphere",{})):return false
     var ids: Array=[];var rows: Array=[];var tanks := 0
@@ -156,6 +157,8 @@ func _valid_state(data: Variant,content_ids: Variant=null) -> bool:
             if row.has("interior"):
                 if not preload("../tank_design/FinishedShell.gd").valid_interior(row.interior):return false
                 if not preload("../tank_design/ShellInterior.gd").fits(row.design,row.interior):return false
+            if row.has("cladding"):
+                if not preload("../tank_design/ShellCladdingView.gd").valid_cladding(row.cladding):return false
             tanks+=1
             if tanks>MAX_TANKS:return false
         if row.kind=="tank":

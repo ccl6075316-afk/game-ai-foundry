@@ -61,6 +61,12 @@ func _update_shell(row: Dictionary,data: Dictionary) -> void:
         contents.name="Contents"
         mesh.add_child(contents)
     contents.sync(data,data.get("interior",preload("../tank_design/FinishedShell.gd").DEFAULT_BED))
+    var cladding: Node = row.node.get_node_or_null("Cladding")
+    if cladding==null:
+        cladding=preload("../tank_design/ShellCladdingView.gd").new()
+        cladding.name="Cladding"
+        row.node.add_child(cladding)
+    cladding.sync(data,_transform(data))
     var bounds := _bounds(data)
     var collision: CollisionShape3D=row.body.get_child(0)
     collision.shape.size=bounds.size
@@ -101,10 +107,22 @@ func _create(data: Dictionary) -> Dictionary:
             node.mesh=mesh;node.material_override=wall_paint;node.position.y=h*.5;root.add_child(node)
         else:_box(root,Vector3(0,h*.5,0),Vector3(width,h,width),wall_paint)
     elif data.kind=="bench":
-        var wood := _surface(Color("806547"),"hall_wood",Color.WHITE);var metal := _surface(Color("24434c"),"hall_wall")
-        _box(root,Vector3(0,.48,0),Vector3(2,.12,.64),wood)
-        _box(root,Vector3(0,.69,.27),Vector3(2,.08,.12),wood)
-        for x in [-.72,.72]:_box(root,Vector3(x,.22,0),Vector3(.12,.44,.48),metal)
+        var bench_glb: Node3D = preload("../hall_cladding/HallPbrLoader.gd").instantiate_glb("res://assets/hall-pbr-v1/props/prop_viewing_bench.glb")
+        bench_glb.scale = Vector3(2.0 / 2.4, 1.0, 1.0)
+        root.add_child(bench_glb)
+        # Soft grounded Contact AO shadow directly beneath the bench so it sits with physical weight
+        var ao_mi := MeshInstance3D.new()
+        var ao_plane := PlaneMesh.new()
+        ao_plane.size = Vector2(2.15, 0.86)
+        ao_mi.mesh = ao_plane
+        var ao_mat := StandardMaterial3D.new()
+        ao_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        ao_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        ao_mat.albedo_color = Color(0.02, 0.04, 0.06, 0.32)
+        ao_mi.material_override = ao_mat
+        ao_mi.position = Vector3(0.0, 0.008, 0.0)
+        ao_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(ao_mi)
     else:
         _box(root,Vector3(0,.36,0),Vector3(1.0,.72,1.0),_surface(Color("526c70"),"hall_floor",Color("a8b9b8")))
         var catalog: Array=JSON.parse_string(FileAccess.get_file_as_string("res://assets/aquascape-decor-v1/catalog.json")).assets
@@ -219,8 +237,8 @@ func show_floor_below(storey: int,editing: bool,objects: Array) -> void:
     var below := storey-1
     if below==0:
         for source in room_geometry.get_children():
-            if source.has_meta("exterior_wall"):
-                for mesh in source.find_children("*","MeshInstance3D",false,false):_reference_mesh(mesh,reference_wall_paint)
+            if source.has_meta("exterior_wall") or source.has_meta("museum_arch"):
+                for mesh in source.find_children("*","MeshInstance3D",true,false):_reference_mesh(mesh,reference_wall_paint)
                 continue
             if not source is MeshInstance3D or source.name=="LowGuideLight":continue
             # Keep the taller ground perimeter below the active construction plane.
@@ -384,8 +402,29 @@ func rebuild_room(parcels: Array,editing: bool,floor_paint: Material,room_wall_p
             var height := .65 if editing and edge[0]==[0,1] else 4.6
             boundaries.append(edge)
             parts.append(WallJoints.segment(mid-half,mid+half,0,height))
-    if exterior_options.get("profile","plain")=="rock":
+    if floor_paint is ShaderMaterial and not parcels.is_empty():
+        var ext: Rect2 = Footprint.extent(parcels)
+        (floor_paint as ShaderMaterial).set_shader_parameter("hall_bounds", Vector4(ext.position.x, ext.position.y, ext.end.x, ext.end.y))
+    var ext_profile: String = str(exterior_options.get("profile", "plain"))
+    if ext_profile=="rock":
         _rock_perimeter(parcels,editing);return
+    if ext_profile=="modern":
+        var theme_id: String = str(exterior_options.get("theme", "sumida_slate"))
+        preload("HallMuseumPerimeter.gd").build_modern(room_geometry, parcels, editing, theme_id, Callable(self, "_collision"))
+        return
+    if ext_profile=="coastal":
+        preload("HallMuseumPerimeter.gd").build_coastal(room_geometry, parcels, editing, Callable(self, "_collision"))
+        return
+    if ext_profile=="smooth_coastal":
+        preload("HallMuseumPerimeter.gd").build_smooth_coastal(room_geometry, parcels, editing, Callable(self, "_collision"))
+        return
+    if ext_profile=="acnh":
+        preload("HallMuseumPerimeter.gd").build_acnh(room_geometry, parcels, editing, Callable(self, "_collision"))
+        return
+    if ext_profile=="museum":
+        var theme_id: String = str(exterior_options.get("theme", "teal_oak"))
+        preload("HallMuseumPerimeter.gd").build(room_geometry, parcels, editing, theme_id, Callable(self, "_collision"))
+        return
     var joins := WallJoints.offsets(parts)
     for i in boundaries.size():
         var edge: Array=boundaries[i]
@@ -447,8 +486,11 @@ func apply_layout(objects: Array,state: Dictionary,change: Dictionary={}) -> Arr
             if data.kind=="tank":
                 if (change.is_empty() or "fish_count" in fields) and int(data.fish_count)!=int(found.data.fish_count):found.tank.set_fish_count(int(data.fish_count))
                 if (change.is_empty() or "content" in fields) and not data.get("content",{}).is_empty() and JSON.stringify(found.tank.content_state())!=JSON.stringify(data.content):found.tank.apply_content(data.content)
-            if data.kind=="shell" and (found.data.design!=data.design or found.data.get("interior")!=data.get("interior")):_update_shell(found,data)
+            if data.kind=="shell" and (found.data.design!=data.design or found.data.get("interior")!=data.get("interior") or found.data.get("cladding")!=data.get("cladding")):_update_shell(found,data)
             found.data=data.duplicate(true);found.node.transform=_transform(data)
+            if data.kind=="shell":
+                var cld: Node = found.node.get_node_or_null("Cladding")
+                if cld!=null:cld.update_clip_boxes(found.node.transform)
             if data.kind=="wall":walls_changed=true
         if data.kind=="tank":
             found.data.water=WaterProfile.normalized(data.get("water",{}))

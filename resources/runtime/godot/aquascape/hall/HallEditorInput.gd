@@ -27,7 +27,7 @@ func canvas_input(host: Control,event: InputEvent) -> void:
             if not event.pressed:host.editor.panning=false
     if event.button_index==MOUSE_BUTTON_MIDDLE:host.editor.panning=event.pressed
     if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-        host.view_size=maxf(host.view_size*(.9 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.1),1.0 if host.build_editor.shells.session.mode=="interior" else 4.5);host._camera();host.editor._preview(host.editor._floor_hit(host.pointer))
+        host.view_size=maxf(host.view_size*(.9 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.1),1.0 if host.build_editor.shells.session.mode in ["interior","cladding"] else 4.5);host._camera();host.editor._preview(host.editor._floor_hit(host.pointer))
     if event.button_index==MOUSE_BUTTON_LEFT:
         if event.pressed and Input.is_key_pressed(KEY_SPACE):
             host.editor.panning=true;return

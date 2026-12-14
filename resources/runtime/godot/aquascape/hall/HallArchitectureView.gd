@@ -27,10 +27,12 @@ func rebuild(layout: Dictionary,source: RefCounted,floor_paint: Material) -> voi
                 var width: float=xs[i-1]-start+1
                 var holder := Node3D.new();holder.set_meta("level",int(key.x));holder.set_meta("ceiling",field=="ceilings");add_child(holder)
                 var ceiling: bool=field=="ceilings"
-                var y := Storeys.elevation(int(key.x))+(key.z+.08 if ceiling else .005)
+                var y := Storeys.elevation(int(key.x))+(key.z+.08 if ceiling else .0025)
                 var paint: Material=source.wall_paint if ceiling else _finish_material(int(key.z))
-                var size := Vector3(width,.16 if ceiling else .008,1)
-                source._box(holder,Vector3(start+width*.5,y,key.y+.5),size,paint)
+                var size := Vector3(width,.16 if ceiling else .004,1)
+                var strip: MeshInstance3D = source._box(holder,Vector3(start+width*.5,y,key.y+.5),size,paint)
+                if not ceiling:
+                    strip.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
                 if ceiling:source._collision(holder,Vector3(start+width*.5,y,key.y+.5),size)
                 if i<xs.size():start=xs[i]
     var tiles := Storeys.index(layout.get("floor_tiles",[]))
@@ -59,10 +61,55 @@ func rebuild(layout: Dictionary,source: RefCounted,floor_paint: Material) -> voi
 func _finish_material(index: int) -> Material:
     # Load only finishes actually painted in this hall, then reuse across strips.
     if materials[index]==null:
-        var paint := ShaderMaterial.new();paint.shader=preload("../HallFloor3D.gdshader")
+        var paint := ShaderMaterial.new()
+        if index >= Architecture.FINISH_SMOOTH_START:
+            paint.shader = preload("../HallFloorSmooth.gdshader")
+            paint.set_shader_parameter("floor_art", load(Architecture.FINISH_TEXTURES[index]))
+            paint.set_shader_parameter("artwork_repeat_metres", Architecture.FINISH_REPEAT_METRES[index])
+            paint.set_shader_parameter("uv_repeat", Vector2(2.0, 2.0))
+            paint.set_shader_parameter("tile_color", Color.WHITE)
+            if index == 22:
+                # Deep marine indigo viewing carpet/runner: soft velvety satin (not mirror-glossy!)
+                paint.set_shader_parameter("floor_roughness", 0.58)
+                paint.set_shader_parameter("floor_specular", 0.30)
+                paint.set_shader_parameter("grout_bevel", 0.02)
+            elif index == 23:
+                # Silky caramel-oak entrance foyer wood
+                paint.set_shader_parameter("floor_roughness", 0.36)
+                paint.set_shader_parameter("floor_specular", 0.54)
+                paint.set_shader_parameter("grout_bevel", 0.05)
+            else:
+                paint.set_shader_parameter("floor_roughness", 0.40)
+                paint.set_shader_parameter("floor_specular", 0.48)
+                paint.set_shader_parameter("grout_bevel", 0.08)
+            materials[index] = paint
+            return materials[index]
+        paint.shader=preload("../HallFloor3D.gdshader")
         paint.set_shader_parameter("floor_art",load(Architecture.FINISH_TEXTURES[index]))
         paint.set_shader_parameter("artwork_repeat_metres",Architecture.FINISH_REPEAT_METRES[index])
-        paint.set_shader_parameter("tile_color",Color(.4667,.5529,.5451));materials[index]=paint
+        if index >= 7:
+            paint.set_shader_parameter("pure_art_color", true)
+            paint.set_shader_parameter("tile_color", Color(0.95, 0.96, 0.97) if index >= 12 else Color(0.92, 0.91, 0.89))
+            paint.set_shader_parameter("anti_tile", index in Architecture.FINISH_ANTI_TILE)
+            if index >= 12:
+                paint.set_shader_parameter("floor_roughness", 0.34 if index in [12, 13, 15, 18, 19] else 0.56)
+                paint.set_shader_parameter("floor_specular", 0.52 if index in [12, 13, 15, 18, 19] else 0.30)
+                paint.set_shader_parameter("bevel_normal_strength", 0.14)
+            if index == Architecture.FINISH_WAVE_X:
+                paint.set_shader_parameter("uv_repeat", Vector2(1.5, 1.0))
+                paint.set_shader_parameter("rotate_90", false)
+            elif index == Architecture.FINISH_WAVE_Z:
+                paint.set_shader_parameter("uv_repeat", Vector2(1.5, 1.0))
+                paint.set_shader_parameter("rotate_90", true)
+            elif index == Architecture.FINISH_VIEW_STRIP_X:
+                paint.set_shader_parameter("uv_repeat", Vector2(2.0, 1.0))
+                paint.set_shader_parameter("rotate_90", false)
+            elif index == Architecture.FINISH_VIEW_STRIP_Z:
+                paint.set_shader_parameter("uv_repeat", Vector2(2.0, 1.0))
+                paint.set_shader_parameter("rotate_90", true)
+        else:
+            paint.set_shader_parameter("tile_color",Color(.4667,.5529,.5451))
+        materials[index]=paint
     return materials[index]
 
 func _batch_guards(paint: Material) -> void:

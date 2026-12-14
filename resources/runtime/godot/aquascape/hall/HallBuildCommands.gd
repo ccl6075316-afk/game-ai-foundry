@@ -41,12 +41,14 @@ func execute(kind: String,payload: Dictionary,remember: bool=true,expected_revis
             if not Footprint.can_add(next.parcels,cell):return {"ok":false,"error":"这里已经铺过地块了。"}
             next.parcels.append(payload.cell.duplicate())
         "style":
-            if payload.get("key") not in ["floor_style","wall_style","wall_finish"]:return {"ok":false,"error":"未知表面样式。"}
+            if payload.get("key") not in ["floor_style","wall_style","wall_finish","base_floor_finish"]:return {"ok":false,"error":"未知表面样式。"}
             next[payload.key]=payload.get("value")
         "exterior":
             if not payload.get("patch") is Dictionary:return {"ok":false,"error":"外墙参数无效。"}
             next.exterior_wall=preload("HallExteriorWall.gd").settings(next)
             next.exterior_wall.merge(payload.patch,true)
+            if payload.has("wall_finish"):
+                next.wall_finish=int(payload.wall_finish)
         "atmosphere":
             if not payload.get("patch") is Dictionary:return {"ok":false,"error":"展厅氛围参数无效。"}
             next.hall_atmosphere=preload("res://scripts/aquarium/HallLighting.gd").normalized_atmosphere(next.get("hall_atmosphere",{}))

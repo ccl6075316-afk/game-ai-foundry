@@ -15,8 +15,10 @@ var sliders: Array[HSlider]=[]
 var shape_tools := VBoxContainer.new()
 var placement_tools := VBoxContainer.new()
 var interior_tools := preload("ShellInteriorPanel.gd").new()
+var interior_cladding_toggle := CheckBox.new()
+var cladding_tools := preload("ShellCladdingPanel.gd").new()
 var edits := HBoxContainer.new()
-var overview := HBoxContainer.new()
+var overview := GridContainer.new()
 var apply_button := Button.new()
 var draft_undo_button := Button.new()
 var draft_redo_button := Button.new()
@@ -102,10 +104,26 @@ func setup(owner_hall: Control) -> void:
         slider.value_changed.connect(change_radius.bind(index))
         radius_fields.append(field)
         field.value_changed.connect(change_radius.bind(index))
+    interior_cladding_toggle.text="编辑内部时显示外部外框与岩石"
+    interior_cladding_toggle.focus_mode=Control.FOCUS_NONE
+    interior_cladding_toggle.button_pressed=true
+    interior_cladding_toggle.add_theme_color_override("font_color",Color("#164854"))
+    interior_cladding_toggle.add_theme_color_override("font_pressed_color",Color.WHITE)
+    interior_cladding_toggle.add_theme_color_override("font_hover_color",Color("#164854"))
+    interior_cladding_toggle.add_theme_color_override("font_hover_pressed_color",Color.WHITE)
+    interior_cladding_toggle.toggled.connect(func(on: bool):
+        session.show_cladding_in_interior=on
+        if session.mode=="interior":session.refresh())
+    interior_cladding_toggle.hide()
+    middle.add_child(interior_cladding_toggle)
     middle.add_child(interior_tools)
     var bed_page:=VBoxContainer.new()
     interior_tools.setup(session,bed_page)
+    middle.add_child(cladding_tools)
+    cladding_tools.setup(session)
+    cladding_tools.hide()
     body.add_child(interior_tools.status)
+    body.add_child(cladding_tools.status)
     var substrate_title:=Label.new();substrate_title.text="底床材料";bed_page.add_child(substrate_title)
     bed_page.add_child(substrate)
     for id in Finished.BEDS:substrate.add_item(Finished.BEDS[id][0])
@@ -119,11 +137,15 @@ func setup(owner_hall: Control) -> void:
     var discard:=Button.new();discard.text="取消";edits.add_child(discard);discard.pressed.connect(session.cancel)
     draft_undo_button.text="撤销";draft_undo_button.icon=icons.get_icon("undo",1);draft_undo_button.focus_mode=Control.FOCUS_NONE;draft_undo_button.pressed.connect(session.undo_draft);edits.add_child(draft_undo_button)
     draft_redo_button.text="重做";draft_redo_button.icon=icons.get_icon("redo",1);draft_redo_button.focus_mode=Control.FOCUS_NONE;draft_redo_button.pressed.connect(session.redo_draft);edits.add_child(draft_redo_button)
+    overview.columns=3
+    overview.add_theme_constant_override("h_separation",6)
+    overview.add_theme_constant_override("v_separation",6)
     body.add_child(overview)
-    for kind in ["shape","interior"]:
+    for kind in ["shape","interior","cladding"]:
         var edit:=Button.new()
-        edit.text="编辑缸形" if kind=="shape" else "编辑内部"
+        edit.text={"shape":"编辑缸形","interior":"编辑内部","cladding":"编辑外观"}[kind]
         edit.focus_mode=Control.FOCUS_NONE
+        edit.size_flags_horizontal=Control.SIZE_EXPAND_FILL
         if kind=="interior":style.primary(edit)
         overview.add_child(edit)
         edit.pressed.connect(func():
@@ -132,15 +154,18 @@ func setup(owner_hall: Control) -> void:
                 session.begin(kind,row.data,row))
     water_button.text="水体"
     water_button.focus_mode=Control.FOCUS_NONE
+    water_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
     overview.add_child(water_button)
     water_button.pressed.connect(edit_water)
     passage_button.text="观景通道"
     passage_button.focus_mode=Control.FOCUS_NONE
+    passage_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
     overview.add_child(passage_button)
     passage_button.pressed.connect(edit_passage)
     observe_button.text="观察"
     observe_button.icon=icons.get_icon("eye",1)
     observe_button.focus_mode=Control.FOCUS_NONE
+    observe_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
     overview.add_child(observe_button)
     observe_button.pressed.connect(func():hall.tank_session._start_inspection())
     middle.add_child(placement_tools)
@@ -222,6 +247,7 @@ func _fit_scroll_height() -> void:
     var want := 0.0
     if bound_mode == "shape": want = 310.0
     elif bound_mode == "interior": want = 480.0
+    elif bound_mode == "cladding": want = 510.0
     else: want = 195.0
     scroll_area.custom_minimum_size.y = minf(want, max_mid)
 
@@ -231,22 +257,28 @@ func bind_row(row: Dictionary) -> void:
         bound_data={}
         bound_mode="none"
         interior_tools.sync_palette_visibility()
+        cladding_tools.sync_palette_visibility()
         return
     sync_history_buttons()
     var data: Dictionary=row.data
     if bound_data==data and bound_mode==session.mode:
         interior_tools.sync_palette_visibility()
+        cladding_tools.sync_palette_visibility()
         return
     var entering:bool=bound_mode!=session.mode
     bound_mode=session.mode
     shape_tools.visible=bound_mode=="shape"
     interior_tools.visible=bound_mode=="interior"
+    interior_cladding_toggle.visible=bound_mode=="interior" and preload("ShellCladdingView.gd").has_visible_cladding(data.get("cladding",{}))
+    interior_cladding_toggle.set_pressed_no_signal(session.show_cladding_in_interior)
     interior_tools.status.visible=interior_tools.visible
+    cladding_tools.visible=bound_mode=="cladding"
+    cladding_tools.status.visible=cladding_tools.visible
     edits.visible=bound_mode!=""
     overview.visible=bound_mode==""
     placement_tools.visible=bound_mode==""
     _fit_scroll_height()
-    apply_button.text="保存缸形" if bound_mode=="shape" else "保存内部"
+    apply_button.text="保存缸形" if bound_mode=="shape" else ("保存外观" if bound_mode=="cladding" else "保存内部")
     syncing=true
     bound_data=data
     passage_button.text="新建通道" if data.get("interior",{}).get("passage",{}).is_empty() else "编辑通道"
@@ -267,6 +299,8 @@ func bind_row(row: Dictionary) -> void:
         substrate.select(Finished.BEDS.keys().find(interior.substrate))
         depth.set_value_no_signal(interior.depth_cm)
         interior_tools.sync(interior,entering)
+    elif bound_mode=="cladding":
+        cladding_tools.sync_from_draft()
     hint.visible=bound_mode=="shape"
     height_field.min_value=Design.MIN_HEIGHT*data.scale
     height_field.set_value_no_signal(extent.y)
@@ -281,6 +315,7 @@ func bind_row(row: Dictionary) -> void:
     for i in coordinates.size(): coordinates[i].set_value_no_signal(data.at[i])
     syncing=false
     interior_tools.sync_palette_visibility()
+    cladding_tools.sync_palette_visibility()
 
 func current() -> Dictionary:
     if syncing or not visible:return {}

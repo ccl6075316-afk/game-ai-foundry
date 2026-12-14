@@ -3,20 +3,72 @@ extends RefCounted
 const Storeys = preload("HallStoreys.gd")
 const Footprint = preload("../HallFootprint.gd")
 const REGION_TOOLS = ["finish", "finish_erase", "ceiling", "ceiling_erase"]
-const FINISH_NAMES = ["原有瓷砖", "错缝板岩", "木质地板", "浅色水磨石", "米色石灰岩", "蓝绿马赛克", "深色防滑地砖"]
-# Stable saved IDs: append new entries; never reorder the original three.
-const FINISH_TEXTURES = ["res://assets/aquarium-hall-style-v3/hall_floor.png", "",
+const FINISH_NAMES = [
+    "原有瓷砖", "错缝板岩", "木质地板", "浅色水磨石", "米色石灰岩", "蓝绿马赛克", "深色防滑地砖",
+    "博物石灰岩大板", "深海板岩大板", "人字拼暖橡木", "海浪镶边（东西）", "海浪镶边（南北）",
+    "海洋馆水磨石", "深海防滑板岩", "哑光清水石板", "原木栈道地板", "观景导引带（东西）", "观景导引带（南北）",
+    "暖米水磨石", "深海绀青板岩", "清雅淡米石板",
+    "丝滑冰蓝石板", "深海靛蓝走道", "丝滑焦糖橡木",
+]
+# Stable saved IDs: append new entries; never reorder the original entries.
+const FINISH_TEXTURES = [
+    "res://assets/aquarium-hall-style-v3/hall_floor.png", "",
     "res://assets/aquarium-hall-style-v3/hall_wood.png",
     "res://assets/hall-materials-v1/terrazzo.png", "res://assets/hall-materials-v1/limestone.png",
-    "res://assets/hall-materials-v1/mosaic.png", "res://assets/hall-materials-v1/rubber.png"]
-const FINISH_REPEAT_METRES = [2.0,2.0,2.0,1.0,2.0,.8,.5]
-const WALL_NAMES = ["原有墙面", "灰白抹灰", "青蓝长条砖", "暖木饰面", "砂色砌石", "自然灰岩"]
-const WALL_TEXTURES = ["res://assets/aquarium-hall-style-v3/hall_wall.png",
+    "res://assets/hall-materials-v1/mosaic.png", "res://assets/hall-materials-v1/rubber.png",
+    "res://assets/hall-pbr-v1/textures/museum_travertine_albedo.png",
+    "res://assets/hall-pbr-v1/textures/museum_slate_floor_albedo.png",
+    "res://assets/hall-pbr-v1/textures/museum_herringbone_oak_albedo.png",
+    "res://assets/hall-pbr-v1/textures/museum_wave_border_albedo.png",
+    "res://assets/hall-pbr-v1/textures/museum_wave_border_albedo.png",
+    "res://assets/hall-pbr-v1/textures/real_aq_terrazzo_floor.png",
+    "res://assets/hall-pbr-v1/textures/real_aq_dark_slate_floor.png",
+    "res://assets/hall-pbr-v1/textures/real_aq_warm_stone_floor.png",
+    "res://assets/hall-pbr-v1/textures/real_aq_teak_floor.png",
+    "res://assets/hall-pbr-v1/textures/real_aq_viewing_strip.png",
+    "res://assets/hall-pbr-v1/textures/real_aq_viewing_strip.png",
+    "res://assets/hall-pbr-v1/textures/scheme_a_cream_terrazzo.png",
+    "res://assets/hall-pbr-v1/textures/scheme_c_abyss_slate.png",
+    "res://assets/hall-pbr-v1/textures/scheme_d_acnh_stone.png",
+    "res://assets/hall-pbr-v1/textures/smooth_aq_ice_stone.png",
+    "res://assets/hall-pbr-v1/textures/smooth_aq_indigo_runner.png",
+    "res://assets/hall-pbr-v1/textures/smooth_aq_warm_wood.png",
+]
+const FINISH_REPEAT_METRES = [2.0, 2.0, 2.0, 1.0, 2.0, .8, .5, 2.0, 2.0, 1.6, 1.6, 1.6, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0]
+const FINISH_SMOOTH_START := 21
+const FINISH_ANTI_TILE = [7, 8, 12, 14, 18, 20]
+const FINISH_WAVE_X := 10
+const FINISH_WAVE_Z := 11
+const FINISH_VIEW_STRIP_X := 16
+const FINISH_VIEW_STRIP_Z := 17
+const WALL_NAMES = [
+    "原有墙面", "灰白抹灰", "青蓝长条砖", "暖木饰面", "砂色砌石", "自然灰岩",
+    "博物海青护墙", "博物海青涂刷", "暖蜜糖橡木板", "奶油打磨石灰岩",
+    "深海吸声墙板", "暖柚木声学格栅", "建筑清水混凝土",
+]
+const WALL_TEXTURES = [
+    "res://assets/aquarium-hall-style-v3/hall_wall.png",
     "res://assets/hall-materials-v1/plaster.png", "res://assets/hall-materials-v1/ceramic.png",
-    "res://assets/hall-materials-v1/wood_panel.png", "res://assets/hall-materials-v1/sandstone_wall.png", "res://assets/hall-materials-v1/rock_wall.png"]
-const WALL_REPEATS = [Vector2(2,2),Vector2(2,2),Vector2(1.6,.8),Vector2(1.2,2.4),Vector2(2,1.2),Vector2(2.5,2.5)]
+    "res://assets/hall-materials-v1/wood_panel.png", "res://assets/hall-materials-v1/sandstone_wall.png",
+    "res://assets/hall-materials-v1/rock_wall.png",
+    "res://assets/hall-pbr-v1/textures/museum_teal_wall_albedo.png",
+    "res://assets/hall-pbr-v1/textures/museum_teal_field_albedo.png",
+    "res://assets/hall-pbr-v1/textures/museum_warm_oak_albedo.png",
+    "res://assets/hall-pbr-v1/textures/museum_limestone_clean_albedo.png",
+    "res://assets/hall-pbr-v1/textures/real_aq_acoustic_wall.png",
+    "res://assets/hall-pbr-v1/textures/real_aq_wood_slats.png",
+    "res://assets/hall-pbr-v1/textures/real_aq_concrete_wall.png",
+]
+const WALL_REPEATS = [
+    Vector2(2, 2), Vector2(2, 2), Vector2(1.6, .8), Vector2(1.2, 2.4), Vector2(2, 1.2), Vector2(2.5, 2.5),
+    Vector2(2.0, 2.4), Vector2(2.2, 2.2), Vector2(1.4, 1.4), Vector2(2.0, 2.0),
+    Vector2(2.0, 2.0), Vector2(2.0, 2.0), Vector2(2.0, 2.0),
+]
 const WALL_PROFILES = ["plain", "wainscot", "pilaster", "recessed", "rock"]
 const WALL_PROFILE_NAMES = ["素墙", "墙裙与压顶", "凸出壁柱", "凹面框格", "立体岩壁"]
+
+static func floor_finish_id(value: Variant, allow_default: bool = true) -> bool:
+    return number(value, -1 if allow_default else 0, FINISH_NAMES.size() - 1) and value == int(value)
 
 static func wall_depth(data: Dictionary) -> float:
     if data.get("wall_profile", "plain")=="rock":return float(data.get("thickness",.18))+2*float(data.get("rock_depth",.65))

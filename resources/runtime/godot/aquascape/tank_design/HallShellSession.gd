@@ -10,7 +10,10 @@ var draft: Dictionary={}
 var source: Dictionary={}
 var preview: MeshInstance3D
 const Interior=preload("ShellInterior.gd")
+const CladdingView=preload("ShellCladdingView.gd")
 var contents: Node3D
+var cladding_view: Node3D
+var show_cladding_in_interior := true
 var last_mesh_data: Array=[]
 var camera_before: Dictionary={}
 var last_stroke_usec:=0
@@ -44,19 +47,31 @@ func begin(kind: String,data: Dictionary,existing: Dictionary={}) -> bool:
     preview=MeshInstance3D.new()
     hall.world.add_child(preview)
     if mode=="shape":preview.material_override=PreviewMesh.material()
-    if mode=="interior":
+    if mode in ["interior","cladding"]:
         contents=preload("ShellContentsView.gd").new()
-        contents.editing=true
+        contents.editing=(mode=="interior")
         preview.add_child(contents)
+        cladding_view=CladdingView.new()
+        cladding_view.name="Cladding"
+        preview.add_child(cladding_view)
         camera_before={"size":hall.view_size,"target":hall.camera_target}
         var box:AABB=hall._transform(draft)*Design.bounds(draft.design)
-        hall.view_size=maxf(2.0,box.size.length()*1.08)
-        hall.camera_target=box.get_center()+hall.editor_camera.global_basis.x*hall.view_size*.09
+        var frame_mult := 1.28 if mode=="cladding" else 1.12
+        hall.view_size=maxf(2.0,box.size.length()*frame_mult)
+        var side_bias := 0.14 if mode=="cladding" else 0.09
+        hall.camera_target=box.get_center()+hall.editor_camera.global_basis.x*hall.view_size*side_bias
         hall._camera()
     refresh()
+    if mode=="cladding":
+        hall.build_editor.shell_inspector.cladding_tools.begin_session()
     if contents!=null and not source.is_empty():
         contents.resume_fish_from(source.node.get_node_or_null("Shell/Contents"))
-    hall.notice="调整后保存缸形，Esc 取消。" if mode=="shape" else "完成布置后保存内部，Esc 取消。"
+    if mode=="shape":
+        hall.notice="调整后保存缸形，Esc 取消。"
+    elif mode=="cladding":
+        hall.notice="在右侧配置外立面/开窗/外包岩，在 3D 中点选窗或岩即可用调整球拖移缩放；Esc 取消。"
+    else:
+        hall.notice="完成布置后保存内部，Esc 取消。"
     return true
 
 func preview_row() -> Dictionary:
@@ -72,6 +87,10 @@ func refresh() -> void:
             preview.mesh=Finished.build(draft)
             last_mesh_data=mesh_data
         contents.sync(draft,bed)
+        if cladding_view!=null and is_instance_valid(cladding_view):
+            cladding_view.sync(draft,preview.global_transform)
+            cladding_view.visible=(mode=="cladding") or show_cladding_in_interior
+            cladding_view.set_interior_edit_cutaway(mode=="interior")
 
 func remember_draft() -> void:
     if mode=="" or draft.is_empty():return
@@ -129,7 +148,7 @@ func save() -> bool:
         ok=hall._execute_build("add",{"object":draft})
     else:
         var patch: Dictionary={}
-        var keys:=["design","at"] if mode=="shape" else ["interior"]
+        var keys:=["design","at"] if mode=="shape" else (["cladding"] if mode=="cladding" else ["interior"])
         for key in keys:
             if draft.has(key) and draft[key]!=source.data.get(key):patch[key]=draft[key]
         if not patch.is_empty():ok=hall._execute_build("patch",{"id":id,"patch":patch})
@@ -140,7 +159,7 @@ func save() -> bool:
                 row.node.get_node("Shell/Contents").resume_fish_from(contents)
                 break
     var saved_mode:=mode
-    var message:="缸形已保存。" if mode=="shape" else "缸内布置已保存。"
+    var message:="缸形已保存。" if mode=="shape" else ("缸体外观已保存。" if mode=="cladding" else "缸内布置已保存。")
     close()
     for i in hall.objects.size():
         if hall.objects[i].data.id==id:hall.selected=i;break
@@ -158,6 +177,7 @@ func cancel() -> void:
 
 func close() -> void:
     hall.build_editor.shell_inspector.interior_tools.passage_tools.clear_hover()
+    hall.build_editor.shell_inspector.cladding_tools.end_session()
     prop_editor.clear_selection()
     hall.build_editor.shells.handles.reset()
     if not source.is_empty() and is_instance_valid(source.node):source.node.show()
@@ -174,6 +194,7 @@ func close() -> void:
     draft_past.clear()
     draft_future.clear()
     contents=null
+    cladding_view=null
     preview.hide();preview.queue_free()
     preview=null;mode="";draft={};source={}
 
@@ -192,6 +213,15 @@ func update_bed(fields: Dictionary, remember := true) -> void:
         hall.build_editor.shell_inspector.bound_data={}
         var reason:=preload("ShellPassage.gd").problem(draft.design,bed)
         hall.build_editor.shell_inspector.interior_tools.status.text=reason if reason!="" else "现有鱼只需要更多水深。"
+
+func update_cladding(next_cladding: Dictionary, remember := true) -> void:
+    if mode!="cladding":return
+    if not CladdingView.valid_cladding(next_cladding):return
+    change({"cladding":next_cladding.duplicate(true)}, remember)
+
+func cladding_input(event: InputEvent) -> bool:
+    if mode!="cladding":return false
+    return hall.build_editor.shell_inspector.cladding_tools.handle_input(event)
 
 func available_fish() -> Dictionary:
     var options:Dictionary={}

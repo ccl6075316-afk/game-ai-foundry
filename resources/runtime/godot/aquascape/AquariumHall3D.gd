@@ -278,8 +278,122 @@ func _redo() -> void:
     if not build_commands.redo():return
     _apply_document(true);notice="已重做。"
 
+func _sync_floor_tank_spills() -> void:
+    var rects: Array[Vector4] = []
+    var cols: Array[Color] = []
+    for row in objects:
+        var d: Dictionary = row.data
+        if d.kind not in ["shell", "tank"] or Storeys.level(d) != 0:
+            continue
+        var b: AABB = _transform(d) * _bounds(d)
+        var c := b.get_center()
+        var hs := b.size * 0.5
+        rects.append(Vector4(c.x, c.z, hs.x, hs.z))
+        var tint_name: String = str(d.get("interior", {}).get("tint", "neutral"))
+        var col := Color(0.20, 0.72, 0.96, 0.0)
+        if tint_name == "cool":
+            col = Color(0.15, 0.58, 0.98, 0.0)
+        elif tint_name == "warm":
+            col = Color(0.26, 0.78, 0.86, 0.0)
+        # Pack tank footprint shape into alpha channel: 1.0 = ellipse, 0.5 = custom/rounded, 0.0 = rect
+        var shape_kind: String = str((d.get("design", {}) as Dictionary).get("kind", "rect"))
+        if shape_kind == "ellipse":
+            col.a = 1.0
+        elif shape_kind == "custom":
+            col.a = 0.5
+        cols.append(col)
+        if rects.size() >= 12:
+            break
+    var count: int = rects.size()
+    while rects.size() < 12:
+        rects.append(Vector4.ZERO)
+        cols.append(Color.BLACK)
+    var bff: int = int(_state().get("base_floor_finish", -1))
+    var spill_strength: float = 0.85 if bff >= 7 else 0.0
+    var ext: Rect2 = Footprint.extent(parcels) if not parcels.is_empty() else Rect2(-9, -7, 18, 14)
+    var hb := Vector4(ext.position.x, ext.position.y, ext.end.x, ext.end.y)
+    var mats_to_update: Array = [floor_paint]
+    var sh_legacy: Shader = load("res://scripts/aquarium/HallFloor3D.gdshader")
+    var sh_smooth: Shader = load("res://scripts/aquarium/HallFloorSmooth.gdshader")
+    if is_instance_valid(scene_projection.architecture_view):
+        for m in scene_projection.architecture_view.materials:
+            if m is ShaderMaterial and ((m as ShaderMaterial).shader == sh_legacy or (m as ShaderMaterial).shader == sh_smooth):
+                mats_to_update.append(m)
+    for m in mats_to_update:
+        var sm := m as ShaderMaterial
+        sm.set_shader_parameter("hall_bounds", hb)
+        sm.set_shader_parameter("tank_count", count)
+        sm.set_shader_parameter("tank_rects", rects)
+        sm.set_shader_parameter("tank_colors", cols)
+        sm.set_shader_parameter("caustic_spill_strength", spill_strength)
+        if m != floor_paint:
+            sm.set_shader_parameter("edge_ao", 0.24 if bff >= 7 else 0.0)
+    # Sync physical tank-water light bounce onto exterior rocks/cladding in main hall too!
+    var rock_spill: float = 0.95 if bff in [13, 19] else (0.55 if bff >= 7 else 0.30)
+    for row in objects:
+        var d: Dictionary = row.data
+        if d.kind != "shell":
+            continue
+        var cld: Node = row.node.get_node_or_null("Cladding")
+        if cld != null and cld.has_method("set_tank_spill_strength"):
+            cld.set_tank_spill_strength(rock_spill)
+
+
 func _finishes() -> void:
-    floor_paint.set_shader_parameter("tile_color",FLOOR_COLORS[floor_style])
+    var arch = preload("res://scripts/aquarium/hall/HallArchitecture.gd")
+    var bff: int = int(_state().get("base_floor_finish", -1))
+    var sh_smooth: Shader = load("res://scripts/aquarium/HallFloorSmooth.gdshader")
+    var sh_legacy: Shader = load("res://scripts/aquarium/HallFloor3D.gdshader")
+    if bff >= arch.FINISH_SMOOTH_START and bff < arch.FINISH_TEXTURES.size():
+        if floor_paint.shader != sh_smooth:
+            floor_paint.shader = sh_smooth
+        floor_paint.set_shader_parameter("floor_art", load(arch.FINISH_TEXTURES[bff]))
+        floor_paint.set_shader_parameter("artwork_repeat_metres", float(arch.FINISH_REPEAT_METRES[bff]))
+        floor_paint.set_shader_parameter("uv_repeat", Vector2(2.0, 2.0))
+        floor_paint.set_shader_parameter("rotate_90", false)
+        floor_paint.set_shader_parameter("tile_color", Color.WHITE)
+        floor_paint.set_shader_parameter("edge_ao", 0.24)
+        floor_paint.set_shader_parameter("floor_roughness", 0.40)
+        floor_paint.set_shader_parameter("floor_specular", 0.48)
+        floor_paint.set_shader_parameter("grout_bevel", 0.08)
+    elif bff >= 0 and bff < arch.FINISH_TEXTURES.size() and not str(arch.FINISH_TEXTURES[bff]).is_empty():
+        if floor_paint.shader != sh_legacy:
+            floor_paint.shader = sh_legacy
+        floor_paint.set_shader_parameter("floor_art", load(arch.FINISH_TEXTURES[bff]))
+        floor_paint.set_shader_parameter("artwork_repeat_metres", float(arch.FINISH_REPEAT_METRES[bff]))
+        var is_modern_or_museum: bool = bff >= 7
+        floor_paint.set_shader_parameter("pure_art_color", is_modern_or_museum)
+        floor_paint.set_shader_parameter("anti_tile", bff in arch.FINISH_ANTI_TILE)
+        floor_paint.set_shader_parameter("rotate_90", bff in [arch.FINISH_WAVE_Z, arch.FINISH_VIEW_STRIP_Z])
+        var uv_rep := Vector2.ZERO
+        if bff in [arch.FINISH_WAVE_X, arch.FINISH_WAVE_Z]:
+            uv_rep = Vector2(1.5, 1.0)
+        elif bff in [arch.FINISH_VIEW_STRIP_X, arch.FINISH_VIEW_STRIP_Z]:
+            uv_rep = Vector2(2.0, 1.0)
+        floor_paint.set_shader_parameter("uv_repeat", uv_rep)
+        floor_paint.set_shader_parameter("tile_color", Color(0.95, 0.96, 0.97) if bff >= 12 else (Color(0.86, 0.85, 0.82) if is_modern_or_museum else Color(.4667,.5529,.5451)))
+        floor_paint.set_shader_parameter("edge_ao", 0.24 if bff >= 12 else (0.28 if is_modern_or_museum else 0.0))
+        # Real PBR floor reflection hierarchy (polished terrazzo/slate catches SSR & IBL; grout stays matte!)
+        var polished: bool = bff in [12, 13, 18, 19]
+        var semi_satin: bool = bff in [14, 15, 20]
+        floor_paint.set_shader_parameter("floor_roughness", 0.24 if polished else (0.38 if semi_satin else 1.0))
+        floor_paint.set_shader_parameter("floor_specular", 0.64 if polished else (0.45 if semi_satin else 0.0))
+        floor_paint.set_shader_parameter("bevel_normal_strength", 0.20 if (polished or semi_satin) else 0.0)
+    else:
+        if floor_paint.shader != sh_legacy:
+            floor_paint.shader = sh_legacy
+        floor_paint.set_shader_parameter("floor_art", load(HALL_ART + "hall_floor.png"))
+        floor_paint.set_shader_parameter("artwork_repeat_metres", 2.0)
+        floor_paint.set_shader_parameter("pure_art_color", false)
+        floor_paint.set_shader_parameter("anti_tile", false)
+        floor_paint.set_shader_parameter("rotate_90", false)
+        floor_paint.set_shader_parameter("uv_repeat", Vector2.ZERO)
+        floor_paint.set_shader_parameter("tile_color", FLOOR_COLORS[floor_style])
+        floor_paint.set_shader_parameter("edge_ao", 0.0)
+        floor_paint.set_shader_parameter("floor_roughness", 1.0)
+        floor_paint.set_shader_parameter("floor_specular", 0.0)
+        floor_paint.set_shader_parameter("bevel_normal_strength", 0.0)
+    _sync_floor_tank_spills()
     wall_paint.albedo_color=WALL_COLORS[wall_style]
     scene_projection.refresh_exterior_tint()
 
@@ -337,6 +451,14 @@ func focus_managed_tank(id: String) -> bool:
     return false
 
 func _camera() -> void:
+    if editor_camera.projection == Camera3D.PROJECTION_PERSPECTIVE:
+        var fov_rad := deg_to_rad(clampf(editor_camera.fov, 15.0, 70.0))
+        var distance := (view_size * 0.5) / maxf(0.05, tan(fov_rad * 0.5))
+        editor_camera.near = 0.25
+        editor_camera.far = maxf(220.0, distance + view_size * 4.0 + absf(camera_target.y) + 140.0)
+        editor_camera.position = camera_target + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * distance
+        editor_camera.rotation = Vector3(-pitch, yaw, 0)
+        return
     editor_camera.size=view_size
     var distance := maxf(maxf(30,highest_shell_top+10),view_size*2)
     editor_camera.far=maxf(100,distance+view_size*2+absf(camera_target.y)+100)
@@ -405,7 +527,7 @@ func _process(delta: float) -> void:
     if build_editor!=null:build_editor.tick()
     if is_instance_valid(water_renderer):
         var water_rows: Array = visible_objects
-        if build_editor != null and build_editor.shells != null and build_editor.shells.session.mode == "interior":
+        if build_editor != null and build_editor.shells != null and build_editor.shells.session.mode in ["interior", "cladding"]:
             var preview_entry: Dictionary = build_editor.shells.session.preview_row()
             if not preview_entry.is_empty():
                 water_rows = visible_objects + [preview_entry]

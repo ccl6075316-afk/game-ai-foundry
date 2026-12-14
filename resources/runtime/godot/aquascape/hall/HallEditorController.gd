@@ -60,6 +60,7 @@ func handle_input(event: InputEvent) -> bool:
         var typing: bool = focus is LineEdit or focus is TextEdit
         if event.keycode==KEY_ESCAPE:
             if bridge.shells.handles.active>=0:bridge.shells.handles.cancel()
+            elif bridge.shells.session.mode=="cladding" and bridge.shell_inspector.cladding_tools.cancel_drag():pass
             elif not bridge.shells.session.prop_editor.cancel_drag():bridge.shells.session.cancel()
             return true
         if event.keycode==KEY_S and accel:
@@ -93,6 +94,8 @@ func handle_input(event: InputEvent) -> bool:
                     bridge.shells.session.update_bed({"props": rows})
                     bridge.shell_inspector.interior_tools.sync(bridge.shells.session.draft.interior, false)
                 return true
+            if bridge.shells.session.mode=="cladding" and bridge.shell_inspector.cladding_tools.handle_key(event):
+                return true
             if bridge.shells.session.prop_editor.selected_prop>=0 and event.keycode in [KEY_W,KEY_E,KEY_R]:
                 bridge.shell_inspector.interior_tools.set_prop_mode({KEY_W:"move",KEY_E:"rotate",KEY_R:"scale"}[event.keycode])
                 return true
@@ -109,6 +112,10 @@ func handle_input(event: InputEvent) -> bool:
             else:
                 _rotate_selected(direction)
             return true
+    if bridge!=null and bridge.shells.session.mode=="cladding" and bridge.shell_inspector.cladding_tools.is_dragging() and event is InputEventMouse:
+        var local := event.duplicate() as InputEventMouse
+        local.position=host.canvas.get_global_transform_with_canvas().affine_inverse()*event.position
+        if bridge.shells.session.cladding_input(local):return true
     if bridge!=null and bridge.shells.session.prop_editor.is_dragging() and event is InputEventMouse:
         var local := event.duplicate() as InputEventMouse
         local.position=host.canvas.get_global_transform_with_canvas().affine_inverse()*event.position

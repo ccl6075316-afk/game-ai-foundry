@@ -184,6 +184,7 @@ func input_event(event: InputEvent) -> bool:
     if not tank and shells.session.mode!="":
         if shells.session.mode=="interior" and shells.session.interior_input(event):return true
         if shells.session.mode=="shape" and shells.handles.handle(event):return true
+        if shells.session.mode=="cladding" and shells.session.cladding_input(event):return true
         if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:return true
     return gizmo.handle(event) if is_instance_valid(gizmo) else false
 
