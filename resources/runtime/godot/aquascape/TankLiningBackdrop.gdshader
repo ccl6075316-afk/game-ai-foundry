@@ -60,7 +60,12 @@ void fragment() {
 	float shimmer = 0.5 + 0.5 * sin(tank_local.x * 1.15 + tank_local.z * 0.9 + clock * 0.48);
 	grad += upper_color * top_band * shimmer * 0.14 * side_fade;
 
-	vec3 lit = grad * corner_soft * clamp(lining_brightness, 0.02, 3.2);
+	float eff_bright = clamp(lining_brightness, 0.02, 3.2);
+	#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		// Calibrate linear HDR ocean lining brightness so high-glow presets stay rich sapphire/turquoise (never neon cyan)
+		eff_bright = pow(eff_bright, 1.55) * (full_height_backing ? 0.86 : 0.56);
+	#endif
+	vec3 lit = grad * corner_soft * eff_bright;
 	if (full_height_backing) {
 		// Physical pasted backing film (ADA frosted white / studio black) continues above waterline with subtle dry-air lift
 		float above_w = smoothstep(wl_dyn - 0.012, wl_dyn + 0.020, tank_local.y);

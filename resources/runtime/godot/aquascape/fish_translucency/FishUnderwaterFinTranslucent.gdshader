@@ -133,15 +133,25 @@ void fragment() {
 	float dorsal_wrap = smoothstep(-0.18, 0.72, dot(n_w, l_dir));
 	float depth_atten = exp(-depth_below * 0.10);
 
-	// Automatic Fin-Ray vs Membrane vs Pigment separation
-	float luma = dot(base_albedo, vec3(0.299, 0.587, 0.114));
-	float cmax = max(base_albedo.r, max(base_albedo.g, base_albedo.b));
-	float cmin = min(base_albedo.r, min(base_albedo.g, base_albedo.b));
+	// Automatic Fin-Ray vs Membrane vs Pigment separation (evaluate perceptual luma/sat in sRGB under Forward+!)
+	#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		vec3 srgb_alb = pow(max(base_albedo, vec3(1e-5)), vec3(0.4545));
+	#else
+		vec3 srgb_alb = base_albedo;
+	#endif
+	float luma = dot(srgb_alb, vec3(0.299, 0.587, 0.114));
+	float cmax = max(srgb_alb.r, max(srgb_alb.g, srgb_alb.b));
+	float cmin = min(srgb_alb.r, min(srgb_alb.g, srgb_alb.b));
 	float sat = (cmax > 0.001) ? ((cmax - cmin) / cmax) : 0.0;
 
 	float ray_norm = smoothstep(0.04, 0.24, normal_ray_ridge);
 	vec3 blur_rgb = textureLod(albedo_tex, UV, 2.8).rgb * albedo_tint.rgb;
-	float blur_luma = dot(blur_rgb, vec3(0.299, 0.587, 0.114));
+	#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		vec3 blur_srgb = pow(max(blur_rgb, vec3(1e-5)), vec3(0.4545));
+	#else
+		vec3 blur_srgb = blur_rgb;
+	#endif
+	float blur_luma = dot(blur_srgb, vec3(0.299, 0.587, 0.114));
 	float ray_hp = smoothstep(0.015, 0.11, abs(luma - blur_luma));
 	float dark_band = smoothstep(0.42, 0.14, luma);
 	float pigment_w = clamp(max(sat * 0.95, dark_band * 1.18), 0.0, 1.0) * fin_pigment_opacity;
@@ -202,12 +212,19 @@ void fragment() {
 		float t_enter = max(0.0, max(tmin.x, max(tmin.y, tmin.z)));
 		float wet_len = max(0.0, ray_dist - t_enter);
 
+		// Exact parity with TankWaterVolumeBoxMul.gdshader (two-leg spectral absorption + particulate turbidity + far compression)
 		float inv_vis = 1.0 / max(water_visibility_m, 0.5);
+		float sigma_s = max(water_scatter_fog, 0.0) * inv_vis;
 		vec3 ext = water_extinction * inv_vis * max(water_strength, 0.0);
-		float eff_depth = depth_below / (1.0 + depth_below * 0.06);
+		vec3 ext_total = ext + vec3(sigma_s * 0.85);
+		float eff_depth = (depth_below * 1.28) / (1.0 + depth_below * 0.07);
 		float min_e = min(ext.r, min(ext.g, ext.b));
-		vec3 ext_down = (ext - vec3(min_e)) * 0.92 + vec3(min_e) * 0.35;
-		vec3 trans = exp(-ext_down * eff_depth) * exp(-ext * wet_len);
+		vec3 ext_down = (ext - vec3(min_e)) * 0.96 + vec3(min_e) * 0.84 + vec3(sigma_s * 0.92);
+		float eff_wet = wet_len / (1.0 + wet_len * 0.055);
+		vec3 trans = exp(-ext_down * eff_depth) * exp(-ext_total * eff_wet);
+		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+			trans = pow(max(clamp(trans, vec3(0.0), vec3(1.0)), vec3(1e-5)), vec3(2.2));
+		#endif
 
 		ALBEDO = final_albedo * trans;
 		fin_emit *= trans;
@@ -217,7 +234,12 @@ void fragment() {
 			vec3 w_col = mix(water_deep_tint, water_shallow_tint, pow(h_frac, 0.70));
 			vec3 fog_a = vec3(1.0) - exp(-ext * wet_len);
 			float scalar_fog = 1.0 - exp(-inv_vis * water_scatter_fog * wet_len * 0.85);
-			fin_emit += w_col * down_l * water_surface_glow * max(fog_a * water_scatter_fog, vec3(scalar_fog * 0.55));
+			#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+				float fog_scale = 0.55;
+			#else
+				float fog_scale = 1.0;
+			#endif
+			fin_emit += w_col * down_l * water_surface_glow * max(fog_a * water_scatter_fog, vec3(scalar_fog * 0.55)) * fog_scale;
 		}
 	}
 

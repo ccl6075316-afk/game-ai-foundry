@@ -1,6 +1,6 @@
 extends RefCounted
 ## Rendering properties only; independent of animal welfare / water cleanliness.
-## v2.1 schema: 11 ecological & mega-aquarium presets + full optical/theater/particle/fish controls,
+## v2.1 schema: 12 ecological & mega-aquarium presets + full optical/theater/particle/fish controls,
 ## 100% backward-compatible with v1 water dictionaries, v2.0 saves, and legacy shell tint/brightness.
 
 const DEFAULT := {
@@ -249,7 +249,7 @@ const PRESETS := [
 		"shaft_decay": 0.14,
 		"light_tilt_x": 0.22,
 		"light_tilt_z": 0.14,
-		"caustics": 0.80,
+		"caustics": 0.58,
 		"caustic_color": "daf8ff",
 		"caustic_scale": 0.85,
 		"wave_amp": 0.40,
@@ -285,7 +285,7 @@ const PRESETS := [
 		"shaft_decay": 0.13,
 		"light_tilt_x": 0.26,
 		"light_tilt_z": 0.14,
-		"caustics": 0.84,
+		"caustics": 0.60,
 		"caustic_color": "ecfffb",
 		"caustic_scale": 0.60,
 		"wave_amp": 0.42,
@@ -377,27 +377,27 @@ const PRESETS := [
 	{
 		"id": "amazon_blackwater",
 		"name": "亚马逊黑水茶缸",
-		"tint": "7c5c32",
-		"deep_scatter": "24170a",
-		"visibility_m": 5.5,
-		"strength": 0.88,
-		"scatter_fog": 0.48,
+		"tint": "8c642e",
+		"deep_scatter": "241508",
+		"visibility_m": 6.8,
+		"strength": 0.90,
+		"scatter_fog": 0.34,
 		"red_absorption": 0.12,
 		"blue_clarity": 0.0,
-		"vertical_decay": 0.38,
-		"shaft_strength": 0.52,
-		"shaft_color": "f2cf8c",
-		"shaft_decay": 0.34,
+		"vertical_decay": 0.46,
+		"shaft_strength": 0.58,
+		"shaft_color": "f5d288",
+		"shaft_decay": 0.38,
 		"light_tilt_x": 0.30,
 		"light_tilt_z": 0.18,
-		"caustics": 0.32,
+		"caustics": 0.14,
 		"caustic_color": "f5dc9e",
 		"caustic_scale": 0.88,
 		"wave_amp": 0.14,
 		"ripple": 0.18,
 		"reflection": 0.10,
 		"meniscus_strength": 0.35,
-		"surface_glow": 0.88,
+		"surface_glow": 1.08,
 		"particle_density": 0.58,
 		"bubble_curtain": 0.0,
 		"current_speed": 0.65,
@@ -443,27 +443,27 @@ const PRESETS := [
 	{
 		"id": "murky_estuary",
 		"name": "浑浊河口/泥底",
-		"tint": "6e7a48",
-		"deep_scatter": "232914",
+		"tint": "788644",
+		"deep_scatter": "161b0a",
 		"visibility_m": 3.8,
 		"strength": 0.92,
 		"scatter_fog": 0.85,
 		"red_absorption": 0.22,
 		"blue_clarity": 0.0,
-		"vertical_decay": 0.44,
-		"shaft_strength": 0.26,
-		"shaft_color": "d2d8a8",
-		"shaft_decay": 0.46,
+		"vertical_decay": 0.58,
+		"shaft_strength": 0.32,
+		"shaft_color": "dce2ac",
+		"shaft_decay": 0.50,
 		"light_tilt_x": 0.22,
 		"light_tilt_z": 0.12,
-		"caustics": 0.16,
+		"caustics": 0.06,
 		"caustic_color": "d8ddb4",
 		"caustic_scale": 0.65,
 		"wave_amp": 0.24,
 		"ripple": 0.30,
 		"reflection": 0.08,
 		"meniscus_strength": 0.30,
-		"surface_glow": 0.78,
+		"surface_glow": 1.02,
 		"particle_density": 0.85,
 		"bubble_curtain": 0.0,
 		"current_speed": 1.10,
@@ -530,7 +530,7 @@ const PRESETS := [
 		"shaft_decay": 0.10,
 		"light_tilt_x": 0.14,
 		"light_tilt_z": 0.10,
-		"caustics": 0.78,
+		"caustics": 0.56,
 		"caustic_color": "edfcff",
 		"caustic_scale": 0.82,
 		"wave_amp": 0.30,
@@ -654,17 +654,38 @@ static func preset_index_by_id(id: String) -> int:
 			return i
 	return -1
 
-static func extinction_vector(red_absorption: float, blue_clarity: float = 0.35) -> Vector3:
+static func extinction_vector(red_absorption: float, blue_clarity: float = 0.35, tint_val: Variant = null) -> Vector3:
 	var r := clampf(red_absorption, 0.0, 1.0)
 	var bc := clampf(blue_clarity, 0.0, 1.0)
 	var base_b := lerpf(1.15, 0.48, r)
 	var ext_b := lerpf(base_b, 0.10, bc)
 	var ext_g := lerpf(lerpf(0.88, 1.12, r), 0.92, bc * 0.65)
-	return Vector3(
+	var ocean_ext := Vector3(
 		lerpf(1.45, 3.65, r),
 		ext_g,
 		ext_b
 	)
+	if tint_val == null:
+		return ocean_ext
+	# Derive true physical Beer-Lambert chromatic extinction (-log(tint)) for warm/tea/emerald/custom tints
+	# while preserving calibrated ocean-blue curves for marine presets!
+	var c := as_color(tint_val, Color("2f829c"))
+	var warm_or_green := clampf((maxf(c.r, c.g * 0.92) - c.b) * 3.5 + 0.35, 0.0, 1.0)
+	if warm_or_green <= 0.005:
+		return ocean_ext
+	var max_c := maxf(0.08, maxf(c.r, maxf(c.g, c.b)))
+	var nr := clampf(c.r / max_c, 0.06, 1.0)
+	var ng := clampf(c.g / max_c, 0.06, 1.0)
+	var nb := clampf(c.b / max_c, 0.06, 1.0)
+	# Preserve real tannin/pigment darkness (1 - max_c) so dark tea/blackwater & murky water
+	# genuinely absorb light down to the bottom sand instead of normalizing into bright pale yellow!
+	var base_abs := 0.34 + clampf(1.0 - max_c, 0.0, 0.85) * 1.35
+	var tint_ext := Vector3(
+		clampf((base_abs - log(nr) * 2.15) * lerpf(0.82, 1.32, r), 0.14, 4.20),
+		clampf(base_abs - log(ng) * 2.15, 0.14, 4.20),
+		clampf((base_abs - log(nb) * 2.15) * lerpf(1.12, 0.52, bc), 0.14, 4.20)
+	)
+	return ocean_ext.lerp(tint_ext, warm_or_green)
 
 static func wave_amp_meters(water_cfg: Dictionary, waterline_y: float, tank_height: float = -1.0) -> float:
 	if not bool(water_cfg.get("enabled", true)):

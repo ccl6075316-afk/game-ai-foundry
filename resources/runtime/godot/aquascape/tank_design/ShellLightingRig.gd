@@ -200,10 +200,17 @@ static func preset_index_by_id(id: String) -> int:
 			return i
 	return -1
 
+static func local_y(y_frac: float, height: float) -> float:
+	var yf := clampf(y_frac, LIMITS["y_frac"][0], LIMITS["y_frac"][1])
+	var h := maxf(height, 0.4)
+	# Overhead fixtures (y_frac > 1.0) hang cleanly high above the tank rim so light acts as true gallery overhead lighting,
+	# while underwater fixtures (y_frac <= 1.0) keep exact fractional depth inside the tank!
+	return (h + (yf - 1.0) * maxf(h * 1.40, 4.8)) if yf > 1.0 else (yf * h)
+
 static func local_position(item: Dictionary, box: Rect2, height: float) -> Vector3:
 	var uv := Vector2(clampf(float(item.get("u", 0.5)), 0.02, 0.98), clampf(float(item.get("v", 0.5)), 0.02, 0.98))
 	var xz := box.position + box.size * uv
-	var y := clampf(float(item.get("y_frac", 1.24)), 0.04, 1.85) * maxf(height, 0.4)
+	var y := local_y(float(item.get("y_frac", 1.24)), height)
 	return Vector3(xz.x, y, xz.y)
 
 ## Perceptual single-lamp response curve (0..10 slider -> strictly monotonic 0.0..1.0 perceptual intensity)

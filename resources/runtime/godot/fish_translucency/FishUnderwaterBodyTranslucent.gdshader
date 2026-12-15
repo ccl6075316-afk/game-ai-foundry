@@ -179,9 +179,14 @@ void fragment() {
 	vec3 body_trans_col = vec3(0.0);
 	float body_trans_w = 0.0;
 	if (eye_w < 0.5 && body_translucency > 0.01 && translucency_enable > 0.01) {
-		float luma_b = dot(base_albedo, vec3(0.299, 0.587, 0.114));
-		float cmax_b = max(base_albedo.r, max(base_albedo.g, base_albedo.b));
-		float cmin_b = min(base_albedo.r, min(base_albedo.g, base_albedo.b));
+		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+			vec3 srgb_b = pow(max(base_albedo, vec3(1e-5)), vec3(0.4545));
+		#else
+			vec3 srgb_b = base_albedo;
+		#endif
+		float luma_b = dot(srgb_b, vec3(0.299, 0.587, 0.114));
+		float cmax_b = max(srgb_b.r, max(srgb_b.g, srgb_b.b));
+		float cmin_b = min(srgb_b.r, min(srgb_b.g, srgb_b.b));
 		float sat_b = (cmax_b > 0.001) ? ((cmax_b - cmin_b) / cmax_b) : 0.0;
 
 		float x_norm = v_local_pos.x / max(model_len_local, 0.001);
@@ -219,14 +224,14 @@ void fragment() {
 	METALLIC = metal_val * (1.0 - body_trans_w * 0.6);
 
 	float up_factor = clamp(n_w.y * 0.5 + 0.5, 0.0, 1.0);
-	float down_factor = smoothstep(0.22, -0.70, n_w.y);
-	float sand_prox = exp(-height_above_sand * 0.50);
+	float down_factor = smoothstep(0.26, -0.68, n_w.y);
+	float sand_prox = exp(-height_above_sand * 0.24);
 	float bounce_soft = 0.85 + 0.22 * soft_fish_caustics(tank_pos.xz * 0.45, clock * 0.65);
 
-	vec3 hemi_ambient = mix(side_water_ambient * 0.85, top_water_light * 0.42, smoothstep(0.35, 0.95, up_factor));
-	vec3 ambient_fill = final_albedo * hemi_ambient * (0.26 + 0.26 * pool) * depth_atten * ao_val;
-	vec3 sand_bounce = final_albedo * sand_bounce_color * down_factor * sand_prox * pool * bounce_soft * mix(0.40, 0.18, eye_w) * ao_val;
-	vec3 caustic_lift = (1.0 - eye_w) * (final_albedo * caustic_color * c_soft * dorsal_wrap * depth_atten * pool * caustic_strength * 0.34 * ao_val);
+	vec3 hemi_ambient = mix(side_water_ambient * 0.78, top_water_light * 0.50, smoothstep(0.32, 0.94, up_factor));
+	vec3 ambient_fill = final_albedo * hemi_ambient * (0.28 + 0.28 * pool) * depth_atten * ao_val;
+	vec3 sand_bounce = final_albedo * sand_bounce_color * down_factor * sand_prox * pool * bounce_soft * mix(0.56, 0.22, eye_w) * ao_val;
+	vec3 caustic_lift = (1.0 - eye_w) * (final_albedo * caustic_color * c_soft * dorsal_wrap * depth_atten * pool * caustic_strength * 0.54 * ao_val);
 
 	vec3 half_vec = normalize(l_dir + v_w);
 	float ndoth = clamp(dot(n_w, half_vec), 0.0, 1.0);
@@ -234,7 +239,8 @@ void fragment() {
 	if (eye_w < 1.0) {
 		float effective_sheen = has_orm_tex ? (scale_sheen * (0.65 + 2.6 * metal_val) * (1.28 - rough_val)) : scale_sheen;
 		float soft_satin = pow(ndoth, 6.5) * effective_sheen * pool * depth_atten * smoothstep(-0.2, 0.6, n_w.y + 0.35);
-		satin_roll = mix(base_albedo, vec3(0.90, 0.95, 0.97), 0.48) * soft_satin * 0.44 * ao_val;
+		float wet_dorsal = pow(ndoth, 24.0) * dorsal_wrap * depth_atten * 0.32;
+		satin_roll = mix(base_albedo, vec3(0.90, 0.96, 0.99), 0.58) * (soft_satin * 0.48 + wet_dorsal) * ao_val;
 	}
 	if (eye_w > 0.0) {
 		float cornea_glint = pow(ndoth, 36.0) * 0.55 + pow(ndoth, 8.0) * 0.12;

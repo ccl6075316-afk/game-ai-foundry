@@ -27,7 +27,15 @@ static func apply_substrate_water_params(mat: ShaderMaterial, water_cfg: Diction
 	mat.set_shader_parameter("water_enabled", bool(water_cfg.get("enabled", true)))
 	mat.set_shader_parameter("waterline_y", waterline_y)
 	mat.set_shader_parameter("wetness", clampf(float(water_cfg.get("wetness", WaterProfile.DEFAULT.wetness)), 0.0, 1.0))
-	mat.set_shader_parameter("wet_tint", WaterProfile.as_color(water_cfg.get("tint", WaterProfile.DEFAULT.tint)))
+	var raw_tint := WaterProfile.as_color(water_cfg.get("tint", WaterProfile.DEFAULT.tint))
+	var str_v := clampf(float(water_cfg.get("strength", WaterProfile.DEFAULT.strength)), 0.0, 1.0)
+	var eff_tint := Color(0.86, 0.88, 0.90).lerp(raw_tint, str_v)
+	mat.set_shader_parameter("wet_tint", eff_tint)
+	var fog_v := clampf(float(water_cfg.get("scatter_fog", WaterProfile.DEFAULT.scatter_fog)), 0.0, 1.0)
+	var vis_v := maxf(float(water_cfg.get("visibility_m", WaterProfile.DEFAULT.visibility_m)), 1.5)
+	var raw_turb := fog_v * (6.0 / vis_v)
+	var turb := clampf((raw_turb - 0.24) / 0.76, 0.0, 1.0)
+	mat.set_shader_parameter("water_turbidity", turb)
 
 static func apply_glass_water_params(mat: ShaderMaterial, water_cfg: Dictionary, waterline_y: float, bed_y: float, surf_bright: float = -1.0, tank_height: float = -1.0) -> void:
 	if mat == null or mat.shader != GLASS_SHADER:

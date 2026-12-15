@@ -1,4 +1,4 @@
-// Self-contained geometry, wave, and analytical 3D shadow occlusion helpers for Per-Tank 3D Volume Box shaders
+// Self-contained geometry, wave, and dry-passage tunnel exclusion helpers for Per-Tank 3D Volume Box shaders
 // (TankWaterVolumeBoxMul.gdshader + TankWaterVolumeBox.gdshader). Supports unlimited tanks with zero global arrays!
 
 vec3 unproject(vec2 uv, float depth, mat4 inverse_projection, mat4 inverse_view) {
@@ -132,17 +132,17 @@ vec2 clip_rounded_rect(vec3 p, vec3 d, vec2 seg, vec2 half_xz_m, vec4 radii_m) {
 	return vec2(t0, t1);
 }
 
-vec2 clip_convex_poly_single(vec3 p, vec3 d, vec2 seg, vec4 planes[24], int plane_cnt) {
-	if (seg.y <= seg.x || plane_cnt < 3) {
+vec2 clip_convex_poly_single(vec3 p, vec3 d, vec2 seg) {
+	if (seg.y <= seg.x || poly_plane_count < 3) {
 		return seg;
 	}
 	float t0 = seg.x;
 	float t1 = seg.y;
 	for (int k = 0; k < 24; k++) {
-		if (k >= plane_cnt) {
+		if (k >= poly_plane_count) {
 			break;
 		}
-		vec4 pl = planes[k];
+		vec4 pl = poly_planes[k];
 		float dist = dot(pl.xy, vec2(p.x, p.z)) - pl.z;
 		float nd = dot(pl.xy, vec2(d.x, d.z));
 		if (abs(nd) < 1e-7) {
@@ -164,16 +164,16 @@ vec2 clip_convex_poly_single(vec3 p, vec3 d, vec2 seg, vec4 planes[24], int plan
 	return vec2(t0, t1);
 }
 
-bool inside_convex_poly_single(vec3 p, vec4 planes[24], int plane_cnt, float margin) {
-	if (plane_cnt < 3) {
+bool inside_convex_poly_single(vec3 p, float margin) {
+	if (poly_plane_count < 3) {
 		return true;
 	}
 	float tight_margin = min(margin, 0.008);
 	for (int k = 0; k < 24; k++) {
-		if (k >= plane_cnt) {
+		if (k >= poly_plane_count) {
 			break;
 		}
-		vec4 pl = planes[k];
+		vec4 pl = poly_planes[k];
 		if (dot(pl.xy, vec2(p.x, p.z)) - pl.z > tight_margin) {
 			return false;
 		}
@@ -181,12 +181,12 @@ bool inside_convex_poly_single(vec3 p, vec4 planes[24], int plane_cnt, float mar
 	return true;
 }
 
-bool inside_water_shape_single(vec3 p, float top_local, float shape_kind, vec2 half_xz_m, vec4 radii_m, float margin, vec4 planes[24], int plane_cnt) {
+bool inside_water_shape_single(vec3 p, float top_local, float shape_kind, vec2 half_xz_m, vec4 radii_m, float margin) {
 	if (p.x < -3.0 - margin || p.x > 3.0 + margin || p.y < -margin || p.y > top_local + margin || p.z < -1.5 - margin || p.z > 1.5 + margin) {
 		return false;
 	}
 	if (shape_kind > 1.5) {
-		return inside_convex_poly_single(p, planes, plane_cnt, margin);
+		return inside_convex_poly_single(p, margin);
 	}
 	if (shape_kind > 0.5) {
 		vec2 pe = vec2(p.x / 3.0, p.z / 1.5);
@@ -210,67 +210,21 @@ bool inside_water_shape_single(vec3 p, float top_local, float shape_kind, vec2 h
 	return true;
 }
 
-// Analytical 3D oriented-ellipsoid shadow occlusion along overhead light ray `l_dir` (pointing UP toward surface).
-// Used by BOTH caustics (sand/rocks) AND 16-step volumetric god-rays so tall reefs & large fish carve real shadows!
-// occ_cy[i] = vec4(center_x, center_y, center_z, yaw_rad) in slab-local meters.
-// occ_hs[i] = vec4(half_x, half_y, half_z, penumbra_softness) in meters.
-float eval_occluder_visibility(vec3 pos_m, vec3 l_dir, int p_occ_count, vec4 p_occ_cy[24], vec4 p_occ_hs[24]) {
-	if (p_occ_count <= 0) {
-		return 1.0;
-	}
-	float vis = 1.0;
-	for (int k = 0; k < 24; k++) {
-		if (k >= p_occ_count) {
-			break;
-		}
-		vec4 cy = p_occ_cy[k];
-		vec4 hs = p_occ_hs[k];
-		if (pos_m.y > cy.y + hs.y * 1.05) {
-			continue;
-		}
-		vec3 rel = pos_m - cy.xyz;
-		float c = cos(cy.w);
-		float s = sin(cy.w);
-		// Transform rel and l_dir into occluder's Godot Y-yaw local frame (matches Basis.get_euler().y)
-		vec3 rl = vec3(c * rel.x - s * rel.z, rel.y, s * rel.x + c * rel.z);
-		vec3 dl = vec3(c * l_dir.x - s * l_dir.z, l_dir.y, s * l_dir.x + c * l_dir.z);
-		vec3 inv_h = 1.0 / max(hs.xyz, vec3(0.05));
-		vec3 q = rl * inv_h;
-		vec3 v = dl * inv_h;
-		float vv = max(dot(v, v), 1e-5);
-		float t_hit = -dot(q, v) / vv;
-		if (t_hit <= 0.02) {
-			continue;
-		}
-		vec3 closest = q + v * t_hit;
-		float dist = length(closest);
-		float dist_m = t_hit * length(l_dir);
-		float pen = clamp(hs.w + dist_m * 0.09, 0.14, 0.78);
-		float below_fade = smoothstep(0.02, 0.40, t_hit);
-		float occ = smoothstep(0.76 - pen * 0.45, 1.04 + pen * 0.55, dist);
-		vis = min(vis, mix(1.0, occ, below_fade));
-		if (vis < 0.05) {
-			return 0.05;
-		}
-	}
-	return vis;
-}
-
-// Shared underwater dry-passage tunnel exclusion helpers (used by both BoxMul and BoxAdd passes).
-bool passage_contains_dry(vec3 p, int p_dry_count, vec4 p_dry_profile, vec4 p_dry_a[48], vec4 p_dry_b[48]) {
-	if (p_dry_count <= 0) {
+// Shared underwater dry-passage tunnel exclusion helpers (read uniforms directly — zero by-value array copy/stack spill on Metal!).
+bool passage_contains_dry(vec3 p) {
+	if (dry_count <= 0) {
 		return false;
 	}
-	float hw = p_dry_profile.x * 0.5;
-	float h = p_dry_profile.y;
-	float arch = p_dry_profile.z;
+	float hw = dry_profile.x * 0.5;
+	float h = dry_profile.y;
+	float arch = dry_profile.z;
 	float shoulder = max(0.0, h - hw);
 	for (int i = 0; i < 48; i++) {
-		if (i >= p_dry_count) {
+		if (i >= dry_count) {
 			break;
 		}
-		vec3 a = p_dry_a[i].xyz;
-		vec3 b = p_dry_b[i].xyz;
+		vec3 a = dry_a[i].xyz;
+		vec3 b = dry_b[i].xyz;
 		vec2 ab = b.xz - a.xz;
 		float t = clamp(dot(p.xz - a.xz, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
 		vec3 c = mix(a, b, t);
@@ -286,17 +240,17 @@ bool passage_contains_dry(vec3 p, int p_dry_count, vec4 p_dry_profile, vec4 p_dr
 	return false;
 }
 
-float passage_wet_length_dry(vec3 origin, vec3 direction, vec2 segment, int p_dry_count, vec4 p_dry_profile, vec4 p_dry_a[48], vec4 p_dry_b[48]) {
+float passage_wet_length_dry(vec3 origin, vec3 direction, vec2 segment) {
 	if (segment.y <= segment.x) {
 		return 0.0;
 	}
-	if (p_dry_count <= 0) {
+	if (dry_count <= 0) {
 		return segment.y - segment.x;
 	}
 	float step_len = (segment.y - segment.x) / 14.0;
 	float wet = 0.0;
 	for (int i = 0; i < 14; i++) {
-		if (!passage_contains_dry(origin + direction * (segment.x + (float(i) + 0.5) * step_len), p_dry_count, p_dry_profile, p_dry_a, p_dry_b)) {
+		if (!passage_contains_dry(origin + direction * (segment.x + (float(i) + 0.5) * step_len))) {
 			wet += step_len;
 		}
 	}

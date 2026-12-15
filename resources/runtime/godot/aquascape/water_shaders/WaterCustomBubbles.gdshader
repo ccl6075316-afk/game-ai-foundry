@@ -150,7 +150,12 @@ void vertex() {
 		float beam_alpha_boost = clamp(0.42 + direct_luma * 0.58 + light_gain * 0.22, 0.18, 1.25);
 
 		v_alpha = clamp(end_fade * cam_collapse * top_soft * mix(0.72, 1.0, big_w) * clamp(0.55 + density * 0.45, 0.4, 1.0) * beam_alpha_boost, 0.0, 1.0);
-		v_tint = e_col * (ambient_col + direct_rgb * 0.58);
+		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+			vec3 e_col_lin = pow(max(e_col, vec3(1e-5)), vec3(2.2));
+		#else
+			vec3 e_col_lin = e_col;
+		#endif
+		v_tint = e_col_lin * (ambient_col + direct_rgb * 0.58);
 		v_direct_light = direct_rgb;
 		v_pop = pop_flash;
 		v_view_depth = dist;

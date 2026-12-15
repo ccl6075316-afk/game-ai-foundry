@@ -6,6 +6,7 @@ extends RefCounted
 
 const Interior := preload("ShellInterior.gd")
 const Finished := preload("FinishedShell.gd")
+const LightingRig := preload("ShellLightingRig.gd")
 
 var _session_ref: WeakRef
 var dragging := false
@@ -131,7 +132,7 @@ func handle_light_input(event: InputEvent, panel: Control) -> bool:
 			drag_mode = "light_move"
 			return true
 		if lp.selected_index >= 0 and lp.selected_index < lights.size() and str(lights[lp.selected_index].get("kind", "spot")) != "directional":
-			var py := clampf(float(lights[lp.selected_index].get("y_frac", 1.24)), 0.04, 1.85) * float(s.draft.design.height)
+			var py := LightingRig.local_y(float(lights[lp.selected_index].get("y_frac", 1.24)), float(s.draft.design.height))
 			var uv: Variant = _ray_plane_uv(s, screen, py)
 			if uv != null and uv.x >= -0.05 and uv.x <= 1.05 and uv.y >= -0.05 and uv.y <= 1.05:
 				lp.move_selected_uv(uv.x, uv.y, true)
@@ -153,7 +154,7 @@ func handle_light_input(event: InputEvent, panel: Control) -> bool:
 			return true
 		if str(lights[lp.selected_index].get("kind", "spot")) == "directional":
 			return false
-		var py := clampf(float(lights[lp.selected_index].get("y_frac", 1.24)), 0.04, 1.85) * float(s.draft.design.height)
+		var py := LightingRig.local_y(float(lights[lp.selected_index].get("y_frac", 1.24)), float(s.draft.design.height))
 		var uv: Variant = _ray_plane_uv(s, screen, py)
 		if uv != null:
 			lp.move_selected_uv(uv.x, uv.y, not drag_remembered)

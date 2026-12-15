@@ -1,8 +1,8 @@
 shader_type spatial;
 // Per-Tank 3D Volume Box Pass 2 (render_priority = 124, blend_add):
 // - Unlimited tanks via cull_front 3D box proxy (zero 8-tank cap, zero empty-floor overdraw)
-// - Real 3D analytical shadow occlusion for BOTH caustics AND 16-step volumetric god-rays (reefs + live fish!)
-// - Dual-lobe Henyey-Greenstein scattering, 2px edge-preserving depth normals, 16-step midpoint integration.
+// - Real 3D analytical shadow occlusion for BOTH caustics AND distance-adaptive 6/10-step IGN-jittered god-rays (reefs + live fish!)
+// - Dual-lobe Henyey-Greenstein scattering, 2px edge-preserving depth normals, turbidity-damped caustics & submerged immersion veil.
 render_mode unshaded, cull_front, depth_test_disabled, depth_draw_never, blend_add;
 
 uniform sampler2D scene_color : hint_screen_texture, filter_linear;
@@ -41,6 +41,48 @@ uniform vec4 dry_b[48];
 
 #include "res://scripts/aquarium/water_shaders/WaterVolumeBoxCommon.gdshaderinc"
 
+// Analytical 3D oriented-ellipsoid shadow occlusion along overhead light ray `l_dir` (reads uniforms directly — zero by-value array copy on Metal!).
+float eval_occluder_visibility(vec3 pos_m, vec3 l_dir) {
+	if (occ_count <= 0) {
+		return 1.0;
+	}
+	float vis = 1.0;
+	for (int k = 0; k < 24; k++) {
+		if (k >= occ_count) {
+			break;
+		}
+		vec4 cy = occ_cy[k];
+		vec4 hs = occ_hs[k];
+		if (pos_m.y > cy.y + hs.y * 1.05) {
+			continue;
+		}
+		vec3 rel = pos_m - cy.xyz;
+		float c = cos(cy.w);
+		float s = sin(cy.w);
+		vec3 rl = vec3(c * rel.x - s * rel.z, rel.y, s * rel.x + c * rel.z);
+		vec3 dl = vec3(c * l_dir.x - s * l_dir.z, l_dir.y, s * l_dir.x + c * l_dir.z);
+		vec3 inv_h = 1.0 / max(hs.xyz, vec3(0.05));
+		vec3 q = rl * inv_h;
+		vec3 v = dl * inv_h;
+		float vv = max(dot(v, v), 1e-5);
+		float t_hit = -dot(q, v) / vv;
+		if (t_hit <= 0.02) {
+			continue;
+		}
+		vec3 closest = q + v * t_hit;
+		float dist = length(closest);
+		float dist_m = t_hit * length(l_dir);
+		float pen = clamp(hs.w + dist_m * 0.09, 0.14, 0.78);
+		float below_fade = smoothstep(0.02, 0.40, t_hit);
+		float occ = smoothstep(0.76 - pen * 0.45, 1.04 + pen * 0.55, dist);
+		vis = min(vis, mix(1.0, occ, below_fade));
+		if (vis < 0.05) {
+			return 0.05;
+		}
+	}
+	return vis;
+}
+
 vec3 local_point(vec3 p) {
 	return vec3(dot(water_x.xyz, p) + water_x.w, dot(water_y.xyz, p) + water_y.w, dot(water_z.xyz, p) + water_z.w);
 }
@@ -78,40 +120,36 @@ float skylight_envelope(vec2 xz_m, vec2 half_xz_m, float light_mode, vec4 light_
 	vec2 nxz = xz_m / max(half_xz_m, vec2(0.5));
 	if (light_focus.w > 0.5) {
 		vec2 d = (nxz - light_focus.xy) / max(light_focus.z, 0.25);
-		float spot = exp(-dot(d, d) * 1.15);
-		return clamp(0.16 + spot * 1.06, 0.14, 1.20);
+		float spot = exp(-dot(d, d) * 1.05);
+		return clamp(0.18 + spot * 1.02, 0.16, 1.18);
 	}
 	if (light_mode < 0.5) {
-		float edge_x = 1.0 - 0.16 * smoothstep(0.76, 1.02, abs(nxz.x));
-		float edge_z = 1.0 - 0.14 * smoothstep(0.76, 1.02, abs(nxz.y));
-		float bay_freq = clamp(half_xz_m.x * 0.36, 1.5, 4.0);
-		float bays = 0.90 + 0.10 * cos(nxz.x * 3.14159 * bay_freq * 0.5);
-		return clamp(edge_x * edge_z * bays * 1.08, 0.78, 1.15);
+		float edge_x = 1.0 - 0.14 * smoothstep(0.78, 1.02, abs(nxz.x));
+		float edge_z = 1.0 - 0.12 * smoothstep(0.78, 1.02, abs(nxz.y));
+		return clamp(edge_x * edge_z * 1.04, 0.80, 1.12);
 	}
 	if (light_mode > 1.5) {
-		return 0.86;
+		return 0.88;
 	}
 	float edge_x = 1.0 - smoothstep(0.48, 1.00, abs(nxz.x));
 	float edge_z = 1.0 - smoothstep(0.48, 1.00, abs(nxz.y));
-	float bay_freq = clamp(half_xz_m.x * 0.42, 1.5, 4.2);
-	float bays = 0.72 + 0.28 * cos(nxz.x * 3.14159 * bay_freq * 0.65);
-	return clamp(0.16 + edge_x * edge_z * bays * 1.02, 0.14, 1.18);
+	return clamp(0.18 + edge_x * edge_z * 0.96, 0.16, 1.14);
 }
 
-float shaft_pattern(vec2 surf_xz_m, vec2 half_xz_m, float depth_below, float t, float top_down, float light_mode, vec4 light_focus) {
-	float x_warp = surf_xz_m.x + sin(surf_xz_m.y * 0.55 + t * 0.26) * 0.52;
-	float c1 = sin(x_warp * 1.15 + surf_xz_m.y * 0.28 + t * 0.34) * 0.5 + 0.5;
-	float c2 = sin(x_warp * 2.45 - surf_xz_m.y * 0.52 - t * 0.29 + 1.3) * 0.5 + 0.5;
-	float c3 = sin(x_warp * 0.68 + surf_xz_m.y * 0.36 + t * 0.19 + 2.5) * 0.5 + 0.5;
-	float sharpness = (light_focus.w > 0.5) ? mix(3.15, 2.05, smoothstep(0.45, 1.35, light_focus.z)) : ((light_mode < 0.5) ? 2.15 : ((light_mode > 1.5) ? 1.85 : 3.25));
-	float broad = pow(clamp(c1 * 0.48 + c2 * 0.36 + c3 * 0.24 - 0.06, 0.0, 1.0), sharpness);
-
-	float s1 = sin(x_warp * 4.4 + surf_xz_m.y * 1.15 + t * 0.64) * 0.5 + 0.5;
-	float s2 = sin(x_warp * 7.1 - surf_xz_m.y * 1.75 - t * 0.52 + 0.9) * 0.5 + 0.5;
-	float streaks = pow(s1 * s2, 2.35) * exp(-depth_below * 0.36) * (1.0 - top_down);
+float shaft_pattern(vec2 surf_xz_m, vec2 half_xz_m, float t, float top_down, float light_mode, vec4 light_focus) {
+	// Organic aperiodic volumetric sunbeams driven by low-frequency filtered wave-lens `caustics_tex`
+	// projected from a high overhead gallery skylight — ZERO periodic sine dot-grids or parallel lamp tubes!
+	mat2 rot37 = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986));
+	vec2 uv_a = surf_xz_m * 0.085 + vec2(-t * 0.012, t * 0.009);
+	vec2 uv_b = (rot37 * surf_xz_m) * 0.135 + vec2(t * 0.014, t * 0.010);
+	float c_a = textureLod(caustics_tex, uv_a, 3.2).g;
+	float c_b = textureLod(caustics_tex, uv_b, 2.9).b;
+	float organic = clamp(c_a * 0.58 + c_b * 0.42 + c_a * c_b * 0.35, 0.0, 1.0);
+	float sharpness = (light_focus.w > 0.5) ? mix(2.20, 1.50, smoothstep(0.45, 1.35, light_focus.z)) : ((light_mode < 0.5) ? 1.60 : ((light_mode > 1.5) ? 1.40 : 2.30));
+	float broad = pow(smoothstep(0.14, 0.94, organic), sharpness);
 
 	float env = mix(skylight_envelope(surf_xz_m, half_xz_m, light_mode, light_focus), 0.88, top_down);
-	return (broad * 1.12 + streaks * 1.15) * env;
+	return broad * 1.45 * env;
 }
 
 void fragment() {
@@ -154,17 +192,17 @@ void fragment() {
 	vec2 segment = ray_box(p, d, distance_to_hit, dynamic_top_local);
 	if (segment.y > segment.x) {
 		if (shape_kind > 1.5) {
-			segment = clip_convex_poly_single(p, d, segment, poly_planes, poly_plane_count);
+			segment = clip_convex_poly_single(p, d, segment);
 		} else if (shape_kind > 0.5) {
 			segment = clip_ellipse(p, d, segment);
 		} else {
 			segment = clip_rounded_rect(p, d, segment, half_m.xz, water_radii);
 		}
 	}
-	float wet_len = passage_wet_length_dry(origin, direction, segment, dry_count, dry_profile, dry_a, dry_b);
+	float wet_len = passage_wet_length_dry(origin, direction, segment);
 	vec3 hit_local = local_point(hit);
 	vec3 hit_m = vec3(hit_local.x * scale_x, hit_local.y * scale_y, hit_local.z * scale_z);
-	bool hit_inside = inside_water_shape_single(hit_local, dynamic_top_local, shape_kind, half_m.xz, water_radii, 0.04, poly_planes, poly_plane_count) && !passage_contains_dry(hit, dry_count, dry_profile, dry_a, dry_b);
+	bool hit_inside = inside_water_shape_single(hit_local, dynamic_top_local, shape_kind, half_m.xz, water_radii, 0.04) && !passage_contains_dry(hit);
 
 	if (wet_len < 0.0005 && !hit_inside) {
 		discard;
@@ -190,8 +228,14 @@ void fragment() {
 	}
 	float up_mask = smoothstep(-0.08, 0.42, hit_normal.y);
 
-	vec3 color = texture(scene_color, SCREEN_UV).rgb;
-	vec3 shallow_scatter = water_color.rgb;
+	vec3 color_raw = texture(scene_color, SCREEN_UV).rgb;
+	#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		vec3 color = pow(max(color_raw, vec3(1e-5)), vec3(0.4545));
+		vec3 shallow_scatter = pow(max(water_color.rgb, vec3(1e-5)), vec3(2.2));
+	#else
+		vec3 color = color_raw;
+		vec3 shallow_scatter = water_color.rgb;
+	#endif
 	float absorption_strength = max(water_color.a, 0.0);
 	float fog_strength = max(water_scatter_fog, 0.0);
 	float visibility_m = max(water_optics.x, 0.5);
@@ -199,15 +243,24 @@ void fragment() {
 	float caustic_strength = max(water_optics.w, 0.0);
 	float shaft_strength = water_extra.w >= 0.0 ? water_extra.w : clamp(water_optics.y * 2.8 + 0.14, 0.0, 0.58);
 
-	vec3 deep_scatter = water_deep.a >= 0.0 ? water_deep.rgb : shallow_scatter * vec3(0.20, 0.34, 0.45);
+	vec3 raw_deep = water_deep.a >= 0.0 ? water_deep.rgb : water_color.rgb * vec3(0.20, 0.34, 0.45);
 	float vertical_decay = water_deep.a >= 0.0 ? water_deep.a : 0.24;
-	vec3 shaft_color = water_shaft.a > 0.0001 ? water_shaft.rgb : mix(shallow_scatter, vec3(0.92, 0.96, 0.96), 0.72);
+	vec3 raw_shaft = water_shaft.a > 0.0001 ? water_shaft.rgb : mix(water_color.rgb, vec3(0.92, 0.96, 0.96), 0.72);
 	float caustic_scale = water_shaft.a > 0.0001 ? water_shaft.a : 0.72;
 	vec3 extinction_rgb = (water_extinction.x + water_extinction.y + water_extinction.z) > 0.01
 		? water_extinction.rgb
-		: mix(vec3(1.85, 0.85, 1.15), vec3(2.95, 1.02, 0.52), clamp((shallow_scatter.b - shallow_scatter.r) * 1.6 + 0.5, 0.0, 1.0));
+		: mix(vec3(1.85, 0.85, 1.15), vec3(2.95, 1.02, 0.52), clamp((water_color.b - water_color.r) * 1.6 + 0.5, 0.0, 1.0));
 	float meniscus_strength = water_extinction.a;
-	vec3 caustic_color = water_caustic_tint.a > 0.0001 ? water_caustic_tint.rgb : mix(shallow_scatter, vec3(0.96, 0.98, 0.96), 0.82);
+	vec3 raw_caustic = water_caustic_tint.a > 0.0001 ? water_caustic_tint.rgb : mix(water_color.rgb, vec3(0.96, 0.98, 0.96), 0.82);
+	#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		vec3 deep_scatter = pow(max(raw_deep, vec3(1e-5)), vec3(2.2));
+		vec3 shaft_color = pow(max(raw_shaft, vec3(1e-5)), vec3(2.2));
+		vec3 caustic_color = pow(max(raw_caustic, vec3(1e-5)), vec3(2.2));
+	#else
+		vec3 deep_scatter = raw_deep;
+		vec3 shaft_color = raw_shaft;
+		vec3 caustic_color = raw_caustic;
+	#endif
 	float shaft_decay = water_caustic_tint.a > 0.0001 ? water_caustic_tint.a : 0.28;
 	vec3 light_tilt = water_light_tilt.w > 0.0001 ? water_light_tilt.xyz : vec3(0.24, 1.0, 0.14);
 	float surface_glow = water_light_tilt.w > 0.0001 ? clamp(water_light_tilt.w, 0.01, 2.8) : 1.0;
@@ -232,7 +285,7 @@ void fragment() {
 	if (hit_inside && caustic_strength > 0.001 && hit_m.y < dynamic_top_m - 0.015) {
 		float below_surface = smoothstep(0.015, 0.24, dynamic_top_m - hit_m.y);
 		if (up_mask * below_surface > 0.005) {
-			float caustics_vis = eval_occluder_visibility(hit_m + vec3(0.0, 0.035, 0.0), light_dir_norm, occ_count, occ_cy, occ_hs);
+			float caustics_vis = eval_occluder_visibility(hit_m + vec3(0.0, 0.035, 0.0), light_dir_norm);
 			float shadow_mul = mix(0.05, 1.0, caustics_vis);
 			float depth_below = max(0.0, dynamic_top_m - hit_m.y);
 			vec2 proj_xz = hit_m.xz + (light_tilt.xz / max(light_tilt.y, 0.25)) * depth_below;
@@ -241,36 +294,42 @@ void fragment() {
 			float c_g = refractive_caustic(proj_xz, caustic_scale, depth_below, tank_clock, ripple_amt);
 			float c_b = refractive_caustic(proj_xz - vec2(disp, 0.0), caustic_scale, depth_below, tank_clock, ripple_amt);
 			vec3 c_rgb = vec3(c_r, c_g, c_b) * caustic_color;
-			float depth_fade = exp(-depth_below * 0.14);
+			// Murky/turbid water diffuses overhead sunlight so sharp bottom caustics vanish cleanly at depth!
+			float turbidity_fade = exp(-depth_below * (fog_strength / visibility_m) * 3.4);
+			float depth_fade = exp(-depth_below * 0.16) * turbidity_fade;
 			float raw_pool = skylight_envelope(proj_xz, half_m.xz, light_mode, light_focus);
 			float pool = mix(mix(raw_pool, max(raw_pool, 0.82), edge_caustics * 0.65), 0.94, top_down * 0.85);
 			vec2 floor_edge = abs(hit_m.xz) / max(half_m.xz, vec2(0.1));
 			float base_edge_soft = 1.0 - mix(0.12, 0.48, step(0.5, light_mode) * step(light_mode, 1.5)) * smoothstep(0.72, 1.0, max(floor_edge.x, floor_edge.y));
 			float edge_soft = mix(base_edge_soft, 1.0, edge_caustics);
-			float surface_boost = mix(0.45, 1.25, clamp(dot(color, vec3(0.3, 0.55, 0.15)) * 2.2, 0.0, 1.0));
-			float top_caustic_atten = mix(1.0, 0.58, top_down);
-			vec3 sand_bounce = mix(shallow_scatter, caustic_color, 0.58) * 0.09 * surface_glow * surface_boost * mix(0.35, 1.0, caustics_vis);
-			added_caustics = (c_rgb * 0.62 * top_caustic_atten * shadow_mul + sand_bounce) * up_mask * below_surface * depth_fade * pool * edge_soft * caustic_strength * surface_boost;
+			float surface_boost = mix(0.42, 1.15, clamp(dot(color, vec3(0.3, 0.55, 0.15)) * 2.2, 0.0, 1.0));
+			float top_caustic_atten = mix(1.0, 0.54, top_down);
+			vec3 sand_bounce = mix(shallow_scatter, caustic_color, 0.58) * 0.055 * surface_glow * surface_boost * mix(0.35, 1.0, caustics_vis);
+			added_caustics = (c_rgb * 0.42 * top_caustic_atten * shadow_mul + sand_bounce) * up_mask * below_surface * depth_fade * pool * edge_soft * caustic_strength * surface_boost;
 		}
 	}
 
-	// 2) Distance-adaptive shadow-occluded midpoint volumetric god-rays + scatter fog
+	// 2) Distance-adaptive shadow-occluded IGN-jittered volumetric god-rays + scatter fog
 	//    Zero loop iterations when both fog & shafts are off; 6 steps for distant hall tanks, 10 for close-ups!
+	float sigma_t = 1.0 / visibility_m;
+	bool has_fog = (fog_strength > 0.001);
 	if (wet_len >= 0.0005) {
 		float seg_span = max(segment.y - segment.x, 0.0001);
 		float wet_ratio = clamp(wet_len / seg_span, 0.0, 1.0);
-		float sigma_t = 1.0 / visibility_m;
-		vec3 step_ext = extinction_rgb * sigma_t * absorption_strength;
+		// Match Pass 1 (Mul) asymptotic far-distance compression for giant whale pools
+		float eff_wet = wet_len / (1.0 + wet_len * 0.055);
+		float wet_compress = eff_wet / max(wet_len, 0.0001);
+		vec3 step_ext = extinction_rgb * sigma_t * absorption_strength + vec3(fog_strength * sigma_t * 0.85);
 
 		vec3 tank_trans = vec3(1.0);
 		vec3 tank_scatter = vec3(0.0);
 		bool has_shafts = (shaft_strength > 0.001 && shaft_view_mask > 0.004);
-		bool has_fog = (fog_strength > 0.001);
 
 		if (has_shafts || has_fog) {
 			int steps = (segment.x > 14.0) ? 6 : 10;
 			float dt = seg_span / float(steps);
-			float ds = dt * wet_ratio;
+			// When dry_count > 0, dry steps are already skipped inside the loop — never double-count wet_ratio!
+			float ds = ((dry_count > 0) ? dt : (dt * wet_ratio)) * wet_compress;
 			vec3 step_trans = exp(-step_ext * ds);
 			vec3 x_ext = step_ext * ds;
 			vec3 integ_factor = mix(vec3(ds), (vec3(1.0) - step_trans) / max(step_ext, vec3(1e-5)), greaterThan(x_ext, vec3(1e-4)));
@@ -279,12 +338,15 @@ void fragment() {
 			float dual_hg = mix(hg_phase(cos_phase, 0.72), hg_phase(cos_phase, -0.45), 0.35);
 			float mie_phase = clamp(0.55 + dual_hg * 3.4, 0.48, 2.25);
 
+			// Per-pixel Interleaved Gradient Noise (IGN) ray-march jitter eliminates 10-step horizontal banding at 0 texture cost!
+			float ign_jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+
 			for (int s = 0; s < 10; s++) {
 				if (s >= steps) {
 					break;
 				}
-				float t_s = segment.x + (float(s) + 0.5) * dt;
-				if (dry_count > 0 && passage_contains_dry(origin + direction * t_s, dry_count, dry_profile, dry_a, dry_b)) {
+				float t_s = segment.x + (float(s) + ign_jitter) * dt;
+				if (dry_count > 0 && passage_contains_dry(origin + direction * t_s)) {
 					continue;
 				}
 				vec3 pos_local = p + d * t_s;
@@ -292,39 +354,49 @@ void fragment() {
 				float h = clamp(pos_m.y / max(half_m.y, 0.1), 0.0, 1.0);
 				float depth_below = max(0.0, half_m.y - pos_m.y);
 				float step_vis = (occ_count > 0)
-					? eval_occluder_visibility(pos_m, light_dir_norm, occ_count, occ_cy, occ_hs)
+					? eval_occluder_visibility(pos_m, light_dir_norm)
 					: 1.0;
 
 				vec3 local_scatter = vec3(0.0);
 				if (has_fog) {
-					float down_light = exp(-depth_below * vertical_decay) * mix(0.48, 1.0, step_vis);
+					// High vertical_decay presets (blackwater / murky estuary / deep ocean) get true photographic
+					// top-lit luminous canopy fading into deep shadowy bottom water, while clear bright tanks stay uniform!
+					float vd_contrast = smoothstep(0.14, 0.56, vertical_decay);
+					float down_floor = mix(0.62, 0.24, vd_contrast);
+					float down_light = mix(down_floor, 1.0, exp(-depth_below * vertical_decay)) * mix(0.58, 1.0, step_vis);
 					vec2 norm_xz = pos_m.xz / max(half_m.xz, vec2(0.1));
 					float radial_glow;
 					if (light_focus.w > 0.5) {
 						vec2 df = (norm_xz - light_focus.xy) / max(light_focus.z, 0.30);
-						radial_glow = mix(0.48, 1.10, exp(-dot(df, df) * 0.85));
+						radial_glow = mix(0.80, 1.06, exp(-dot(df, df) * 0.72));
 					} else {
-						float radial_spot = mix(0.44, 1.08, exp(-dot(norm_xz * vec2(0.80, 0.70), norm_xz * vec2(0.80, 0.70))));
-						float radial_uniform = mix(0.92, 1.06, exp(-dot(norm_xz * vec2(0.45, 0.45), norm_xz * vec2(0.45, 0.45))));
-						radial_glow = (light_mode < 0.5) ? radial_uniform : ((light_mode > 1.5) ? 0.92 : radial_spot);
+						float radial_spot = mix(0.76, 1.06, exp(-dot(norm_xz * vec2(0.72, 0.64), norm_xz * vec2(0.72, 0.64))));
+						float radial_uniform = mix(0.96, 1.04, exp(-dot(norm_xz * vec2(0.45, 0.45), norm_xz * vec2(0.45, 0.45))));
+						radial_glow = (light_mode < 0.5) ? radial_uniform : ((light_mode > 1.5) ? 0.96 : radial_spot);
 					}
-					float center_glow = mix(radial_glow, 0.90, top_down * 0.78);
-					vec3 water_col = mix(deep_scatter, shallow_scatter, pow(h, 0.70));
-					float pool_s = mix(skylight_envelope(pos_m.xz, half_m.xz, light_mode, light_focus), 0.84, top_down);
-					float surface_halo = exp(-depth_below * 1.18) * 0.34 * surface_glow * pool_s * mix(1.0, 0.24, top_down) * mix(0.55, 1.0, step_vis);
+					float center_glow = mix(radial_glow, 0.95, top_down * 0.78);
+					vec3 water_col = mix(max(deep_scatter, shallow_scatter * mix(0.42, 0.16, vd_contrast)), shallow_scatter, pow(h, mix(0.46, 0.80, vd_contrast)));
+					float pool_s = mix(skylight_envelope(pos_m.xz, half_m.xz, light_mode, light_focus), 0.90, top_down);
+					float halo_decay = mix(1.18, 0.82, vd_contrast);
+					float halo_gain = mix(0.24, 0.56, vd_contrast);
+					float surface_halo = exp(-depth_below * halo_decay) * smoothstep(0.02, 0.24, depth_below) * halo_gain * surface_glow * pool_s * mix(1.0, 0.24, top_down) * mix(0.55, 1.0, step_vis);
 					float lum_gain = mix(surface_glow, clamp(surface_glow, 0.10, 2.2), top_down * 0.35);
-					local_scatter += (water_col * down_light * center_glow * lum_gain + shallow_scatter * surface_halo) * fog_strength * sigma_t * 1.18;
+					local_scatter += (water_col * down_light * center_glow * lum_gain + shallow_scatter * surface_halo) * fog_strength * sigma_t * 1.14;
 				}
 
 				if (has_shafts) {
 					vec2 surf_xz = pos_m.xz + (light_tilt.xz / max(light_tilt.y, 0.25)) * depth_below;
-					float pad_x = (light_mode < 0.5 || light_focus.w > 0.5) ? 0.25 : min(1.4, half_m.x * 0.35);
-					float pad_z = (light_mode < 0.5 || light_focus.w > 0.5) ? 0.20 : min(1.0, half_m.z * 0.35);
-					float inside_top = smoothstep(half_m.x + 0.3, half_m.x - pad_x, abs(surf_xz.x))
-									 * smoothstep(half_m.z + 0.2, half_m.z - pad_z, abs(surf_xz.y));
-					float ray_val = shaft_pattern(surf_xz, half_m.xz, depth_below, tank_clock, top_down, light_mode, light_focus) * inside_top * step_vis;
-					float ray_depth_fade = exp(-depth_below * shaft_decay) * smoothstep(0.06, 0.55, pos_m.y);
-					float glass_clearance = smoothstep(0.15, 1.10, t_s - segment.x);
+					float pad_x = (light_mode < 0.5 || light_focus.w > 0.5) ? 0.08 : min(0.95, half_m.x * 0.24);
+					float pad_z = (light_mode < 0.5 || light_focus.w > 0.5) ? 0.08 : min(0.70, half_m.z * 0.24);
+					float inside_top = smoothstep(half_m.x + 0.35, half_m.x - pad_x, abs(surf_xz.x))
+									 * smoothstep(half_m.z + 0.25, half_m.z - pad_z, abs(surf_xz.y));
+					float ray_val = shaft_pattern(surf_xz, half_m.xz, tank_clock, top_down, light_mode, light_focus) * inside_top * step_vis;
+					// Smooth underwater entry fade (scaled cleanly for shallow/nano tanks!) so volumetric beams never stamp on the surface
+					float entry_lo = min(0.22, half_m.y * 0.12);
+					float entry_hi = min(1.35, max(entry_lo + 0.08, half_m.y * 0.55));
+					float surface_entry_fade = smoothstep(entry_lo, entry_hi, depth_below);
+					float ray_depth_fade = exp(-depth_below * shaft_decay) * surface_entry_fade * smoothstep(0.0, 0.20, pos_m.y);
+					float glass_clearance = smoothstep(0.04, 0.52, t_s - segment.x);
 					local_scatter += shaft_color * ray_val * ray_depth_fade * glass_clearance * mie_phase * shaft_view_mask * shaft_strength * 0.26;
 				}
 
@@ -333,10 +405,11 @@ void fragment() {
 				tank_trans *= step_trans;
 			}
 		} else {
-			tank_trans = exp(-step_ext * wet_len);
+			tank_trans = exp(-step_ext * eff_wet);
 		}
 
-		if (reflection_amt > 0.005) {
+		// Legacy surface sheen (only for legacy HallTank3D without ShellGlass 3D water cap)
+		if (reflection_amt > 0.005 && glass_owns_meniscus < 0.5) {
 			vec3 entry_local_r = p + d * segment.x;
 			vec3 entry_m_r = vec3(entry_local_r.x * scale_x, entry_local_r.y * scale_y, entry_local_r.z * scale_z);
 			float top_hit = smoothstep(0.06, 0.0, abs(entry_m_r.y - dynamic_top_m));
@@ -366,7 +439,25 @@ void fragment() {
 		}
 	}
 
-	vec3 added = added_caustics * total_trans + total_scatter;
+	// First-leg submerged immersion scatter veil (runs OUTSIDE wet_len >= 0.0005 so zero-thickness front sand faces stay seamless!):
+	// replaces direct light lost to downward particulate turbidity with soft suspended-silt scatter (zero when scatter_fog == 0!).
+	if (hit_inside && has_fog && hit_m.y < dynamic_top_m) {
+		float hit_depth = max(0.0, dynamic_top_m - hit_m.y);
+		float near_glass_w = exp(-wet_len * 0.50);
+		float sigma_s = fog_strength * sigma_t;
+		float vd_c = smoothstep(0.14, 0.56, vertical_decay);
+		float down_veil = (1.0 - exp(-hit_depth * sigma_s * 1.45)) * near_glass_w;
+		vec3 veil_col = mix(max(deep_scatter, shallow_scatter * mix(0.44, 0.16, vd_c)), shallow_scatter, mix(0.48, 0.22, vd_c));
+		total_scatter += veil_col * down_veil * clamp(surface_glow, 0.12, 1.8) * mix(0.72, 0.52, vd_c);
+	}
+
+	#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		// Match Pass 1 linear transmittance & calibrate linear HDR additive gain for ACES/Filmic tone mapping
+		vec3 lin_trans = pow(max(clamp(total_trans, vec3(0.0), vec3(1.0)), vec3(1e-5)), vec3(2.2));
+		vec3 added = added_caustics * lin_trans * 0.48 + total_scatter * 0.62;
+	#else
+		vec3 added = added_caustics * total_trans + total_scatter;
+	#endif
 	if (meniscus_blend > 0.001) {
 		added = added * (1.0 - meniscus_blend) + meniscus_target * meniscus_blend;
 	}

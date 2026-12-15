@@ -100,8 +100,14 @@ void fragment() {
 		float splash_band = (1.0 - smoothstep(0.0, 0.14 + wave_amp_m * 0.65, dy)) * smoothstep(-0.02, 0.015, dy);
 		float total_wet = clamp(max(sub_mask, splash_band * 0.85), 0.0, 1.0) * wet_w;
 
-		// Porous rock/wood darkens & deepens color saturation when wet, with glossy splash rim in air!
-		vec3 wet_col = pow(max(col, vec3(0.001)), vec3(1.16)) * mix(vec3(0.86, 0.90, 0.93), wet_tint * 0.55 + vec3(0.45), 0.20);
+		// Porous rock/wood darkens & absorbs actual water hue when submerged (Linear-HDR safe!)
+		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+			vec3 wt_s = pow(max(wet_tint, vec3(0.001)), vec3(0.4545));
+			vec3 prop_tint = pow(mix(vec3(0.88), clamp(wt_s * 1.15, vec3(0.22), vec3(1.0)), 0.42), vec3(2.2));
+		#else
+			vec3 prop_tint = mix(vec3(0.88), clamp(wet_tint * 1.15, vec3(0.22), vec3(1.0)), 0.42);
+		#endif
+		vec3 wet_col = pow(max(col, vec3(0.001)), vec3(1.18)) * prop_tint;
 		col = mix(col, wet_col, total_wet * 0.65);
 
 		// Splash band in air has strong glossy water film; submerged rock has moderated wet sheen

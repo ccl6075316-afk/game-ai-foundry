@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 
 uniform bool water = false;
-uniform sampler2D fft_normal_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D fft_normal_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 shallow_tint : source_color = vec3(0.10, 0.56, 0.86);
 uniform vec3 deep_tint : source_color = vec3(0.02, 0.11, 0.28);
 uniform vec3 highlight_tint : source_color = vec3(0.84, 0.96, 1.0);
@@ -81,8 +81,10 @@ vec4 sample_fft_water(vec2 world_xz, float cam_dist, float t, float normal_stren
     mat2 rot37 = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986));
     vec2 uv_b = (rot37 * world_xz) * 0.315 + vec2(t * 0.042, t * 0.031);
 
-    vec4 ta = (mip_bias > 0.05) ? textureLod(fft_normal_tex, uv_a, mip_bias) : texture(fft_normal_tex, uv_a);
-    vec4 tb = (mip_bias > 0.05) ? textureLod(fft_normal_tex, uv_b, mip_bias + 0.35) : texture(fft_normal_tex, uv_b);
+    // Use hardware anisotropic mip bias (`texture(..., bias)`) instead of locked `textureLod`
+    // so grazing side views never alias 2D wave facets into horizontal stripes!
+    vec4 ta = texture(fft_normal_tex, uv_a, mip_bias);
+    vec4 tb = texture(fft_normal_tex, uv_b, mip_bias + 0.35);
 
     vec2 sa = (ta.rg * 2.0 - 1.0);
     vec2 sb = (tb.rg * 2.0 - 1.0);
@@ -94,7 +96,7 @@ vec4 sample_fft_water(vec2 world_xz, float cam_dist, float t, float normal_stren
     // PZ2 pWaterDetailDistanceScale anti-tiling for giant whale pools (dist > 14m blends in broader ocean swell)
     float far_t = smoothstep(14.0, 46.0, cam_dist);
     if (far_t > 0.005) {
-        vec4 tf = textureLod(fft_normal_tex, world_xz * 0.088 + vec2(t * 0.015, -t * 0.012), mip_bias * 0.6);
+        vec4 tf = texture(fft_normal_tex, world_xz * 0.088 + vec2(t * 0.015, -t * 0.012), mip_bias * 0.6);
         vec2 sf = (tf.rg * 2.0 - 1.0);
         slope = mix(slope, sf * 0.78 + slope * 0.35, far_t * 0.65);
         crest = mix(crest, tf.a, far_t * 0.45);
@@ -115,8 +117,8 @@ vec4 sample_fft_water(vec2 world_xz, float cam_dist, float t, float normal_stren
         if (env > 0.005) {
             vec2 dir = d / max(r, 0.001);
             float phase = ring_dist * 7.5;
-            slope += dir * (-sin(phase) * env * amp * 1.65);
-            foam += clamp(cos(phase) * 0.5 + 0.5, 0.0, 1.0) * env * abs(amp) * 0.85;
+            slope += dir * (-sin(phase) * env * amp * 1.15);
+            foam += clamp(cos(phase) * 0.5 + 0.5, 0.0, 1.0) * env * abs(amp) * 0.36;
         }
     }
     return vec4(slope.x, slope.y, crest, clamp(foam, 0.0, 1.0));
@@ -150,113 +152,125 @@ void fragment() {
         vec2 geo_slope = waterline_wave_slope(local_position.xz, t, water_enabled ? max(wave_amp_m, 0.0) : 0.0);
 
         if (!looking_from_below) {
-            // === TOP SURFACE (PZ2 TiledWaterSurface + real aquarium overhead photos 17/18) ===
-            float norm_amp = mix(0.32, 1.45, clamp(surface_ripple * 0.65 + surface_wave * 0.45, 0.0, 1.0));
-            // Slight mip smoothing (0.65) keeps top-down wave ribbons broad and glossy, never noisy sand
-            vec4 wf = sample_fft_water(world_position.xz * 0.92, cam_dist, t, norm_amp, 0.65);
-            vec3 n = normalize(vec3(wf.x - geo_slope.x * 1.45, 1.0, wf.y - geo_slope.y * 1.45));
+            // === TOP SURFACE: Smooth high-altitude skylight canopy reflection + silky liquid ripples ===
+            // High virtual skylight altitude (16m above water) eliminates repeating ceiling dot-matrix grids,
+            // while grazing-angle slope softening & smooth mip filtering prevent side-view horizontal ribbing.
+            float top_view_w = smoothstep(0.18, 0.58, view_dir.y);
+            float base_amp = mix(0.24, 1.05, clamp(surface_ripple * 0.60 + surface_wave * 0.45, 0.0, 1.0));
+            float norm_amp = base_amp * mix(0.42, 1.0, top_view_w);
+            float top_mip = mix(1.55, 0.82, top_view_w);
+            vec4 wf = sample_fft_water(world_position.xz * 0.78, cam_dist, t, norm_amp, top_mip);
+            vec3 n = normalize(vec3(wf.x - geo_slope.x * mix(0.38, 1.10, top_view_w), 1.0, wf.y - geo_slope.y * mix(0.38, 1.10, top_view_w)));
 
             float ndotv = clamp(dot(n, view_dir), 0.0, 1.0);
-            float fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.0);
+            float fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.2);
 
-            // Real physical reflection ray off 2D FFT wave facets onto virtual aquarium skylight & ceiling lamp bays
-            // (Creates crisp fractured silvery-white surface glints matching real top-down aquarium photos 17/18!)
+            // High-altitude continuous gallery skylight dome (NO periodic fract() lamp-box dot-matrix!)
             vec3 refl = reflect(-view_dir, n);
-            float ceiling_h = 5.4;
-            vec2 ceil_hit = world_position.xz + (refl.xz / max(refl.y, 0.14)) * ceiling_h;
+            float ceiling_h = 16.0;
+            vec2 ceil_hit = world_position.xz + (refl.xz / max(refl.y, 0.28)) * ceiling_h;
+            float canopy_soft = exp(-dot(ceil_hit * 0.045, ceil_hit * 0.045)) * 0.55 + 0.45;
+            float sky_dome = smoothstep(0.25, 0.92, refl.y) * canopy_soft;
 
-            // Architectural overhead skylight trusses / gallery light strips warped by FFT wave slope
-            float bay_u = fract(ceil_hit.x * 0.21 + 0.18);
-            float bay_v = fract(ceil_hit.y * 0.26 + 0.22);
-            float lamp_strip = smoothstep(0.16, 0.26, bay_u) * (1.0 - smoothstep(0.54, 0.64, bay_u))
-                             * smoothstep(0.20, 0.30, bay_v) * (1.0 - smoothstep(0.68, 0.78, bay_v));
-            // Crisp wave-facet glitter along tilted crests facing the overhead skylight
+            // Soft organic wave-crest sheen & broad gallery highlight (no noisy pinpoint pixel sparkle!)
             float slope_mag = length(wf.xy);
-            float crest_sheen = smoothstep(0.50, 0.84, wf.z) * smoothstep(0.06, 0.36, slope_mag);
-            vec3 key_l = normalize(vec3(0.22, 1.0, 0.18));
+            float crest_sheen = smoothstep(0.48, 0.86, wf.z) * smoothstep(0.05, 0.34, slope_mag);
+            vec3 key_l = normalize(vec3(0.20, 1.0, 0.16));
             vec3 half_v = normalize(view_dir + key_l);
-            float spec_sharp = pow(max(dot(n, half_v), 0.0), mix(95.0, 32.0, clamp(surface_ripple, 0.0, 1.0)));
-            float spec_sparkle = pow(max(dot(n, normalize(view_dir + vec3(-0.18, 1.0, -0.14))), 0.0), 48.0);
-            float glint_mask = clamp(lamp_strip * (0.38 + 0.72 * crest_sheen) + spec_sharp * 0.78 + spec_sparkle * 0.42, 0.0, 1.0);
-            float refl_gain = clamp(0.62 + surface_reflection * 2.8, 0.45, 1.55);
+            float spec_broad = pow(max(dot(n, half_v), 0.0), mix(34.0, 18.0, clamp(surface_ripple, 0.0, 1.0)));
+            float spec_soft = pow(max(dot(n, normalize(view_dir + vec3(-0.16, 1.0, -0.14))), 0.0), 16.0);
+            float canopy_glint = sky_dome * (0.20 + 0.42 * crest_sheen) * top_view_w;
+            float side_sheen = (1.0 - top_view_w) * (0.12 + 0.24 * crest_sheen);
+            float glint_mask = clamp(canopy_glint + side_sheen + spec_broad * 0.42 + spec_soft * 0.22, 0.0, 0.88);
+            float refl_gain = clamp(0.55 + surface_reflection * 2.2, 0.40, 1.35);
 
-            // Crystal-clear deep sapphire water + crisp fractured silvery-white overhead lamp reflections
-            vec3 water_tint = mix(deep_tint * 0.85, shallow_tint * 0.95, 0.32 + 0.42 * wf.z);
-            vec3 glint_col = mix(highlight_tint, vec3(0.98, 0.995, 1.0), 0.84);
-            vec3 col = mix(water_tint, glint_col, clamp(glint_mask * 0.88 * refl_gain + fresnel * 0.52, 0.0, 0.96));
-            col = mix(col, vec3(0.96, 0.985, 1.0), wf.w * 0.88); // dynamic whale/splash white foam
+            // Crystal-clear water tint + silky high-skylight sheen
+            vec3 water_tint = mix(deep_tint * 0.88, shallow_tint * 0.96, 0.36 + 0.38 * wf.z);
+            vec3 glint_col = mix(highlight_tint, vec3(0.96, 0.99, 1.0), 0.78);
+            vec3 col = mix(water_tint, glint_col, clamp(glint_mask * 0.72 * refl_gain + fresnel * mix(0.28, 0.42, top_view_w), 0.0, 0.88));
+            col = mix(col, vec3(0.95, 0.985, 1.0), wf.w * 0.48);
 
-            ALBEDO = col * clamp(surface_brightness, 0.03, 2.2);
-            ALPHA = clamp(0.05 + fresnel * 0.44 + glint_mask * 0.56 * refl_gain + wf.w * 0.78, 0.04, 0.88);
+            #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+                float surf_hdr_scale = 0.68;
+            #else
+                float surf_hdr_scale = 1.0;
+            #endif
+            ALBEDO = col * clamp(surface_brightness, 0.03, 2.2) * surf_hdr_scale;
+            ALPHA = clamp(0.05 + fresnel * mix(0.28, 0.38, top_view_w) + glint_mask * 0.42 * refl_gain + wf.w * 0.44, 0.04, 0.80);
         } else {
-            // === WATER UNDERSIDE: Physical Liquid-Mercury TIR Mirror + Radiant Snell's Window ===
-            // Uses true mip-filtered 2D FFT broad swells + smooth analytic ocean swell so underside reads as
-            // sleek glossy liquid glass/mercury (ZERO mottled clouds or stipple, ZERO black void bleed-through!).
+            // === WATER UNDERSIDE: Silky Liquid-Glass TIR Mirror + Soft High-Altitude Snell's Window ===
+            // Grazing elevation damping + Forward+ HDR calibration prevent harsh white horizontal zebra stripes!
             float elev = clamp(-view_dir.y, 0.0, 1.0); // 0 = horizontal horizon, 1 = straight overhead
-            float horizon_fade = smoothstep(0.015, 0.16, elev);
+            float horizon_fade = smoothstep(0.015, 0.18, elev);
+            float elev_smooth = smoothstep(0.08, 0.52, elev);
 
-            // Broad majestic ocean swells (true hardware mipmaps 2.0..3.4 eliminate stipple while keeping crisp glossy facets)
-            float swell_mip = mix(3.2, 1.85, smoothstep(0.10, 0.82, elev));
-            float wave_drive = clamp(surface_ripple * 0.40 + surface_wave * 0.68, 0.0, 1.0);
-            float norm_amp = mix(0.28, 0.78, wave_drive);
-            float effective_amp = norm_amp * mix(0.36, 1.0, smoothstep(0.06, 0.50, elev));
-            vec4 wf_broad = sample_fft_water(world_position.xz * 0.26, cam_dist, t * 0.80, effective_amp, swell_mip);
-            vec4 wf_mid = sample_fft_water(world_position.xz * 0.52, cam_dist, t * 1.04, effective_amp * 0.42 * smoothstep(0.14, 0.72, elev), max(1.15, swell_mip - 0.55));
+            // Broad gentle liquid swells (higher mip bias at grazing angles keeps side/front underside smooth)
+            float swell_mip = mix(3.6, 2.15, smoothstep(0.10, 0.82, elev));
+            float wave_drive = clamp(surface_ripple * 0.35 + surface_wave * 0.65, 0.0, 1.0);
+            float norm_amp = mix(0.22, 0.58, wave_drive);
+            float effective_amp = norm_amp * mix(0.22, 0.92, elev_smooth);
+            vec4 wf_broad = sample_fft_water(world_position.xz * 0.24, cam_dist, t * 0.76, effective_amp, swell_mip);
+            vec4 wf_mid = sample_fft_water(world_position.xz * 0.46, cam_dist, t * 0.98, effective_amp * 0.28 * elev_smooth, max(1.65, swell_mip - 0.45));
 
-            // Add subtle continuous broad Gerstner-like swell slope so undulating liquid sheets read crisply at any distance
+            // Gentle broad multi-directional swell (damped at grazing horizon so it never flattens into horizontal bars)
             vec2 p_s = world_position.xz;
             vec2 swell_g = vec2(
-                cos(p_s.x * 0.95 + p_s.y * 0.35 + t * 1.15) * 0.14 - sin(p_s.x * 0.62 - p_s.y * 0.88 - t * 0.85) * 0.10,
-                sin(p_s.x * 0.38 + p_s.y * 1.05 + t * 1.05) * 0.13 + cos(p_s.x * 0.78 - p_s.y * 0.55 - t * 0.92) * 0.09
-            ) * mix(0.45, 1.35, wave_drive) * mix(0.45, 1.0, elev);
+                cos(p_s.x * 0.85 + p_s.y * 0.45 + t * 1.05) * 0.09 - sin(p_s.x * 0.58 - p_s.y * 0.82 - t * 0.78) * 0.07,
+                sin(p_s.x * 0.42 + p_s.y * 0.95 + t * 0.96) * 0.09 + cos(p_s.x * 0.72 - p_s.y * 0.52 - t * 0.85) * 0.06
+            ) * mix(0.35, 1.05, wave_drive) * elev_smooth;
 
-            vec2 slope = wf_broad.xy + wf_mid.xy + swell_g + geo_slope * 1.15;
+            vec2 slope = wf_broad.xy + wf_mid.xy + swell_g + geo_slope * mix(0.55, 1.05, elev_smooth);
             float foam = clamp(wf_broad.w + wf_mid.w, 0.0, 1.0);
 
             vec3 n_down = normalize(vec3(-slope.x, -1.0, -slope.y));
             float cos_up = clamp(dot(n_down, view_dir), 0.0, 1.0);
 
-            // Snell's Window (critical angle ~48.6 deg -> cos ≈ 0.66, organic wave-warped luminous sky dome)
-            float critical_cos = 0.64;
-            float snell_window = smoothstep(critical_cos - 0.09, critical_cos + 0.11, cos_up);
-            float snell_ring = exp(-pow((cos_up - critical_cos) / 0.06, 2.0));
+            // Soft Snell's Window (overhead sky portal smoothed out for distant high-ceiling gallery light)
+            float critical_cos = 0.66;
+            float snell_window = smoothstep(critical_cos - 0.14, critical_cos + 0.16, cos_up);
+            float snell_ring = exp(-pow((cos_up - critical_cos) / 0.10, 2.0)) * elev_smooth;
 
-            // Physical Total Internal Reflection (TIR): reflects the bright sunlit water column & white sand below
+            // Physical Total Internal Reflection (TIR): smooth luminous water-column reflection
             vec3 refl_down = reflect(-view_dir, n_down);
             float down_t = clamp(-refl_down.y, 0.0, 1.0);
-            vec3 tir_horizon = mix(deep_tint * 0.82, shallow_tint * 0.90, 0.44);
-            vec3 tir_sand_refl = mix(shallow_tint * 1.18, highlight_tint * 1.14, 0.55);
-            vec3 tir_col = mix(tir_horizon, tir_sand_refl, smoothstep(0.05, 0.62, down_t));
+            vec3 tir_horizon = mix(deep_tint * 0.86, shallow_tint * 0.92, 0.46);
+            vec3 tir_sand_refl = mix(shallow_tint * 1.06, highlight_tint * 0.98, 0.42);
+            vec3 tir_col = mix(tir_horizon, tir_sand_refl, smoothstep(0.08, 0.68, down_t));
 
-            // Glossy wet liquid-glass sheen: crisp specular crest highlights + sleek wave-slope mirror bands
-            vec3 l_up = normalize(vec3(0.22, -1.0, 0.16));
+            // Soft liquid-glass sheen (eliminates high-contrast white horizontal streak highlights!)
+            vec3 l_up = normalize(vec3(0.20, -1.0, 0.16));
             vec3 h_u = normalize(view_dir + l_up);
             float ndoth = max(dot(n_down, h_u), 0.0);
-            float silk_sheen = pow(ndoth, 28.0) * 0.34;
-            float crest_glint = pow(ndoth, 130.0) * 1.15;
-            float ridge_spec = smoothstep(0.18, 0.42, length(wf_mid.xy + swell_g * 0.6)) * (0.28 + 0.45 * snell_ring);
+            float silk_sheen = pow(ndoth, 18.0) * 0.18 * mix(0.35, 1.0, elev_smooth);
+            float crest_glint = pow(ndoth, 46.0) * 0.28 * elev_smooth;
+            float ridge_spec = smoothstep(0.18, 0.46, length(wf_mid.xy + swell_g * 0.6)) * 0.14 * elev_smooth;
 
-            // Radiant Snell's Window overhead sky/skylight portal (opaque bright sky light, never darkened by hall void!)
-            vec3 sky_bright = mix(shallow_tint * 1.10, vec3(0.96, 0.995, 1.0), 0.82);
-            vec3 sky_edge = mix(shallow_tint * 1.15, highlight_tint * 1.24, 0.60);
-            vec3 window_col = mix(sky_edge, sky_bright, smoothstep(critical_cos, 0.86, cos_up));
-            vec3 silver = mix(highlight_tint, vec3(0.985, 0.995, 1.0), 0.90);
+            // Radiant overhead skylight window (calibrated so it stays luminous without blowing out to solid white)
+            vec3 sky_bright = mix(shallow_tint * 1.04, vec3(0.92, 0.98, 1.0), 0.68);
+            vec3 sky_edge = mix(shallow_tint * 1.06, highlight_tint * 1.08, 0.48);
+            vec3 window_col = mix(sky_edge, sky_bright, smoothstep(critical_cos, 0.90, cos_up));
+            vec3 silver = mix(highlight_tint, vec3(0.95, 0.985, 1.0), 0.78);
 
-            float bright = clamp(surface_brightness, 0.03, 2.2);
+            #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+                float under_hdr_scale = 0.66;
+            #else
+                float under_hdr_scale = 1.0;
+            #endif
+            float bright = clamp(surface_brightness, 0.03, 2.2) * under_hdr_scale;
             vec3 col = mix(tir_col, window_col, snell_window) * bright;
-            col += silver * (snell_ring * 0.56 + silk_sheen + crest_glint + ridge_spec * 0.36) * bright;
-            col = mix(col, vec3(0.96, 0.99, 1.0), foam * 0.82);
+            col += silver * (snell_ring * 0.18 + silk_sheen + crest_glint + ridge_spec) * bright;
+            col = mix(col, vec3(0.94, 0.98, 1.0) * bright, foam * 0.42);
 
             ALBEDO = col;
             // High opacity prevents dark theater void above tank from bleeding through the luminous water ceiling
-            ALPHA = clamp(mix(0.88, 0.97, snell_window) * mix(0.45, 1.0, horizon_fade), 0.35, 0.98);
+            ALPHA = clamp(mix(0.84, 0.95, snell_window) * mix(0.45, 1.0, horizon_fade), 0.35, 0.96);
         }
     } else {
         // === OPTICAL AQUARIUM GLASS WALL: Waterline Step + 360-deg Capillary Meniscus + Grazing TIR + Thick Edge ===
         // Rendered at priority 127 (OUTSIDE water volume 123/124 & bubbles 125/126) so dry upper glass & outer specular stay crisp.
         vec3 view_dir = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-        vec3 n_world = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-        float ndotv = clamp(abs(dot(n_world, view_dir)), 0.0, 1.0);
+        vec3 n_world = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+        float ndotv = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
 
         // Match live water wave height along all 4 walls, rounded corners, ellipses, and custom L-shapes
         float t = wave_clock >= 0.0 ? wave_clock : TIME * surface_speed;
@@ -283,45 +297,53 @@ void fragment() {
             style_vis = 1.28;
         }
 
-        // 1) Above-waterline DRY glass (air on both sides -> brighter dual-surface Fresnel reflection)
-        float grazing_dry = pow(1.0 - ndotv, 2.8);
-        vec3 dry_col = mix(vec3(0.62, 0.74, 0.80), vec3(0.84, 0.92, 0.96), grazing_dry);
-        float dry_alpha = (0.048 + 0.28 * grazing_dry) * style_vis;
+        // 1) Above-waterline DRY glass (crystal-clear optical acrylic — clean rim Fresnel, zero milky curtain over water!)
+        float grazing_dry = pow(1.0 - ndotv, 3.2);
+        vec3 dry_col = mix(vec3(0.48, 0.56, 0.62), vec3(0.78, 0.86, 0.92), grazing_dry);
+        float dry_alpha = (0.016 + 0.14 * grazing_dry) * style_vis;
+        #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+            edge_tint_col = pow(max(edge_tint_col, vec3(1e-5)), vec3(2.2));
+            dry_col = pow(max(dry_col, vec3(1e-5)), vec3(2.2));
+            dry_alpha *= 0.42;
+        #endif
 
         // 2) Below-waterline WET glass (water n=1.333 kills inner air-glass haze -> crystal clear head-on,
-        //    glossy TIR internal mirror + thick acrylic cyan edge at oblique grazing angles!)
+        //    glossy TIR internal mirror + thick water-harmonized edge at oblique grazing angles!)
         float grazing_wet = pow(1.0 - ndotv, 2.4);
         float edge_amt = clamp(glass_edge_tint, 0.0, 1.0) * style_vis;
         float refr_amt = clamp(glass_refraction, 0.0, 1.0);
 
         // Simulated Total Internal Reflection (critical angle ~48.6 deg -> ndotv < 0.66) on oblique side walls
+        // Strictly derived from deep_tint & shallow_tint (zero hardcoded pale gray-white bottom wash!)
         float tir_mask = smoothstep(0.66, 0.14, ndotv) * wet_mask * refr_amt;
         float h_frac = clamp((local_position.y - bed_y) / max(eff_wl_y - bed_y, 0.25), 0.0, 1.0);
-        vec3 tir_sand = mix(shallow_tint * 0.78, vec3(0.56, 0.66, 0.62), 0.36);
-        vec3 tir_mid = mix(deep_tint * 1.15, shallow_tint * 1.22, h_frac);
-        vec3 tir_top = mix(shallow_tint * 1.18, highlight_tint * 1.04, 0.52);
-        vec3 tir_col = mix(tir_sand, tir_mid, smoothstep(0.0, 0.32, h_frac));
+        vec3 tir_sand = mix(deep_tint * 0.92, shallow_tint * 0.86, 0.48);
+        vec3 tir_mid = mix(deep_tint * 1.08, shallow_tint * 1.12, h_frac);
+        vec3 tir_top = mix(shallow_tint * 1.12, highlight_tint * 0.96, 0.42);
+        vec3 tir_col = mix(tir_sand, tir_mid, smoothstep(0.0, 0.34, h_frac));
         tir_col = mix(tir_col, tir_top, smoothstep(0.68, 1.0, h_frac));
         // Gentle low-frequency broad luminance swell (avoids front/back wall double-grating moire)
         float tir_wave = 0.95 + 0.05 * sin((world_position.x + world_position.z) * 0.85 - t * 1.15);
-        tir_col *= tir_wave * clamp(surface_brightness, 0.18, 1.75);
+        tir_col *= tir_wave * clamp(surface_brightness, 0.18, 1.65);
 
         // Soften far/back-facing glass grazing slightly so overlapping front+back walls never beat into moire
         float face_vis = FRONT_FACING ? 1.0 : 0.72;
 
-        vec3 wet_col = mix(edge_tint_col * 0.75, edge_tint_col * 1.15, grazing_wet);
+        // Harmonize submerged glass edge & grazing tint with current water color (prevents pale/cyan rim on amber/tea tanks!)
+        vec3 wet_edge_col = mix(edge_tint_col, shallow_tint, 0.78);
+        vec3 wet_col = mix(wet_edge_col * 0.72, wet_edge_col * 1.06, grazing_wet);
         wet_col = mix(wet_col, tir_col, clamp(tir_mask * 0.78, 0.0, 0.85));
-        float wet_alpha = (0.012 + grazing_wet * (0.16 * edge_amt + 0.14 * refr_amt) + tir_mask * 0.22) * face_vis;
+        float wet_alpha = (0.012 + grazing_wet * (0.18 * edge_amt + 0.15 * refr_amt) + tir_mask * 0.24) * face_vis;
 
         // Combine above/below waterline states
         vec3 base_col = mix(wet_col, dry_col, dry_mask);
         float base_alpha = mix(wet_alpha, dry_alpha, dry_mask);
 
-        // Crisp outer-surface architectural gallery specular highlight (sits cleanly outside the water)
+        // Subtle museum anti-reflective outer glass highlight (tight & clean, never washes dry glass into a milky strip!)
         vec3 spec_l = normalize(vec3(0.32, 0.78, 0.54));
-        float outer_spec = pow(max(abs(dot(n_world, normalize(view_dir + spec_l))), 0.0), 72.0) * (0.28 + 0.45 * dry_mask) * clamp(surface_reflection * 2.8 + 0.25, 0.15, 1.1) * style_vis;
+        float outer_spec = pow(max(abs(dot(n_world, normalize(view_dir + spec_l))), 0.0), 128.0) * (0.09 + 0.14 * dry_mask) * clamp(surface_reflection * 2.2 + 0.18, 0.12, 0.85) * style_vis;
         base_col += vec3(0.92, 0.97, 1.0) * outer_spec;
-        base_alpha += outer_spec * 0.45;
+        base_alpha += outer_spec * 0.18;
 
         // 3) 360-deg Two-Tone Physical Capillary Meniscus (bright silver-aqua crest over dark refractive trough)
         if (water_enabled && meniscus_strength > 0.005) {

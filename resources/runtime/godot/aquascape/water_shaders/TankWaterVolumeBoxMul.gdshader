@@ -15,6 +15,7 @@ uniform vec4 water_optics;
 uniform vec4 water_extra;
 uniform vec4 water_extinction;
 uniform vec4 water_contact;
+uniform float water_scatter_fog = 0.30;
 uniform vec4 water_radii;
 uniform int poly_plane_count = 0;
 uniform vec4 poly_planes[24];
@@ -75,18 +76,18 @@ void fragment() {
 	vec2 segment = ray_box(p, d, distance_to_hit, dynamic_top_local);
 	if (segment.y > segment.x) {
 		if (shape_kind > 1.5) {
-			segment = clip_convex_poly_single(p, d, segment, poly_planes, poly_plane_count);
+			segment = clip_convex_poly_single(p, d, segment);
 		} else if (shape_kind > 0.5) {
 			segment = clip_ellipse(p, d, segment);
 		} else {
 			segment = clip_rounded_rect(p, d, segment, half_m.xz, water_radii);
 		}
 	}
-	float wet_len = passage_wet_length_dry(origin, direction, segment, dry_count, dry_profile, dry_a, dry_b);
+	float wet_len = passage_wet_length_dry(origin, direction, segment);
 
 	vec3 hit_local = local_point(hit);
 	vec3 hit_m = vec3(hit_local.x * scale_x, hit_local.y * scale_y, hit_local.z * scale_z);
-	bool hit_inside = inside_water_shape_single(hit_local, dynamic_top_local, shape_kind, half_m.xz, water_radii, 0.035, poly_planes, poly_plane_count) && !passage_contains_dry(hit, dry_count, dry_profile, dry_a, dry_b);
+	bool hit_inside = inside_water_shape_single(hit_local, dynamic_top_local, shape_kind, half_m.xz, water_radii, 0.035) && !passage_contains_dry(hit);
 
 	if (wet_len < 0.0005 && !hit_inside) {
 		discard;
@@ -99,30 +100,40 @@ void fragment() {
 		? water_extinction.rgb
 		: mix(vec3(1.85, 0.85, 1.15), vec3(2.95, 1.02, 0.52), clamp((shallow_scatter.b - shallow_scatter.r) * 1.6 + 0.5, 0.0, 1.0));
 	float meniscus_strength = water_extinction.a;
+	float fog_strength = max(water_scatter_fog, 0.0);
+	float sigma_s = fog_strength / visibility_m;
 	vec3 ext = extinction_rgb * (1.0 / visibility_m) * absorption_strength;
+	// Total optical extinction = spectral absorption + particulate out-scattering (so murky/muddy water genuinely softens & attenuates the bed!)
+	vec3 ext_total = ext + vec3(sigma_s * 0.85);
 
 	vec3 total_trans = vec3(1.0);
 	float meniscus_blend = 0.0;
 
 	// 1) Universal zero-thickness porous wetness for submerged rocks/reefs/props right up to the glass wall
+	//    Gate water-hue dye by absorption_strength so Air-Clear (strength = 0) keeps pure neutral wetness!
 	float wetness_amt = clamp(water_contact.x, 0.0, 1.0);
 	if (hit_inside && wetness_amt > 0.005) {
 		float sub_wet = smoothstep(dynamic_top_m + 0.045, dynamic_top_m - 0.02, hit_m.y) * wetness_amt;
-		total_trans *= mix(vec3(1.0), vec3(0.81, 0.87, 0.91), sub_wet);
+		vec3 wet_base = mix(vec3(0.84, 0.88, 0.90), clamp(shallow_scatter * 0.72 + vec3(0.36), vec3(0.42), vec3(0.95)), 0.52 * clamp(absorption_strength, 0.0, 1.0));
+		total_trans *= mix(vec3(1.0), wet_base, sub_wet);
 	}
 
-	// 2) First-leg downward water-depth spectral absorption (overhead light -> submerged sand/props)
-	if (hit_inside && absorption_strength > 0.001 && hit_m.y < dynamic_top_m) {
+	// 2) First-leg downward diffuse water-depth spectral absorption + particulate turbidity attenuation
+	//    Uses true downwelling attenuation (no min_e luminance stripping!) + hemisphere path factor (1.28x),
+	//    so front-bottom sand right against the glass carries full water color & turbidity instead of popping clear!
+	if (hit_inside && (absorption_strength > 0.001 || fog_strength > 0.001) && hit_m.y < dynamic_top_m) {
 		float depth_below = max(0.0, dynamic_top_m - hit_m.y);
-		float eff_depth = depth_below / (1.0 + depth_below * 0.06);
+		float eff_depth = (depth_below * 1.28) / (1.0 + depth_below * 0.07);
 		float min_e = min(ext.r, min(ext.g, ext.b));
-		vec3 ext_down = (ext - vec3(min_e)) * 0.92 + vec3(min_e) * 0.35;
+		vec3 ext_down = (ext - vec3(min_e)) * 0.96 + vec3(min_e) * 0.84 + vec3(sigma_s * 0.92);
 		total_trans *= exp(-ext_down * eff_depth);
 	}
 
-	// 3) Second-leg Beer-Lambert view-ray spectral absorption (glass -> submerged object)
+	// 3) Second-leg Beer-Lambert view-ray spectral absorption + particulate out-scattering
+	//    Gentle far-distance compression keeps front-to-back & center-to-edge color continuous without a pale front rim.
 	if (wet_len >= 0.0005) {
-		total_trans *= exp(-ext * wet_len);
+		float eff_wet = wet_len / (1.0 + wet_len * 0.055);
+		total_trans *= exp(-ext_total * eff_wet);
 
 		// Legacy front-wall meniscus darkening (only for legacy HallTank3D without ShellGlass)
 		if (meniscus_strength > 0.005 && water_contact.z < 0.5) {
@@ -139,7 +150,11 @@ void fragment() {
 		}
 	}
 
-	vec3 final_mul = total_trans * (1.0 - meniscus_blend);
-	ALBEDO = clamp(final_mul, vec3(0.0), vec3(1.0));
+	vec3 final_mul = clamp(total_trans * (1.0 - meniscus_blend), vec3(0.0), vec3(1.0));
+	#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		// Forward+ / Mobile blend_mul operates in Linear HDR; convert sRGB transmittance to linear space (floor at 1e-5 against Metal fast-math NaN)!
+		final_mul = pow(max(final_mul, vec3(1e-5)), vec3(2.2));
+	#endif
+	ALBEDO = final_mul;
 	ALPHA = 1.0;
 }

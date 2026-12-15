@@ -179,9 +179,14 @@ void fragment() {
 	vec3 body_trans_col = vec3(0.0);
 	float body_trans_w = 0.0;
 	if (eye_w < 0.5 && body_translucency > 0.01 && translucency_enable > 0.01) {
-		float luma_b = dot(base_albedo, vec3(0.299, 0.587, 0.114));
-		float cmax_b = max(base_albedo.r, max(base_albedo.g, base_albedo.b));
-		float cmin_b = min(base_albedo.r, min(base_albedo.g, base_albedo.b));
+		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+			vec3 srgb_b = pow(max(base_albedo, vec3(1e-5)), vec3(0.4545));
+		#else
+			vec3 srgb_b = base_albedo;
+		#endif
+		float luma_b = dot(srgb_b, vec3(0.299, 0.587, 0.114));
+		float cmax_b = max(srgb_b.r, max(srgb_b.g, srgb_b.b));
+		float cmin_b = min(srgb_b.r, min(srgb_b.g, srgb_b.b));
 		float sat_b = (cmax_b > 0.001) ? ((cmax_b - cmin_b) / cmax_b) : 0.0;
 
 		float x_norm = v_local_pos.x / max(model_len_local, 0.001);

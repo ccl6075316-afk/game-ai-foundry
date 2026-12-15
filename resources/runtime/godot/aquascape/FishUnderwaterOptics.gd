@@ -127,7 +127,8 @@ static func sync_tank_water(
 	var tilt := Vector3(float(cfg.get("light_tilt_x", 0.24)), 1.0, float(cfg.get("light_tilt_z", 0.14)))
 	var ext_vec := WaterProfile.extinction_vector(
 		float(cfg.get("red_absorption", WaterProfile.DEFAULT.red_absorption)),
-		float(cfg.get("blue_clarity", WaterProfile.DEFAULT.blue_clarity))
+		float(cfg.get("blue_clarity", WaterProfile.DEFAULT.blue_clarity)),
+		tint
 	)
 	var scatter_fog := clampf(float(cfg.get("scatter_fog", WaterProfile.DEFAULT.scatter_fog)), 0.0, 1.0)
 	var v_decay := clampf(float(cfg.get("vertical_decay", WaterProfile.DEFAULT.vertical_decay)), 0.0, 0.8)

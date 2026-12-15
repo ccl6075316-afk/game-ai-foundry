@@ -71,6 +71,8 @@ static func sync_tank_water(
 		return
 	var enabled := bool(water_cfg.get("enabled", true))
 	var tint := WaterProfile.as_color(water_cfg.get("tint", WaterProfile.DEFAULT.tint), Color("2f829c"))
+	var str_v := clampf(float(water_cfg.get("strength", WaterProfile.DEFAULT.strength)), 0.0, 1.0)
+	var eff_tint := Color(0.86, 0.88, 0.90).lerp(tint, str_v)
 	var deep := WaterProfile.as_color(water_cfg.get("deep_scatter", WaterProfile.DEFAULT.deep_scatter), Color("0b2a42"))
 	var lg := clampf(0.04 + maxf(light_gain, 0.0) * 0.96, 0.04, 2.0)
 	var side_amb := deep.lerp(tint, 0.48) * lg
@@ -88,7 +90,7 @@ static func sync_tank_water(
 		sm.set_shader_parameter("surface_ripple", ripple)
 		sm.set_shader_parameter("clock", clock)
 		sm.set_shader_parameter("wetness", wetness)
-		sm.set_shader_parameter("wet_tint", tint)
+		sm.set_shader_parameter("wet_tint", eff_tint)
 		sm.set_shader_parameter("side_water_ambient", side_amb)
 		sm.set_shader_parameter("fill_gain", lg)
 

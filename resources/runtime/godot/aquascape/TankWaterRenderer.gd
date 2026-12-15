@@ -335,8 +335,12 @@ func sync(rows: Array, delta: float = 0.0) -> void:
 		if is_raw_exhibit:
 			var ext: Vector3 = config.extinction
 			ext_v = Vector4(ext.x, ext.y, ext.z, meniscus)
-		elif config.has("red_absorption") or config.has("blue_clarity"):
-			var ext := WaterProfile.extinction_vector(float(config.get("red_absorption", WaterProfile.DEFAULT.red_absorption)), float(config.get("blue_clarity", WaterProfile.DEFAULT.blue_clarity)))
+		elif config.has("red_absorption") or config.has("blue_clarity") or config.has("tint"):
+			var ext := WaterProfile.extinction_vector(
+				float(config.get("red_absorption", WaterProfile.DEFAULT.red_absorption)),
+				float(config.get("blue_clarity", WaterProfile.DEFAULT.blue_clarity)),
+				tint
+			)
 			ext_v = Vector4(ext.x, ext.y, ext.z, meniscus)
 
 		var caustic_v := Vector4.ZERO
@@ -407,6 +411,7 @@ func sync(rows: Array, delta: float = 0.0) -> void:
 					mat.set_shader_parameter("poly_plane_count", plane_cnt)
 					mat.set_shader_parameter("poly_planes", box_planes)
 					mat.set_shader_parameter("tank_clock", tank_clock)
+					mat.set_shader_parameter("water_scatter_fog", fog_f)
 
 				add_mat.set_shader_parameter("water_deep", deep_v)
 				add_mat.set_shader_parameter("water_shaft", shaft_v)
@@ -414,7 +419,6 @@ func sync(rows: Array, delta: float = 0.0) -> void:
 				add_mat.set_shader_parameter("water_light_tilt", tilt_v)
 				add_mat.set_shader_parameter("water_lighting_mode", light_mode_f)
 				add_mat.set_shader_parameter("water_light_focus", light_focus)
-				add_mat.set_shader_parameter("water_scatter_fog", fog_f)
 
 				# Step 2: Upload real-time 3D shadow occluders (reefs + live large fish) in slab-local meters
 				var occ_n := int(tank_occ.get("count", 0))

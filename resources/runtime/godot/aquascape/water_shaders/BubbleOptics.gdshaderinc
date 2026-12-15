@@ -93,11 +93,17 @@ vec4 shade_underwater_bubble(
 
 	float irid_phase = r * 5.6 + seed_phase * 6.2831853 + q.x * 1.4 - q.y * 1.1;
 	vec3 irid_col = 0.56 + 0.44 * cos(vec3(0.0, 2.09439, 4.18879) + irid_phase);
+	#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		irid_col = pow(max(irid_col, vec3(1e-5)), vec3(2.2));
+		float bub_hdr = 0.72;
+	#else
+		float bub_hdr = 1.0;
+	#endif
 	float irid_w = clamp(irid_strength, 0.0, 1.0) * rim * 0.46;
 
 	vec3 spec_col = mix(vec3(0.98, 0.995, 1.0), clamp(direct_light, vec3(0.25), vec3(2.4)), 0.45);
 	vec3 rim_col = mix(tint * 1.15, irid_col * (0.75 + 0.55 * clamp(direct_light, vec3(0.2), vec3(1.8))), irid_w);
-	vec3 col = tint * 0.44 + rim_col * (0.78 * rim) + spec_col * (spec_top * 1.32 + spec_bot * 0.52 + pop_flash * 0.92);
+	vec3 col = (tint * 0.44 + rim_col * (0.78 * rim) + spec_col * (spec_top * 1.32 + spec_bot * 0.52 + pop_flash * 0.92)) * bub_hdr;
 	float alpha = clamp((core + rim * 0.88 + spec_top * 0.95 + spec_bot * 0.42 + pop_flash * 0.58) * base_alpha, 0.0, 0.95);
 	return vec4(col, alpha);
 }

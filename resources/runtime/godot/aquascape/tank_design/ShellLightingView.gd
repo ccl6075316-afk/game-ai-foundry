@@ -57,6 +57,7 @@ func setup(layer_mask: int) -> void:
 	spill_light.name = "ShellGallerySpill"
 	spill_light.light_cull_mask = 1
 	spill_light.omni_attenuation = 1.35
+	spill_light.light_specular = 0.04
 	spill_light.shadow_enabled = false
 	spill_light.visible = false
 	add_child(spill_light)
@@ -260,11 +261,12 @@ func _sync_custom_lights(raw_lights: Array, box: Rect2, height: float, base_brig
 	for item in lights:
 		if bool(item.enabled):
 			enabled_count += 1
+	var is_hdr := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	var multi_damp := 1.0 / sqrt(maxf(float(enabled_count), 1.0))
 	var dist_scale := clampf((height + 1.5) * 0.36, 1.2, 3.2)
 	var base_curve := pow(clampf(base_bright / 1.5, 0.0, 2.0), 1.25) * 1.12
-	var local_gain := base_curve * lerpf(0.84, 1.22, glow_t) * dist_scale * multi_damp * 6.8
-	var dir_gain := base_curve * lerpf(0.84, 1.22, glow_t) * multi_damp * 1.95
+	var local_gain := base_curve * lerpf(0.84, 1.22, glow_t) * dist_scale * multi_damp * (1.75 if is_hdr else 6.8)
+	var dir_gain := base_curve * lerpf(0.84, 1.22, glow_t) * multi_damp * (0.76 if is_hdr else 1.95)
 
 	for i in lights.size():
 		var item: Dictionary = lights[i]
@@ -273,7 +275,7 @@ func _sync_custom_lights(raw_lights: Array, box: Rect2, height: float, base_brig
 		var l_node: Light3D = entry.light
 		var kind := str(item.kind)
 		if kind == "directional":
-			holder.position = Vector3(box.get_center().x, height * 1.38, box.get_center().y)
+			holder.position = Vector3(box.get_center().x, LightingRig.local_y(float(item.y_frac), height), box.get_center().y)
 			holder.rotation_degrees = Vector3(float(item.pitch), float(item.yaw), 0.0)
 		elif kind == "point":
 			holder.position = LightingRig.local_position(item, box, height)
@@ -281,6 +283,7 @@ func _sync_custom_lights(raw_lights: Array, box: Rect2, height: float, base_brig
 		else:
 			holder.position = LightingRig.local_position(item, box, height)
 			holder.rotation_degrees = Vector3(float(item.pitch), float(item.yaw), 0.0)
+		var eff_h := maxf(holder.position.y, height)
 		var col := Color(str(item.color))
 		var p_e := LightingRig.perceptual_energy(float(item.energy))
 		var on := bool(item.enabled) and base_bright > 0.005 and p_e > 0.00001
@@ -297,7 +300,7 @@ func _sync_custom_lights(raw_lights: Array, box: Rect2, height: float, base_brig
 			var sl := l_node as SpotLight3D
 			sl.light_energy = p_e * local_gain
 			sl.spot_angle = clampf(float(item.angle), 14.0, 86.0)
-			sl.spot_range = height * 2.2 + span_xz * 1.05 + 4.5
+			sl.spot_range = eff_h + height * 1.2 + span_xz * 1.05 + 4.5
 			if kind == "area":
 				sl.spot_angle_attenuation = 0.30
 				sl.spot_attenuation = 0.34
@@ -311,7 +314,7 @@ func _sync_custom_lights(raw_lights: Array, box: Rect2, height: float, base_brig
 		elif l_node is OmniLight3D:
 			var ol := l_node as OmniLight3D
 			ol.light_energy = p_e * local_gain * 0.65
-			ol.omni_range = maxf(span_xz * 1.05, height * 1.55)
+			ol.omni_range = maxf(span_xz * 1.15, eff_h * 1.65)
 			ol.omni_attenuation = 0.58
 
 		var bmat: StandardMaterial3D = entry.bulb_mat
@@ -338,40 +341,43 @@ func sync(bed: Dictionary, water_config: Dictionary, box: Rect2, height: float, 
 	var sky_color := lamp_tint.lerp(shaft_c, 0.32)
 
 	var span_xz := maxf(box.size.x, box.size.y)
-	var lift_y := maxf(2.2, span_xz * 0.32)
+	var lift_y := maxf(3.8, span_xz * 0.46)
+	var fill_y := height + maxf(2.4, span_xz * 0.24)
 	var cx := box.get_center().x
 	var cz := box.get_center().y
 	var lights_on := base_bright > 0.01
 
 	var illum := LightingRig.effective_illumination(bed)
 	var eff_gain := float(illum.gain)
+	var is_hdr := RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	var hdr_def := 0.48 if is_hdr else 1.0
 	var has_custom := _sync_custom_lights(bed.get("lights", []), box, height, base_bright, glow_t)
 
 	if has_custom:
 		sun_spot.visible = false
 		sun_spot_left.visible = false
 		sun_spot_right.visible = false
-		lamp.position = Vector3(cx, height * .78, cz)
-		lamp.omni_range = maxf(box.size.length() * 1.15, height * 1.55)
-		lamp.omni_attenuation = .68
-		lamp.light_energy = clampf(eff_gain * 0.36, 0.0, 1.8) * lerpf(0.78, 1.25, glow_t)
+		lamp.position = Vector3(cx, fill_y, cz)
+		lamp.omni_range = maxf(box.size.length() * 1.35, fill_y * 1.75)
+		lamp.omni_attenuation = .62
+		lamp.light_energy = clampf(eff_gain * 0.40, 0.0, 1.9) * lerpf(0.78, 1.25, glow_t) * hdr_def
 		lamp.light_color = lamp_tint.lerp(illum.avg_color, 0.45)
 	elif light_mode == 0:
-		lamp.position = Vector3(cx, height * .82, cz)
-		lamp.omni_range = maxf(box.size.length() * 1.15, height * 1.6)
-		lamp.omni_attenuation = .65
-		lamp.light_energy = base_bright * 0.88 * lerpf(0.80, 1.45, glow_t)
+		lamp.position = Vector3(cx, fill_y, cz)
+		lamp.omni_range = maxf(box.size.length() * 1.35, fill_y * 1.80)
+		lamp.omni_attenuation = .60
+		lamp.light_energy = base_bright * 0.96 * lerpf(0.80, 1.45, glow_t) * hdr_def
 		lamp.light_color = lamp_tint.lerp(shaft_c, 0.20)
 
 		sun_spot.position = Vector3(cx, height + lift_y, cz)
 		sun_spot.rotation_degrees = Vector3(-86.0, -8.0, 0.0)
-		sun_spot.spot_range = height + lift_y + span_xz * 0.88 + 4.0
+		sun_spot.spot_range = height + lift_y + span_xz * 0.92 + 5.0
 		sun_spot.spot_angle = clampf(rad_to_deg(atan2(span_xz * 0.78, height * 0.55 + lift_y)) + 16.0, 62.0, 82.0)
 		sun_spot.spot_angle_attenuation = 0.36
-		sun_spot.spot_attenuation = 0.48
+		sun_spot.spot_attenuation = 0.46
 		sun_spot.shadow_opacity = 0.56
 		sun_spot.light_color = sky_color
-		sun_spot.light_energy = base_bright * 2.15 * lerpf(0.78, 1.55, glow_t)
+		sun_spot.light_energy = base_bright * 2.30 * lerpf(0.78, 1.55, glow_t) * hdr_def
 		sun_spot.visible = lights_on
 
 		var use_wings := lights_on and box.size.x >= 6.0
@@ -380,53 +386,53 @@ func sync(bed: Dictionary, water_config: Dictionary, box: Rect2, height: float, 
 			var w_light: SpotLight3D = pair[0]
 			w_light.visible = use_wings
 			if use_wings:
-				w_light.position = Vector3(cx + float(pair[1]), height + lift_y * 0.92, cz)
-				w_light.spot_range = height + lift_y + span_xz * 0.65 + 3.0
+				w_light.position = Vector3(cx + float(pair[1]), height + lift_y * 0.94, cz)
+				w_light.spot_range = height + lift_y + span_xz * 0.72 + 4.0
 				w_light.spot_angle = 72.0
 				w_light.light_color = sky_color
-				w_light.light_energy = base_bright * 1.65 * lerpf(0.78, 1.48, glow_t)
+				w_light.light_energy = base_bright * 1.78 * lerpf(0.78, 1.48, glow_t) * hdr_def
 	elif light_mode == 1:
-		lamp.position = Vector3(cx, height * .80, cz)
-		lamp.omni_range = maxf(box.size.length() * .78, height * 1.15)
-		lamp.omni_attenuation = .92
-		lamp.light_energy = base_bright * 0.46 * lerpf(0.70, 1.22, glow_t)
+		lamp.position = Vector3(cx, fill_y, cz)
+		lamp.omni_range = maxf(box.size.length() * 1.05, fill_y * 1.45)
+		lamp.omni_attenuation = .86
+		lamp.light_energy = base_bright * 0.52 * lerpf(0.70, 1.22, glow_t) * hdr_def
 		lamp.light_color = lamp_tint
 
 		sun_spot.position = Vector3(cx + span_xz * 0.04, height + lift_y, cz - span_xz * 0.03)
 		sun_spot.rotation_degrees = Vector3(-81.0, -14.0, 0.0)
-		sun_spot.spot_range = height + lift_y + span_xz * 0.65 + 3.0
+		sun_spot.spot_range = height + lift_y + span_xz * 0.75 + 4.0
 		sun_spot.spot_angle = clampf(rad_to_deg(atan2(span_xz * 0.44, height * 0.65 + lift_y)) + 12.0, 42.0, 58.0)
 		sun_spot.spot_angle_attenuation = 1.25
-		sun_spot.spot_attenuation = 0.72
+		sun_spot.spot_attenuation = 0.68
 		sun_spot.shadow_opacity = 0.68
 		sun_spot.light_color = sky_color
-		sun_spot.light_energy = base_bright * 2.15 * lerpf(0.74, 1.44, glow_t)
+		sun_spot.light_energy = base_bright * 2.30 * lerpf(0.74, 1.44, glow_t) * hdr_def
 		sun_spot.visible = lights_on
 		sun_spot_left.visible = false
 		sun_spot_right.visible = false
 	else:
-		lamp.position = Vector3(cx, height * .84, cz)
-		lamp.omni_range = maxf(box.size.length() * 1.1, height * 1.45)
-		lamp.omni_attenuation = .62
-		lamp.light_energy = base_bright * 1.02 * lerpf(0.78, 1.32, glow_t)
+		lamp.position = Vector3(cx, fill_y, cz)
+		lamp.omni_range = maxf(box.size.length() * 1.30, fill_y * 1.65)
+		lamp.omni_attenuation = .58
+		lamp.light_energy = base_bright * 1.10 * lerpf(0.78, 1.32, glow_t) * hdr_def
 		lamp.light_color = lamp_tint
 
-		sun_spot.position = Vector3(cx, height + lift_y * 1.1, cz)
+		sun_spot.position = Vector3(cx, height + lift_y * 1.08, cz)
 		sun_spot.rotation_degrees = Vector3(-88.0, 0.0, 0.0)
-		sun_spot.spot_range = height + lift_y + span_xz * 0.80 + 3.0
+		sun_spot.spot_range = height + lift_y + span_xz * 0.85 + 4.0
 		sun_spot.spot_angle = 78.0
 		sun_spot.spot_angle_attenuation = 0.42
-		sun_spot.spot_attenuation = 0.58
+		sun_spot.spot_attenuation = 0.54
 		sun_spot.shadow_opacity = 0.38
 		sun_spot.light_color = lamp_tint
-		sun_spot.light_energy = base_bright * 1.25 * lerpf(0.75, 1.25, glow_t)
+		sun_spot.light_energy = base_bright * 1.35 * lerpf(0.75, 1.25, glow_t) * hdr_def
 		sun_spot.visible = lights_on
 		sun_spot_left.visible = false
 		sun_spot_right.visible = false
 
 	var spill_amt := clampf(float(water_config.get("gallery_spill", 0.0)), 0.0, 1.0)
 	var water_on := bool(water_config.get("enabled", true))
-	spill_base_energy = spill_amt * (3.6 if light_mode == 0 else 2.8) if water_on else 0.0
+	spill_base_energy = spill_amt * (3.6 if light_mode == 0 else 2.8) * (0.55 if is_hdr else 1.0) if water_on else 0.0
 	spill_light.visible = spill_base_energy > 0.01
 	if spill_light.visible:
 		spill_light.position = Vector3(cx, minf(height * 0.46, 2.3), box.end.y + 1.25)
@@ -444,6 +450,8 @@ func pack_shader_lights(bed: Dictionary, box: Rect2, height: float, eff_gain: fl
 	var count := 0
 	var raw_lights := LightingRig.normalized_list(bed.get("lights", []))
 	var span_xz := maxf(box.size.x, box.size.y)
+	var is_hdr := RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	var hdr_e := 0.68 if is_hdr else 1.0
 	if not raw_lights.is_empty():
 		var enabled_n := 0
 		for item in raw_lights:
@@ -455,26 +463,29 @@ func pack_shader_lights(bed: Dictionary, box: Rect2, height: float, eff_gain: fl
 			var kind := str(item.kind)
 			var p_e := LightingRig.perceptual_energy(float(item.energy))
 			var on := bool(item.enabled) and p_e > 0.0001 and float(bed.get("brightness", 1.0)) > 0.005
-			var pos := Vector3(box.get_center().x, height * 1.38, box.get_center().y) if kind == "directional" else LightingRig.local_position(item, box, height)
+			var pos := Vector3(box.get_center().x, LightingRig.local_y(float(item.y_frac), height), box.get_center().y) if kind == "directional" else LightingRig.local_position(item, box, height)
+			var eff_h := maxf(pos.y, height)
 			var basis := Basis.from_euler(Vector3(deg_to_rad(float(item.pitch)), deg_to_rad(float(item.yaw)), 0.0))
 			var fwd := (-basis.z).normalized()
 			var ltype := 0.0
-			var range_m := height * 2.2 + span_xz * 1.05 + 4.5
+			var range_m := eff_h + height * 1.2 + span_xz * 1.05 + 4.5
 			var cos_outer := cos(deg_to_rad(clampf(float(item.angle), 14.0, 86.0)))
 			var cos_inner := cos(deg_to_rad(clampf(float(item.angle) * (0.48 if kind == "spot" else 0.78), 6.0, 80.0)))
 			var atten_p := 0.55 if kind == "spot" else 0.38
 			if kind == "point":
 				ltype = 1.0
-				range_m = maxf(span_xz * 1.05, height * 1.55)
+				range_m = maxf(span_xz * 1.15, eff_h * 1.65)
 				atten_p = 0.65
 			elif kind == "area":
 				ltype = 2.0
 			elif kind == "directional":
 				ltype = 3.0
 			var c := Color(str(item.color))
+			if is_hdr:
+				c = c.srgb_to_linear()
 			l_pos.append(Vector4(pos.x, pos.y, pos.z, ltype))
 			l_dir.append(Vector4(fwd.x, fwd.y, fwd.z, range_m))
-			l_col.append(Vector4(c.r, c.g, c.b, (p_e * damp * 1.85) if on else 0.0))
+			l_col.append(Vector4(c.r, c.g, c.b, (p_e * damp * 1.85 * hdr_e) if on else 0.0))
 			l_cone.append(Vector4(cos_outer, cos_inner, atten_p, 0.0))
 			count += 1
 	else:
@@ -482,10 +493,10 @@ func pack_shader_lights(bed: Dictionary, box: Rect2, height: float, eff_gain: fl
 			if sp_node != null and sp_node.visible and count < 6:
 				var fwd: Vector3 = (-sp_node.basis.z).normalized()
 				var ang: float = clampf(sp_node.spot_angle, 24.0, 84.0)
-				var c: Color = sp_node.light_color
+				var c: Color = sp_node.light_color.srgb_to_linear() if is_hdr else sp_node.light_color
 				l_pos.append(Vector4(sp_node.position.x, sp_node.position.y, sp_node.position.z, 0.0))
 				l_dir.append(Vector4(fwd.x, fwd.y, fwd.z, maxf(sp_node.spot_range, 6.0)))
-				l_col.append(Vector4(c.r, c.g, c.b, clampf(eff_gain * 1.15, 0.0, 2.2)))
+				l_col.append(Vector4(c.r, c.g, c.b, clampf(eff_gain * 1.15 * hdr_e, 0.0, 2.2)))
 				l_cone.append(Vector4(cos(deg_to_rad(ang)), cos(deg_to_rad(ang * 0.55)), 0.45, 0.0))
 				count += 1
 	while l_pos.size() < 6:
