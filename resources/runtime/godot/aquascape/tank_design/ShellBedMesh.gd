@@ -29,7 +29,7 @@ static func draw(mesh: ImmediateMesh,path: PackedVector2Array,box: Rect2,bed: Di
         mesh.surface_add_vertex(Vector3(p.x,Interior.floor_y(uv,bed,height),p.y))
     mesh.surface_end()
 
-static func edges(mesh: ImmediateMesh,path: PackedVector2Array,box: Rect2,bed: Dictionary,height: float,material: Material) -> void:
+static func edges(mesh: ImmediateMesh,path: PackedVector2Array,box: Rect2,bed: Dictionary,height: float,material: Material,base_y: float=0.0) -> void:
     mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,material)
     for i in path.size():
         var a:=path[i]
@@ -42,7 +42,7 @@ static func edges(mesh: ImmediateMesh,path: PackedVector2Array,box: Rect2,bed: D
             var q:=a.lerp(b,float(j+1)/steps)
             for corner in [0,1,2,0,2,3]:
                 var v:=p if corner in [0,3] else q
-                var y:=Interior.floor_y((v-box.position)/box.size,bed,height) if corner>=2 else 0.0
+                var y:=Interior.floor_y((v-box.position)/box.size,bed,height) if corner>=2 else base_y
                 mesh.surface_set_normal(normal)
                 mesh.surface_set_uv(Vector2(v.dot((b-a).normalized()),y)*1.25)
                 mesh.surface_add_vertex(Vector3(v.x,y,v.y))

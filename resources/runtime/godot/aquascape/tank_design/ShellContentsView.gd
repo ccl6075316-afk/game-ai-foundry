@@ -386,6 +386,9 @@ func _sync_patrol(path: PackedVector2Array, box: Rect2, bed: Dictionary, route: 
 			"species": str(entry.item.id),
 			"length_m": float(entry.length),
 			"ventral_m": float(entry.get("ventral_m", float(entry.length) * 0.11)),
+			"nose_m": float(entry.get("nose_m", float(entry.length) * 0.10)),
+			"tail_m": float(entry.get("tail_m", float(entry.length) * 0.88)),
+			"half_width_m": float(entry.get("half_width_m", clampf(0.025 + float(entry.length) * 0.125, 0.032, 3.40))),
 			"pos": start_pos,
 			"yaw": float(entry.phase),
 			"group_id": group_id,
@@ -513,11 +516,10 @@ func get_water_occluders() -> Dictionary:
 			continue
 		var pos := root_node.position
 		var yaw := root_node.basis.orthonormalized().get_euler().y
-		var sp := str(entry.item.get("id", ""))
-		var is_ray := ("ray" in sp) or ("manta" in sp)
-		var hx := clampf(length_m * (0.44 if is_ray else 0.46), 0.14, 3.2)
-		var hy := clampf((float(entry.get("dorsal_m", length_m * 0.14)) + float(entry.get("ventral_m", length_m * 0.11))) * 0.48, 0.05, 0.95)
-		var hz := clampf(length_m * (0.46 if is_ray else 0.14), 0.06, 2.2)
+		var axial_len := float(entry.get("nose_m", length_m * 0.12)) + float(entry.get("tail_m", length_m * 0.88))
+		var hx := clampf(maxf(length_m, axial_len) * 0.46, 0.14, 13.5)
+		var hy := clampf((float(entry.get("dorsal_m", length_m * 0.14)) + float(entry.get("ventral_m", length_m * 0.11))) * 0.48, 0.05, 2.8)
+		var hz := clampf(float(entry.get("half_width_m", length_m * 0.14)) * 0.94, 0.06, 5.5)
 		fish_cands.append({
 			"len": length_m,
 			"cy": Vector4(pos.x, pos.y, pos.z, yaw),
@@ -546,8 +548,9 @@ func make_fish(item: Dictionary, index: int) -> Dictionary:
 	var trans_on := bool(water_config.get("fish_translucency", true))
 	var v_ext := _measure_vertical_extents(rig, length_m)
 	var adapter := MotionAdapter.new()
-	var init_dir := Vector3(cos(phase), 0.0, sin(phase))
+	var init_dir := Vector3(cos(phase), 0.0, -sin(phase))
 	var adapter_ok := bool(adapter.configure(rig.controller, init_dir).get("ok", false))
+	var axial: Vector3 = adapter.measure_axial_extents(length_m) if adapter_ok else Vector3(length_m * 0.10, length_m * 0.88, clampf(0.025 + length_m * 0.125, 0.032, 3.40))
 	return {
 		"item": item,
 		"root": rig.carrier,
@@ -556,6 +559,9 @@ func make_fish(item: Dictionary, index: int) -> Dictionary:
 		"length": length_m,
 		"ventral_m": v_ext.x,
 		"dorsal_m": v_ext.y,
+		"nose_m": axial.x,
+		"tail_m": axial.y,
+		"half_width_m": axial.z,
 		"sign": rig.profile.head_sign,
 		"phase": phase,
 		"cruise_speed": 0.45,

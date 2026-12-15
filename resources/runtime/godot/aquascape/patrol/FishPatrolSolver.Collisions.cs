@@ -59,32 +59,50 @@ public partial class FishPatrolSolver
         c2 = p2 + d2 * t;
     }
 
+    private const float LargeFishThresholdM = 0.75f;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private float PhysicalBodyHalfWidth(int idx) => Math.Clamp(0.025f + _lengthM[idx] * 0.11f, 0.035f, 0.36f);
+    private Vector3 GetBodyCenter(int idx) => _bodyCenter[idx];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void GetBodySegment(int idx, out Vector3 nose, out Vector3 tail)
+    {
+        Vector3 p = _pos[idx];
+        Vector3 f = _forward[idx];
+        // Aligned 1:1 with true measured 3D mesh extents relative to head-anchored carrier_position(pos)
+        nose = p + f * _noseM[idx];
+        tail = p - f * _tailM[idx];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private float PhysicalBodyHalfWidth(int idx)
+    {
+        float baseW = Math.Clamp(0.025f + _lengthM[idx] * 0.125f, 0.032f, 3.40f);
+        return MathF.Max(baseW, _halfWidthM[idx] * 0.88f);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private bool ResolveFishPairCapsule(int i, int j, int pass, float softMaxPush)
     {
-        Vector3 pi = _pos[i];
-        Vector3 pj = _pos[j];
         float li = _lengthM[i];
         float lj = _lengthM[j];
-        float broad = 0.45f * (li + lj) + (_avoidRadius[i] + _avoidRadius[j]) * 0.65f + 0.18f;
-        Vector3 centerDiff = pi - pj;
+        Vector3 bcI = GetBodyCenter(i);
+        Vector3 bcJ = GetBodyCenter(j);
+        float broad = 0.54f * (li + lj) + (_avoidRadius[i] + _avoidRadius[j]) * 0.65f + 0.24f;
+        Vector3 centerDiff = bcI - bcJ;
         if (centerDiff.LengthSquared() >= broad * broad) return false;
 
-        // Exact 3D body-segment-to-body-segment capsule distance (zero nose-through-flank or large-fish clipping!)
+        // Exact head-anchored 3D body-segment-to-body-segment capsule distance (protects BOTH head AND full tail!)
         Vector3 fi = _forward[i];
         Vector3 fj = _forward[j];
-        ClosestSegmentSegment(
-            pi - fi * (li * 0.40f), pi + fi * (li * 0.42f),
-            pj - fj * (lj * 0.40f), pj + fj * (lj * 0.42f),
-            out Vector3 ci, out Vector3 cj);
+        GetBodySegment(i, out Vector3 noseI, out Vector3 tailI);
+        GetBodySegment(j, out Vector3 noseJ, out Vector3 tailJ);
+        ClosestSegmentSegment(noseI, tailI, noseJ, tailJ, out Vector3 ci, out Vector3 cj);
 
         Vector3 d = ci - cj;
         float d2 = d.LengthSquared();
         float rSum = PhysicalBodyHalfWidth(i) + PhysicalBodyHalfWidth(j);
-        float safeSkin = rSum + 0.035f;
+        float safeSkin = rSum + Math.Clamp(0.015f + (li + lj) * 0.025f, 0.020f, 0.55f);
         float safeOuter = safeSkin + (_avoidRadius[i] + _avoidRadius[j]) * 0.42f;
         if (d2 >= safeOuter * safeOuter) return false;
 
@@ -95,12 +113,13 @@ public partial class FishPatrolSolver
         float push;
         if (innerHit)
         {
-            // Firm, non-clipping separation of physical 3D body-capsule overlap!
-            push = (safeSkin - dist) * 0.62f;
+            // Firm non-clipping separation of physical 3D body-capsule overlap
+            push = (safeSkin - dist) * 0.85f;
         }
         else if (pass == 0)
         {
-            push = MathF.Min(softMaxPush, (safeOuter - dist) * 0.26f);
+            float tOuter = (safeOuter - dist) / MathF.Max(0.05f, safeOuter - safeSkin);
+            push = MathF.Min(softMaxPush * 0.55f, (safeOuter - dist) * 0.14f * tOuter);
         }
         else
         {
@@ -134,25 +153,27 @@ public partial class FishPatrolSolver
         if (restJ && pushDir.Y < 0f) { pushDir.Y = MathF.Abs(pushDir.Y); pushDir = pushDir.Normalized(); }
         if (restI && pushDir.Y > 0f) { pushDir.Y = -MathF.Abs(pushDir.Y); pushDir = pushDir.Normalized(); }
 
-        // For a fish gliding down to land, slip laterally instead of braking straight backward into a stall!
+        // Slip laterally instead of shoving a swimming fish straight backward into a crab-slide stall!
         Vector3 dirI = pushDir;
-        if (_state[i] == StateBenthicRest && !restI && dirI.Dot(fi) < -0.25f)
+        if (!restI && dirI.Dot(fi) < -0.35f)
         {
             Vector3 side = fi.Cross(Vector3.Up);
             if (side.LengthSquared() > 1e-4f)
             {
                 side = side.Normalized();
-                dirI = side * (dirI.Dot(side) >= 0f ? 1f : -1f);
+                float sgn = dirI.Dot(side);
+                dirI = (side * (MathF.Abs(sgn) > 0.05f ? MathF.Sign(sgn) : _passSide[i]) + dirI * 0.25f).Normalized();
             }
         }
         Vector3 dirJ = -pushDir;
-        if (_state[j] == StateBenthicRest && !restJ && dirJ.Dot(fj) < -0.25f)
+        if (!restJ && dirJ.Dot(fj) < -0.35f)
         {
             Vector3 side = fj.Cross(Vector3.Up);
             if (side.LengthSquared() > 1e-4f)
             {
                 side = side.Normalized();
-                dirJ = side * (dirJ.Dot(side) >= 0f ? 1f : -1f);
+                float sgn = dirJ.Dot(side);
+                dirJ = (side * (MathF.Abs(sgn) > 0.05f ? MathF.Sign(sgn) : _passSide[j]) + dirJ * 0.25f).Normalized();
             }
         }
         _pos[i] += dirI * (push * 2f * wi * invSum);
@@ -185,15 +206,15 @@ public partial class FishPatrolSolver
         float softMaxPush = dt * 0.34f;
         int hitCount = 0;
 
-        // Pass 0A: Spatial-hash pass for small/medium fish pairs (skipping large-vs-large handled in 0B)
+        // Pass 0A: Spatial-hash pass indexed on true body center (skipping large-vs-large handled in 0B)
         for (int i = 0; i < _count; i++)
         {
-            bool largeI = _lengthM[i] >= 0.70f;
-            Vector3 pi = _pos[i];
-            int hx = (int)MathF.Floor((pi.X + jitter) * invCell);
-            int hy = (int)MathF.Floor((pi.Y + jitter) * invCell);
-            int hz = (int)MathF.Floor((pi.Z + jitter) * invCell);
-            int span = (largeI && _lengthM[i] >= 1.4f && _count <= 48) ? 2 : 1;
+            bool largeI = _lengthM[i] >= LargeFishThresholdM;
+            Vector3 bc = GetBodyCenter(i);
+            int hx = (int)MathF.Floor((bc.X + jitter) * invCell);
+            int hy = (int)MathF.Floor((bc.Y + jitter) * invCell);
+            int hz = (int)MathF.Floor((bc.Z + jitter) * invCell);
+            int span = (largeI && _lengthM[i] >= 0.85f && _count <= 64) ? 2 : 1;
 
             for (int dz = -span; dz <= span; dz++)
             {
@@ -207,7 +228,7 @@ public partial class FishPatrolSolver
                             int j = entry - 1;
                             entry = _hashNext[j];
                             if (j == i) continue;
-                            bool largeJ = _lengthM[j] >= 0.70f;
+                            bool largeJ = _lengthM[j] >= LargeFishThresholdM;
                             if (largeI && largeJ) continue;
                             if (!largeI && largeJ) continue;
                             if (!largeI && j <= i) continue;
@@ -223,7 +244,7 @@ public partial class FishPatrolSolver
             }
         }
 
-        // Pass 0B: Direct all-pairs 3D capsule pass for large fish (>= 0.70m) — zero blind spots!
+        // Pass 0B: Direct all-pairs 3D capsule pass for medium/large fish (>= 0.50m) — zero blind spots!
         for (int a = 0; a < _largeFishCount; a++)
         {
             int i = _largeFishIndices[a];
@@ -239,11 +260,49 @@ public partial class FishPatrolSolver
             }
         }
 
-        // Pass 1: Fast targeted second-pass cleanup ONLY on pairs that actually overlapped physically!
+        // Pass 1 & conditional Pass 2: Targeted cleanup ONLY on pairs that still touch physically
         for (int h = 0; h < hitCount; h++)
-            ResolveFishPairCapsule(_pass1HitI[h], _pass1HitJ[h], 1, softMaxPush);
+        {
+            if (ResolveFishPairCapsule(_pass1HitI[h], _pass1HitJ[h], 1, softMaxPush))
+                ResolveFishPairCapsule(_pass1HitI[h], _pass1HitJ[h], 2, softMaxPush);
+        }
     }
 
+
+    private void ApplyWallGlance(int i, Vector3 wallNormal, float dt)
+    {
+        if (_state[i] == StateBenthicRest) return;
+        Vector3 nH = new Vector3(wallNormal.X, 0f, wallNormal.Z);
+        float nLen = nH.Length();
+        if (nLen < 1e-4f) return;
+        nH /= nLen;
+
+        // Compute natural wall-tangent glancing direction so the fish curves along the glass instead of sliding backward!
+        Vector3 fwdH = new Vector3(_forward[i].X, 0f, _forward[i].Z);
+        float fLen = fwdH.Length();
+        fwdH = fLen > 1e-4f ? fwdH / fLen : nH;
+        float intoWall = fwdH.Dot(nH);
+        if (intoWall < 0.25f)
+        {
+            Vector3 tang = fwdH - nH * intoWall;
+            if (tang.LengthSquared() < 0.04f)
+            {
+                // Approaching nearly head-on: commit cleanly to handedness/passSide tangent
+                Vector3 perp = new Vector3(-nH.Z, 0f, nH.X) * _passSide[i];
+                tang = perp;
+            }
+            else
+            {
+                tang = tang.Normalized();
+            }
+            Vector3 glanceDir = (tang * 0.84f + nH * 0.42f).Normalized();
+            // Feed glancing tangent directly into smooth steering intent without double-integrating yaw (zero turret pivots!)
+            _smoothSteerDir[i] = _smoothSteerDir[i].Lerp(glanceDir, Math.Clamp(dt * 8.0f, 0.25f, 0.75f)).Normalized();
+        }
+        // Immediately abandon unreachable patrol target behind this wall so the fish never keeps ramming it!
+        if ((_state[i] == StateCruise || _state[i] == StateSurfaceBreathe) && (_wanderTarget[i] - _pos[i]).Dot(nH) < 0f)
+            _wanderTarget[i] = PickSafePoint(i, _depthMinFrac[i], _depthMaxFrac[i]);
+    }
 
     private void EnforceBoundaryGuard(int i, float dt)
     {
@@ -274,6 +333,8 @@ public partial class FishPatrolSolver
                 _forward[i] = new Vector3(MathF.Cos(_yaw[i]) * cpW, MathF.Sin(_pitch[i]), -MathF.Sin(_yaw[i]) * cpW).Normalized();
                 _vel[i] = _forward[i] * _speed[i];
             }
+            if (MathF.Abs(grad.Y) < 0.72f)
+                ApplyWallGlance(i, grad, dt);
             float vn = _smoothSteerDir[i].Dot(grad);
             if (vn < 0.15f)
             {
@@ -284,6 +345,141 @@ public partial class FishPatrolSolver
             float sdf2 = SampleWaterSdfInternal(_pos[i], clear, false, out _, false, true, floorClear);
             if (sdf2 < -0.002f)
                 _pos[i] = ProjectIntoSafeWater(_pos[i], clear, i);
+        }
+
+        // True nose-tip & tail horizontal wall/rock guard (protects hammerhead cephalofoils, billfish swords & long tails!)
+        // Triangle inequality skip: if head anchor SDF exceeds tip reach, the tip cannot possibly touch any wall or rock.
+        if (_state[i] != StateBenthicRest)
+        {
+            float noseSkin = Math.Clamp(PhysicalBodyHalfWidth(i) * 0.50f, 0.04f, 0.75f);
+            if (_noseM[i] + noseSkin > clear * 0.92f && sdf < _noseM[i] + noseSkin + 0.06f)
+            {
+                Vector3 noseTip = _pos[i] + _forward[i] * _noseM[i];
+                if (SampleWaterSdfDistOnly(noseTip, noseSkin, false, -1f) < 0f)
+                {
+                    float nSdf = SampleWaterSdfInternal(noseTip, noseSkin, false, out Vector3 nGrad, false, true, -1f);
+                    if (nSdf < 0f && MathF.Abs(nGrad.Y) < 0.78f)
+                    {
+                        Vector3 pushH = new Vector3(nGrad.X, 0f, nGrad.Z);
+                        float pLen = pushH.Length();
+                        if (pLen > 1e-4f)
+                        {
+                            pushH /= pLen;
+                            float step = -nSdf + 0.010f;
+                            Vector3 cand = _pos[i] + pushH * step;
+                            if (SampleWaterSdfDistOnly(cand, clear, false, floorClear) >= 0.001f)
+                                _pos[i] = cand;
+                            else
+                            {
+                                Vector3 halfCand = _pos[i] + pushH * (step * 0.45f);
+                                if (SampleWaterSdfDistOnly(halfCand, clear, false, floorClear) >= 0.001f)
+                                    _pos[i] = halfCand;
+                            }
+                            ApplyWallGlance(i, pushH, dt);
+                            float vnN = _smoothSteerDir[i].Dot(pushH);
+                            if (vnN < 0.14f)
+                            {
+                                Vector3 nudgedN = _smoothSteerDir[i] + pushH * (0.30f - vnN);
+                                if (nudgedN.LengthSquared() > 1e-5f)
+                                    _smoothSteerDir[i] = nudgedN.Normalized();
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (_tailM[i] > clear + 0.12f)
+            {
+                float tailReach = _tailM[i];
+                float tailSkin = Math.Clamp(PhysicalBodyHalfWidth(i) * 0.45f, 0.06f, 0.90f);
+                if (sdf < tailReach + tailSkin + 0.12f)
+                {
+                    Vector3 tailPt = _pos[i] - _forward[i] * tailReach;
+                    if (SampleWaterSdfDistOnly(tailPt, tailSkin, false, -1f) < 0f)
+                    {
+                        float tSdf = SampleWaterSdfInternal(tailPt, tailSkin, false, out Vector3 tGrad, false, true, -1f);
+                        if (tSdf < 0f && MathF.Abs(tGrad.Y) < 0.78f)
+                        {
+                            Vector3 pushH = new Vector3(tGrad.X, 0f, tGrad.Z);
+                            float pLen = pushH.Length();
+                            if (pLen > 1e-4f)
+                            {
+                                pushH /= pLen;
+                                float step = -tSdf + 0.015f;
+                                Vector3 cand = _pos[i] + pushH * step;
+                                if (SampleWaterSdfDistOnly(cand, clear, false, floorClear) >= 0.001f)
+                                    _pos[i] = cand;
+                                else
+                                {
+                                    Vector3 halfCand = _pos[i] + pushH * (step * 0.45f);
+                                    if (SampleWaterSdfDistOnly(halfCand, clear, false, floorClear) >= 0.001f)
+                                        _pos[i] = halfCand;
+                                }
+                                ApplyWallGlance(i, pushH, dt);
+                                float vnT = _smoothSteerDir[i].Dot(pushH);
+                                if (vnT < 0.08f)
+                                {
+                                    Vector3 nudgedT = _smoothSteerDir[i] + pushH * (0.20f - vnT);
+                                    if (nudgedT.LengthSquared() > 1e-5f)
+                                        _smoothSteerDir[i] = nudgedT.Normalized();
+                                }
+                            }
+                        }
+                        else if (tSdf < 0f && _tailM[i] >= 4.0f)
+                        {
+                            // Keep colossal whale tails inside floor/surface bounds when pitching
+                            float dy = MathF.Sign(tGrad.Y) * (-tSdf + 0.02f);
+                            Vector3 candY = new Vector3(_pos[i].X, _pos[i].Y + dy, _pos[i].Z);
+                            if (SampleWaterSdfDistOnly(candY, clear, false, floorClear) >= 0.001f)
+                                _pos[i] = candY;
+                        }
+                    }
+                }
+            }
+
+            // Left & right wingtip/pectoral-flipper guard for wide-winged / large-finned species (humpbacks, whale sharks, rays, turtles)
+            if (_halfWidthM[i] > MathF.Max(0.25f, _lengthM[i] * 0.15f) && sdf < _halfWidthM[i] + _tailM[i] * 0.38f + 0.35f)
+            {
+                Vector3 fwd = _forward[i];
+                float rx = -fwd.Z, rz = fwd.X;
+                float rLenSq = rx * rx + rz * rz;
+                Vector3 right = rLenSq > 1e-4f ? new Vector3(rx, 0f, rz) * (1f / MathF.Sqrt(rLenSq)) : Vector3.Right;
+                Vector3 up = right.Cross(fwd);
+                up = up.LengthSquared() > 1e-4f ? up.Normalized() : Vector3.Up;
+                float cb = MathF.Cos(_bankRoll[i]), sb = MathF.Sin(_bankRoll[i]);
+                Vector3 rBank = (right * cb + up * sb).Normalized();
+                Vector3 wCenter = _pos[i] - fwd * (_tailM[i] * 0.35f);
+                float wSpan = _halfWidthM[i] * 1.02f;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 wTip = wCenter + rBank * (side * wSpan);
+                    if (SampleWaterSdfDistOnly(wTip, 0.08f, false, -1f) < 0f)
+                    {
+                        float wSdf = SampleWaterSdfInternal(wTip, 0.08f, false, out Vector3 wGrad, false, true, -1f);
+                        if (wSdf < 0f)
+                        {
+                            Vector3 candW = _pos[i] + wGrad * (-wSdf + 0.02f);
+                            if (SampleWaterSdfDistOnly(candW, clear, false, floorClear) >= 0.001f)
+                                _pos[i] = candW;
+                            else
+                            {
+                                Vector3 halfW = _pos[i] + wGrad * ((-wSdf + 0.02f) * 0.5f);
+                                if (SampleWaterSdfDistOnly(halfW, clear, false, floorClear) >= 0.001f)
+                                    _pos[i] = halfW;
+                            }
+                            if (MathF.Abs(wGrad.Y) < 0.75f)
+                                ApplyWallGlance(i, wGrad, dt);
+                            float vnW = _smoothSteerDir[i].Dot(wGrad);
+                            if (vnW < 0.12f)
+                            {
+                                Vector3 nudgedW = _smoothSteerDir[i] + wGrad * (0.28f - vnW);
+                                if (nudgedW.LengthSquared() > 1e-5f)
+                                    _smoothSteerDir[i] = nudgedW.Normalized();
+                            }
+                        }
+                    }
+                }
+            }
         }
         // NaN / non-finite recovery guard
         if (!_pos[i].IsFinite() || !_vel[i].IsFinite() || !_forward[i].IsFinite())

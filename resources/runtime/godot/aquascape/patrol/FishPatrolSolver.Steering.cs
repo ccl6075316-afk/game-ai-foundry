@@ -45,40 +45,57 @@ public partial class FishPatrolSolver
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Vector3 ComputeLateralPassDir(int i, int j, Vector3 fwd, Vector3 away, bool verticalSplit)
     {
-        Vector3 lateral = away - fwd * away.Dot(fwd);
-        if (lateral.LengthSquared() < 0.04f)
+        float rx = -fwd.Z, rz = fwd.X;
+        float rLenSq = rx * rx + rz * rz;
+        Vector3 right = rLenSq > 1e-4f ? new Vector3(rx, 0f, rz) * (1f / MathF.Sqrt(rLenSq)) : Vector3.Right;
+
+        // Deterministic Maritime Starboard Rule for oncoming / narrow-angle encounters:
+        // Two head-on fish BOTH prefer their own starboard (+right), guaranteeing opposite lanes with ZERO mirroring deadlock!
+        float aheadDot = (-away).Dot(fwd);
+        bool headOnish = aheadDot > 0.25f && fwd.Dot(_forward[j]) < 0.35f;
+        float rightDot = away.Dot(right);
+
+        Vector3 lateral;
+        if (headOnish && rightDot > -0.45f)
         {
-            Vector3 right = fwd.Cross(Vector3.Up);
-            lateral = (right.LengthSquared() > 1e-4f ? right.Normalized() : Vector3.Right) * _passSide[i];
+            lateral = new Vector3(right.X + away.X * 0.22f, 0f, right.Z + away.Z * 0.22f);
+            if (lateral.LengthSquared() < 1e-4f) lateral = right;
         }
         else
         {
-            lateral = lateral.Normalized();
+            lateral = away - fwd * away.Dot(fwd);
+            if (lateral.LengthSquared() < 0.08f) lateral = right;
         }
 
         if (_state[i] == StateBenthicRest)
         {
             // Keep benthic approach glides horizontal so neighbors never abort landing upward
             lateral.Y = 0f;
-            if (lateral.LengthSquared() < 1e-4f)
-            {
-                Vector3 right = fwd.Cross(Vector3.Up);
-                lateral = (right.LengthSquared() > 1e-4f ? right.Normalized() : Vector3.Right) * _passSide[i];
-            }
-            else
-            {
-                lateral = lateral.Normalized();
-            }
+            return lateral.LengthSquared() > 1e-4f ? lateral.Normalized() : right;
         }
-        else if (_state[j] == StateBenthicRest && _restSubPhase[j] == RestSettled)
+        lateral = lateral.Normalized();
+        if (_state[j] == StateBenthicRest && _restSubPhase[j] == RestSettled)
         {
             lateral.Y = MathF.Max(lateral.Y, 0.28f);
-            lateral = lateral.Normalized();
+            return lateral.Normalized();
         }
-        else if (verticalSplit)
+        if (verticalSplit)
         {
-            lateral.Y = Math.Clamp(lateral.Y * 0.6f + (i < j ? 0.14f : -0.14f), -0.35f, 0.35f);
-            lateral = lateral.Normalized();
+            // Natural 3D ocean over/under pass: higher fish glides slightly over, lower fish slightly under (respecting water column limits)
+            float colH = _waterline - _baseFloorY;
+            if (colH > MathF.Max(_lengthM[i], _lengthM[j]) * 0.45f)
+            {
+                float dy = _pos[i].Y - _pos[j].Y;
+                float vSign = MathF.Abs(dy) > 0.18f ? (dy > 0f ? 1f : -1f) : (i < j ? 1f : -1f);
+                float cMargin = MathF.Max(0.08f, _collisionRadius[i] * 1.15f);
+                float topRoom = _waterline - _pos[i].Y - cMargin;
+                float botRoom = _pos[i].Y - _baseFloorY - (_ventralM[i] + cMargin);
+                if (vSign > 0f && topRoom < 0.25f) vSign = botRoom > 0.45f ? -1f : 0f;
+                else if (vSign < 0f && botRoom < 0.25f) vSign = topRoom > 0.45f ? 1f : 0f;
+                float vMag = headOnish ? 0.36f : 0.22f;
+                lateral.Y = Math.Clamp(lateral.Y * 0.45f + vSign * vMag, -0.44f, 0.44f);
+                return lateral.Normalized();
+            }
         }
         return lateral;
     }
@@ -87,11 +104,13 @@ public partial class FishPatrolSolver
     private void QueryNeighbors(int i, float jitter, float invCell)
     {
         Vector3 p = _pos[i];
+        Vector3 bc = GetBodyCenter(i);
         Vector3 vi = _vel[i];
         Vector3 fwd = _forward[i];
-        int hx = (int)MathF.Floor((p.X + jitter) * invCell);
-        int hy = (int)MathF.Floor((p.Y + jitter) * invCell);
-        int hz = (int)MathF.Floor((p.Z + jitter) * invCell);
+        GetBodySegment(i, out Vector3 noseI, out Vector3 tailI);
+        int hx = (int)MathF.Floor((bc.X + jitter) * invCell);
+        int hy = (int)MathF.Floor((bc.Y + jitter) * invCell);
+        int hz = (int)MathF.Floor((bc.Z + jitter) * invCell);
 
         float perception = _visionRadius[i];
         float perceptionSq = perception * perception;
@@ -101,6 +120,8 @@ public partial class FishPatrolSolver
         Vector3 alignSum = Vector3.Zero;
         Vector3 cohSum = Vector3.Zero;
         Vector3 sepSum = Vector3.Zero;
+        Vector3 blockSum = Vector3.Zero;
+        float peakUrg = 0f;
         int groupNeighbors = 0;
         int candidates = 0;
         int used = 0;
@@ -119,32 +140,64 @@ public partial class FishPatrolSolver
                         if (j == i) continue;
                         candidates++;
 
-                        Vector3 diff = p - _pos[j];
+                        Vector3 diff = bc - GetBodyCenter(j);
                         float d2 = diff.LengthSquared();
                         if (d2 > perceptionSq || d2 < 1e-8f) continue;
 
                         bool sameGroup = (myGroup >= 0 && _groupIndex[j] == myGroup);
-                        float pairPersonal = (_avoidRadius[i] + _avoidRadius[j]) * (sameGroup ? 0.92f : 1.08f);
+                        float pairPersonal = (_avoidRadius[i] + _avoidRadius[j]) * (sameGroup ? 0.92f : 1.12f);
                         if (sameGroup && myGroup >= 0 && _groups[myGroup].ScaredTimer > 0f)
                             pairPersonal *= 0.76f;
 
-                        float urgency = ComputeTtcUrgency(diff, d2, vi - _vel[j], pairPersonal, 1.35f, 1.15f, 0.25f, 0.15f, out bool tight);
-                        if (urgency > 0f)
+                        // Use true head-to-tail 3D segment separation when close enough for bodies/tails to interact
+                        Vector3 sepDiff = diff;
+                        float sepD2 = d2;
+                        float lenSum = _lengthM[i] + _lengthM[j];
+                        if (lenSum >= 0.65f)
                         {
-                            float d = MathF.Sqrt(d2);
-                            Vector3 away = diff / d;
-                            if ((-away).Dot(fwd) > -0.20f || tight)
+                            float segGate = 0.48f * lenSum + pairPersonal;
+                            if (d2 < segGate * segGate)
                             {
-                                Vector3 lateral = ComputeLateralPassDir(i, j, fwd, away, verticalSplit: true);
-                                sepSum += lateral * (urgency * (tight ? 1.15f : 0.62f));
-                                used++;
+                                GetBodySegment(j, out Vector3 noseJ, out Vector3 tailJ);
+                                ClosestSegmentSegment(noseI, tailI, noseJ, tailJ, out Vector3 cI, out Vector3 cJ);
+                                sepDiff = cI - cJ;
+                                sepD2 = sepDiff.LengthSquared();
+                            }
+                        }
+
+                        float yieldW = sameGroup ? 1.0f : RightOfWayYieldWeight(i, j);
+                        if (sameGroup && myGroup >= 0)
+                        {
+                            var grp = _groups[myGroup];
+                            SchoolModeWeights sw = grp.ScaredTimer > 0f ? grp.Weights.Scared : grp.Weights.Default;
+                            yieldW = Math.Clamp(sw.SepW, 0.55f, 1.85f);
+                        }
+                        if (yieldW > 0.01f)
+                        {
+                            float urgency = ComputeTtcUrgency(sepDiff, sepD2, vi - _vel[j], pairPersonal, 1.45f, 1.20f, 0.28f, 0.16f, out bool tight);
+                            if (urgency > 0f)
+                            {
+                                Vector3 away = sepD2 > 1e-6f ? sepDiff / MathF.Sqrt(sepD2) : (diff / MathF.Sqrt(d2));
+                                float aheadDot = (-away).Dot(fwd);
+                                if (aheadDot > -0.25f || tight)
+                                {
+                                    Vector3 lateral = ComputeLateralPassDir(i, j, fwd, away, verticalSplit: true);
+                                    sepSum += lateral * (urgency * yieldW * (tight ? 1.25f : 0.70f));
+                                    if (!sameGroup && yieldW >= 0.45f && tight && aheadDot > 0.25f)
+                                    {
+                                        blockSum += (-away) * (urgency * yieldW * 1.15f);
+                                        peakUrg = MathF.Max(peakUrg, urgency * yieldW);
+                                    }
+                                    used++;
+                                }
                             }
                         }
 
                         if (sameGroup)
                         {
-                            float invD = 1f / MathF.Sqrt(d2);
-                            if ((-diff * invD).Dot(fwd) >= fovCos)
+                            Vector3 headDiff = p - _pos[j];
+                            float hd2 = headDiff.LengthSquared();
+                            if (hd2 > 1e-8f && (-headDiff / MathF.Sqrt(hd2)).Dot(fwd) >= fovCos)
                             {
                                 alignSum += _forward[j];
                                 cohSum += _pos[j];
@@ -157,8 +210,8 @@ public partial class FishPatrolSolver
             }
         }
 
-        if (_largeFishCount > 0 && (_lengthM[i] >= 0.70f || _largeFishCount <= 16))
-            AccumulateLargeFishPassing(i, p, vi, fwd, perception, ref sepSum);
+        if (_largeFishCount > 0 && (_lengthM[i] >= LargeFishThresholdM || _largeFishCount <= 24))
+            AccumulateLargeFishPassing(i, bc, noseI, tailI, vi, fwd, perception, ref sepSum, ref blockSum, ref peakUrg);
 
         if (groupNeighbors > 0)
         {
@@ -171,39 +224,73 @@ public partial class FishPatrolSolver
             _cachedCohesion[i] = Vector3.Zero;
         }
         _cachedSeparation[i] = sepSum;
+        _cachedBlockDir[i] = blockSum;
+        _cachedAvoidUrgency[i] = peakUrg;
         _cachedNeighborCount[i] = groupNeighbors;
     }
 
+    /// <summary>
+    /// Universal mass/size right-of-way hierarchy (zero per-species hardcoding):
+    /// Giants hold their majestic course and NEVER swerve for much smaller fish (ratio <= 0.42 => 0 yield);
+    /// smaller agile fish proactively yield with boosted clearance (ratio >= 1.35 => 1.35x);
+    /// comparable-size peers share maritime starboard right-of-way (1.0x).
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void AccumulateLargeFishPassing(int i, Vector3 p, Vector3 vi, Vector3 fwd, float perception, ref Vector3 sepSum)
+    private float RightOfWayYieldWeight(int i, int j)
     {
+        // Resting benthic fish always hold ground; swimming fish always yield around them
+        if (_state[j] == StateBenthicRest && _restSubPhase[j] == RestSettled)
+            return 1.0f;
+        float ratio = _lengthM[j] / MathF.Max(0.05f, _lengthM[i]);
+        if (ratio <= 0.42f) return 0.0f;
+        if (ratio < 0.78f) return (ratio - 0.42f) / 0.36f;
+        if (ratio >= 1.35f) return 1.35f;
+        return 1.0f;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void AccumulateLargeFishPassing(
+        int i, Vector3 bc, Vector3 noseI, Vector3 tailI, Vector3 vi, Vector3 fwd, float perception,
+        ref Vector3 sepSum, ref Vector3 blockSum, ref float peakUrg)
+    {
+        int maxChecks = _count > 48 ? 8 : 16;
         int largeChecks = 0;
-        for (int lk = 0; lk < _largeFishCount && largeChecks < 10; lk++)
+        for (int lk = 0; lk < _largeFishCount && largeChecks < maxChecks; lk++)
         {
             int j = _largeFishIndices[lk];
             if (j == i) continue;
-            Vector3 diff = p - _pos[j];
+            float yieldW = RightOfWayYieldWeight(i, j);
+            if (yieldW <= 0.01f) continue;
+
+            Vector3 diff = bc - GetBodyCenter(j);
             float d2 = diff.LengthSquared();
-            float quickR = MathF.Min(perception, 0.45f * (_lengthM[i] + _lengthM[j]) + (_avoidRadius[i] + _avoidRadius[j]) * 1.1f + 1.85f);
+            float lenSum = _lengthM[i] + _lengthM[j];
+            float quickR = _count > 48
+                ? MathF.Min(perception, 0.55f * lenSum + (_avoidRadius[i] + _avoidRadius[j]) * 1.15f + 1.85f)
+                : MathF.Max(perception, lenSum * 1.45f + 4.0f);
             if (d2 > quickR * quickR || d2 < 1e-8f) continue;
             largeChecks++;
 
-            float halfI = _lengthM[i] * 0.42f;
-            float halfJ = _lengthM[j] * 0.42f;
-            ClosestSegmentSegment(
-                p - fwd * halfI, p + fwd * halfI,
-                _pos[j] - _forward[j] * halfJ, _pos[j] + _forward[j] * halfJ,
-                out Vector3 cI, out Vector3 cJ);
+            GetBodySegment(j, out Vector3 noseJ, out Vector3 tailJ);
+            ClosestSegmentSegment(noseI, tailI, noseJ, tailJ, out Vector3 cI, out Vector3 cJ);
             Vector3 segDiff = cI - cJ;
             float segD2 = segDiff.LengthSquared();
-            float bodyBand = (_collisionRadius[i] + _collisionRadius[j]) + (_avoidRadius[i] + _avoidRadius[j]) * 0.65f;
+            float bodyBand = (_collisionRadius[i] + _collisionRadius[j]) * 1.25f + (_avoidRadius[i] + _avoidRadius[j]) * 1.10f;
+            if (yieldW > 1.05f) bodyBand *= 1.18f;
+            float maxTtc = Math.Clamp(2.6f + lenSum * 0.38f, 2.6f, 14.0f);
 
-            float urgency = ComputeTtcUrgency(segDiff, segD2, vi - _vel[j], bodyBand, 1.85f, 1.25f, 0.30f, 0.18f, out bool tight);
+            float urgency = ComputeTtcUrgency(segDiff, segD2, vi - _vel[j], bodyBand, maxTtc, 1.60f, 0.42f, 0.25f, out bool tight);
             if (urgency > 0.05f)
             {
                 Vector3 away = segD2 > 1e-6f ? segDiff / MathF.Sqrt(segD2) : (diff / MathF.Sqrt(d2));
-                Vector3 lateral = ComputeLateralPassDir(i, j, fwd, away, verticalSplit: false);
-                sepSum += lateral * (urgency * (tight ? 1.25f : 0.78f));
+                Vector3 lateral = ComputeLateralPassDir(i, j, fwd, away, verticalSplit: true);
+                sepSum += lateral * (urgency * yieldW * (tight ? 2.05f : 1.35f));
+                bool skipBlock = (_state[i] == StateBenthicRest && (_state[j] == StateBenthicRest && _restSubPhase[j] == RestSettled));
+                if (!skipBlock && yieldW >= 0.45f && ((-away).Dot(fwd) > -0.05f || tight))
+                {
+                    blockSum += (-away) * (urgency * yieldW * (tight ? 1.80f : 1.25f));
+                    peakUrg = MathF.Max(peakUrg, urgency * yieldW * (tight ? 1.40f : 1.05f));
+                }
             }
         }
     }
@@ -235,12 +322,39 @@ public partial class FishPatrolSolver
         bool landingSand = (st == StateBenthicRest && _restSubPhase[i] == RestApproach);
         float curSdf = SampleWaterSdfDistOnly(pos, clear, false, -1f, landingSand);
         float earlyWarnDist = MathF.Max(clear * 1.4f, MathF.Min(_turnRadiusCruise[i] * 0.85f, _tankSpan * 0.28f));
+        // Mathematical identity: curSdf = min(horizWall, ceil, floor, props) <= horizWallSdf.
+        // Only query the 2D horizontal wall normal when within earlyWarnDist of ANY boundary!
+        float horizWallSdf = curSdf;
+        Vector2 horizWallGrad = Vector2.Zero;
+        bool nearHorizWall = false;
+        if (curSdf < earlyWarnDist)
+        {
+            horizWallSdf = SampleContourSdfFast2D(new Vector2(pos.X, pos.Z), out horizWallGrad) - clear;
+            nearHorizWall = horizWallSdf < earlyWarnDist;
+        }
         bool urgentWall = curSdf < earlyWarnDist;
+        if (!nearHorizWall && _noseM[i] > clear * 0.85f && curSdf < earlyWarnDist + _noseM[i])
+        {
+            Vector3 nosePt = pos + fwd * _noseM[i];
+            float noseSkin = Math.Clamp(PhysicalBodyHalfWidth(i) * 0.50f, 0.04f, 0.75f);
+            float noseHorizSdf = SampleContourSdfFast2D(new Vector2(nosePt.X, nosePt.Z), out Vector2 noseWallGrad) - noseSkin;
+            float noseWarn = MathF.Max(clear * 1.35f, MathF.Min(_turnRadiusMin[i] * 0.70f, _tankSpan * 0.24f));
+            if (noseHorizSdf < noseWarn)
+            {
+                nearHorizWall = true;
+                urgentWall = true;
+                curSdf = MathF.Min(curSdf, noseHorizSdf);
+                horizWallSdf = noseHorizSdf;
+                horizWallGrad = noseWallGrad;
+            }
+        }
+        bool urgentPass = _count <= 48 && _cachedAvoidUrgency[i] > 0.30f;
+        bool urgent = urgentWall || urgentPass;
 
-        Vector3 rawSteerDir = SelectContextSteerDirection(i, pos, fwd, goalDir, curSpeed, clear, st, landingSand, urgentWall);
+        Vector3 rawSteerDir = SelectContextSteerDirection(i, pos, fwd, goalDir, curSpeed, clear, st, landingSand, urgent, horizWallSdf, horizWallGrad);
 
         // 3. Second-order non-holonomic underwater kinematics (yaw/pitch inertia, PZ2 turn radii, asymmetric drag, bank)
-        IntegrateNonHolonomicKinematics(i, dt, pos, fwd, goalDir, rawSteerDir, curSpeed, targetSpeed, curSdf, clear, st, landingSand, urgentWall);
+        IntegrateNonHolonomicKinematics(i, dt, pos, fwd, goalDir, rawSteerDir, curSpeed, targetSpeed, curSdf, clear, st, landingSand, urgent, nearHorizWall, new Vector3(horizWallGrad.X, 0f, horizWallGrad.Y));
     }
 
     private void StepSettledBenthicRest(int i, float dt, Vector3 pos)
@@ -294,19 +408,28 @@ public partial class FishPatrolSolver
 
         if (st == StateSurfaceBreathe)
         {
-            float targetY = _waterline - MathF.Max(0.10f, _ventralM[i] * 1.15f);
-            Vector3 horiz = new Vector3(fwd.X, 0f, fwd.Z);
+            float targetY = _waterline - MathF.Max(0.10f, MathF.Max(_ventralM[i] * 1.15f, HardClearance(i) * 0.65f));
+            Vector3 toW = _wanderTarget[i] - pos;
+            Vector3 horiz = new Vector3(toW.X, 0f, toW.Z);
+            if (horiz.LengthSquared() < MathF.Max(4.0f, _lengthM[i] * _lengthM[i] * 0.64f))
+            {
+                _wanderTarget[i] = PickSafePoint(i, _depthMinFrac[i], _depthMaxFrac[i]);
+                toW = _wanderTarget[i] - pos;
+                horiz = new Vector3(toW.X, 0f, toW.Z);
+            }
+            if (horiz.LengthSquared() < 1e-4f)
+                horiz = new Vector3(fwd.X, 0f, fwd.Z);
             horiz = horiz.LengthSquared() < 1e-4f ? Vector3.Right : horiz.Normalized();
             if (_breathePauseTimer[i] > 0f)
             {
                 float dy = Math.Clamp((targetY - pos.Y) * 2.0f, -0.25f, 0.25f);
                 goalDir = (horiz + Vector3.Up * dy).Normalized();
-                targetSpeed = MathF.Max(_speedMin[i], _speedCruise[i] * 0.18f);
+                targetSpeed = MathF.Max(_speedMin[i], _speedCruise[i] * 0.55f);
             }
             else
             {
-                goalDir = (horiz * 1.5f + Vector3.Up * Math.Clamp((targetY - pos.Y) * 1.3f, -0.25f, 1.1f)).Normalized();
-                targetSpeed = _speedCruise[i] * 0.88f;
+                goalDir = (horiz * 1.6f + Vector3.Up * Math.Clamp((targetY - pos.Y) * 1.1f, -0.22f, 0.85f)).Normalized();
+                targetSpeed = _speedCruise[i] * 0.90f;
             }
             return;
         }
@@ -525,10 +648,11 @@ public partial class FishPatrolSolver
         }
         else
         {
-            // Obligate ram cruisers: continuous rhythmic surge-and-glide
+            // Obligate ram cruisers: continuous rhythmic surge-and-glide (colossal giants glide with calm, steady inertia)
             float swell = 0.5f + 0.5f * MathF.Sin(_pacePhase[i]);
-            float paceMult = (st == StateSchool) ? schoolPace : (0.64f + 0.72f * swell);
-            _gaitDrive[i] = 0.45f + 0.72f * ((paceMult - 0.60f) / 0.80f);
+            bool colossal = _lengthM[i] >= 6.0f;
+            float paceMult = (st == StateSchool) ? schoolPace : (colossal ? (0.86f + 0.26f * swell) : (0.64f + 0.72f * swell));
+            _gaitDrive[i] = colossal ? (0.62f + 0.28f * swell) : (0.45f + 0.72f * ((paceMult - 0.60f) / 0.80f));
             targetSpeed *= paceMult;
         }
 
@@ -551,42 +675,65 @@ public partial class FishPatrolSolver
 
     private Vector3 SelectContextSteerDirection(
         int i, Vector3 pos, Vector3 fwd, Vector3 goalDir,
-        float curSpeed, float clear, int st, bool landingSand, bool urgentWall)
+        float curSpeed, float clear, int st, bool landingSand, bool urgentWall,
+        float horizWallSdf, Vector2 horizWallGrad)
     {
         int steerMod = urgentWall ? 3 : (_count > 40 ? 7 : 5);
         bool refreshContext = ((i + _frame) % steerMod == 0) || (st == StateExternalTakeover);
         if (!refreshContext)
             return _cachedSteerDir[i];
 
-        EvaluateContextMaps(i, pos, fwd, goalDir, curSpeed, clear);
+        EvaluateContextMaps(i, pos, fwd, goalDir, curSpeed, clear, false, horizWallSdf, horizWallGrad);
 
         Vector3 fwdRight = fwd.Cross(Vector3.Up);
         if (fwdRight.LengthSquared() > 1e-4f)
         {
             fwdRight = fwdRight.Normalized();
-            float sideBias = _passCommitTimer[i] > 0f ? 0.24f : 0.06f;
-            for (int s = 0; s < SlotCount; s++)
+            // Do not let stale handedness/pass-commit fight an active starboard fish-passing maneuver!
+            float sideBias = _cachedAvoidUrgency[i] > 0.20f ? 0f : (_passCommitTimer[i] > 0f ? 0.24f : 0.06f);
+            if (sideBias > 0f)
             {
-                float sideDot = SlotDirs[s].Dot(fwdRight) * _passSide[i];
-                if (sideDot > 0f)
-                    _interest[s] += sideDot * sideBias;
+                for (int s = 0; s < SlotCount; s++)
+                {
+                    float sideDot = SlotDirs[s].Dot(fwdRight) * _passSide[i];
+                    if (sideDot > 0f)
+                        _interest[s] += sideDot * sideBias;
+                }
             }
         }
 
         Vector3 rawSteerDir = Vector3.Zero;
         float bestNet = -1e6f;
         int bestSlot = 0;
+        float fwdDanger = 0f;
         for (int s = 0; s < SlotCount; s++)
         {
             float d = _bledDanger[s];
+            if (SlotDirs[s].Dot(fwd) > 0.78f)
+                fwdDanger = MathF.Max(fwdDanger, d);
             float net = _interest[s] - d * 1.35f;
             if (net > bestNet)
             {
                 bestNet = net;
                 bestSlot = s;
             }
+        }
+        // Only break horizontal left-right symmetry cancellation when forward path is heavily blocked (wall/giant dead ahead);
+        // keep 3D vertical slots untouched so reef fish preserve full vertical exploration!
+        Vector2 bestH = new Vector2(SlotDirs[bestSlot].X, SlotDirs[bestSlot].Z);
+        bool commitHorizSide = fwdDanger > 0.48f && bestH.LengthSquared() > 0.08f;
+        if (commitHorizSide) bestH = bestH.Normalized();
+        for (int s = 0; s < SlotCount; s++)
+        {
+            float d = _bledDanger[s];
             if (d < 0.72f)
             {
+                if (commitHorizSide)
+                {
+                    Vector2 sH = new Vector2(SlotDirs[s].X, SlotDirs[s].Z);
+                    if (sH.LengthSquared() > 0.08f && sH.Normalized().Dot(bestH) < -0.10f)
+                        continue;
+                }
                 float w = MathF.Max(0f, _interest[s] * (1f - d));
                 rawSteerDir += SlotDirs[s] * w;
             }
@@ -594,15 +741,18 @@ public partial class FishPatrolSolver
 
         rawSteerDir = rawSteerDir.LengthSquared() < 1e-4f ? SlotDirs[bestSlot] : rawSteerDir.Normalized();
 
-        // Preserve unobstructed 3D vertical goal intent against equatorial slot cancellation
-        if (!landingSand && MathF.Abs(goalDir.Y) > 0.03f)
+        // Preserve unobstructed 3D vertical goal intent against equatorial slot cancellation (unless actively executing a 3D fish pass!)
+        if (!landingSand && _cachedAvoidUrgency[i] < 0.25f && MathF.Abs(goalDir.Y) > 0.03f)
         {
-            float vMargin = MathF.Max(0.24f, clear * 1.15f);
+            bool surfacing = (st == StateSurfaceBreathe);
+            float vMargin = surfacing ? MathF.Max(0.18f, clear * 0.68f) : MathF.Max(0.24f, clear * 1.15f);
             bool canRise = goalDir.Y > 0f && (_waterline - pos.Y) > vMargin;
             bool canDive = goalDir.Y < 0f && (pos.Y - FloorY(pos.X, pos.Z)) > vMargin + _ventralM[i];
             if (canRise || canDive)
             {
-                Vector3 vProbe = pos + new Vector3(rawSteerDir.X * 0.65f, MathF.Sign(goalDir.Y) * 0.42f, rawSteerDir.Z * 0.65f) * MathF.Max(0.45f, clear * 1.8f);
+                Vector3 vProbe = surfacing
+                    ? pos + new Vector3(rawSteerDir.X, 0f, rawSteerDir.Z) * MathF.Max(0.45f, clear * 1.4f)
+                    : pos + new Vector3(rawSteerDir.X * 0.65f, MathF.Sign(goalDir.Y) * 0.42f, rawSteerDir.Z * 0.65f) * MathF.Max(0.45f, clear * 1.8f);
                 if (SampleWaterSdfDistOnly(vProbe, clear, true) > 0.04f)
                 {
                     rawSteerDir.Y = Math.Clamp(rawSteerDir.Y * 0.35f + goalDir.Y * 0.92f, -0.52f, 0.52f);
@@ -627,7 +777,7 @@ public partial class FishPatrolSolver
 
     private void IntegrateNonHolonomicKinematics(
         int i, float dt, Vector3 pos, Vector3 fwd, Vector3 goalDir, Vector3 rawSteerDir,
-        float curSpeed, float targetSpeed, float curSdf, float clear, int st, bool landingSand, bool urgentWall)
+        float curSpeed, float targetSpeed, float curSdf, float clear, int st, bool landingSand, bool urgentWall, bool nearWall, Vector3 wallGrad)
     {
         float filterRate = urgentWall ? 6.5f : (st == StateExternalTakeover ? 5.5f : 2.3f);
         Vector3 smoothTarget = _smoothSteerDir[i].Lerp(rawSteerDir, Math.Clamp(dt * filterRate, 0f, 1f));
@@ -647,7 +797,7 @@ public partial class FishPatrolSolver
             rawTargetPitch = _hoverPitchTarget[i];
 
         float maxPitch = (st == StateSurfaceBreathe || st == StateExternalTakeover)
-            ? MathF.Max(_maxPitchRad[i] * 1.45f, 0.36f)
+            ? (_lengthM[i] >= 5.0f ? 0.24f : MathF.Max(_maxPitchRad[i] * 1.45f, 0.36f))
             : (st == StateHover && MathF.Abs(_hoverPitchTarget[i]) > _maxPitchRad[i]
                 ? MathF.Abs(_hoverPitchTarget[i]) + 0.05f
                 : (landingSand ? MathF.Max(_maxPitchRad[i], 0.32f) : _maxPitchRad[i]));
@@ -656,28 +806,49 @@ public partial class FishPatrolSolver
         float yawErr = targetYaw - _yaw[i];
         while (yawErr > MathF.PI) yawErr -= MathF.Tau;
         while (yawErr < -MathF.PI) yawErr += MathF.Tau;
-        if (MathF.Abs(yawErr) > 2.95f)
+
+        // Anti-wall-turn-through law: when near a vertical tank wall and making a wide turn (> 40 deg),
+        // NEVER pick the shortest angular arc that sweeps the fish's nose INTO the glass wall!
+        // Uses pure 2D horizontal wall normal so surfacing whales / bottom rays are never blinded by ceiling/floor!
+        if (nearWall && !landingSand && MathF.Abs(yawErr) > 0.68f)
+        {
+            float wLen = MathF.Sqrt(wallGrad.X * wallGrad.X + wallGrad.Z * wallGrad.Z);
+            if (wLen > 0.25f)
+            {
+                float nx = wallGrad.X / wLen;
+                float nz = wallGrad.Z / wLen;
+                // d(fwdH)/d(yaw) = (-sin(yaw), -cos(yaw)): positive dot means +yaw rotates nose AWAY from the wall
+                float ccwAway = (-MathF.Sin(_yaw[i])) * nx + (-MathF.Cos(_yaw[i])) * nz;
+                float fwdIntoWall = MathF.Cos(_yaw[i]) * nx + (-MathF.Sin(_yaw[i])) * nz;
+                if (fwdIntoWall < 0.35f && MathF.Abs(ccwAway) > 0.14f && yawErr * ccwAway < 0f)
+                    yawErr += ccwAway > 0f ? MathF.Tau : -MathF.Tau;
+            }
+        }
+        if (MathF.Abs(yawErr) > 2.95f && MathF.Abs(yawErr) <= MathF.PI + 0.01f)
             yawErr = MathF.PI * _passSide[i];
 
         // Non-holonomic real-fish turning law bounded by both physical turn radius and spine flexibility
-        float tankRMinCap = MathF.Max(0.12f, _tankSpan * 0.28f);
-        float tankRCruiseCap = MathF.Max(0.18f, _tankSpan * 0.38f);
+        float tankRMinCap = MathF.Max(0.12f, _tankSpan * 0.16f);
+        float tankRCruiseCap = MathF.Max(0.18f, _tankSpan * 0.25f);
         float rMin = MathF.Min(_turnRadiusMin[i], tankRMinCap);
         float rCruise = MathF.Max(rMin, MathF.Min(_turnRadiusCruise[i], tankRCruiseCap));
 
-        float wallProximity = 1f - Math.Clamp((curSdf - clear * 0.3f) / MathF.Max(0.4f, rCruise * 1.1f), 0f, 1f);
-        float effTurnRadius = st == StateExternalTakeover ? rMin : (rCruise + (rMin - rCruise) * (wallProximity * wallProximity));
+        float wallProximity = 1f - Math.Clamp((curSdf - clear * 0.25f) / MathF.Max(0.4f, rCruise * 1.25f), 0f, 1f);
+        float avoidProximity = MathF.Max(wallProximity, MathF.Max(urgentWall ? 0.82f : 0f, Math.Clamp(_cachedAvoidUrgency[i] * 0.85f, 0f, 1f)));
+        float effTurnRadius = st == StateExternalTakeover ? rMin : (rCruise + (rMin - rCruise) * (avoidProximity * avoidProximity));
 
+        // Strictly non-holonomic hydrodynamic turning (no in-place turret pivots on non-pivoting fish!)
         float turnSpeed = _canPectoralPivot[i] ? MathF.Max(curSpeed, 0.14f) : curSpeed;
         float kinematicMaxYaw = turnSpeed / MathF.Max(0.10f, effTurnRadius);
-        float spineMaxYaw = (st == StateExternalTakeover ? 0.85f : 0.62f) / MathF.Max(0.35f, _bodyDelayS[i]);
+        float spineMaxYaw = (st == StateExternalTakeover ? 0.90f : (urgentWall ? 0.82f : 0.64f)) / MathF.Max(0.35f, _bodyDelayS[i]);
         float maxYawRate = MathF.Min(kinematicMaxYaw, spineMaxYaw);
         if (_canPectoralPivot[i])
             maxYawRate = MathF.Min(maxYawRate, 1.8f);
 
-        float yawGain = urgentWall ? 1.85f : 1.15f;
+        bool colossal = _lengthM[i] >= 6.0f;
+        float yawGain = urgentWall ? (colossal ? 1.85f : 2.40f) : (colossal ? 0.95f : 1.30f);
         float desiredYawRate = Math.Clamp(yawErr * yawGain, -maxYawRate, maxYawRate);
-        float yawAccel = urgentWall ? 3.8f : 2.1f;
+        float yawAccel = urgentWall ? (colossal ? 2.6f : 4.8f) : (colossal ? 1.25f : 2.3f);
         _yawRate[i] += (desiredYawRate - _yawRate[i]) * Math.Clamp(dt * yawAccel, 0f, 1f);
         _yawRate[i] = Math.Clamp(_yawRate[i], -maxYawRate * 1.05f, maxYawRate * 1.05f);
         _yaw[i] += _yawRate[i] * dt;
@@ -685,15 +856,18 @@ public partial class FishPatrolSolver
         while (_yaw[i] < -MathF.PI) _yaw[i] += MathF.Tau;
 
         float pitchErr = targetPitch - _pitch[i];
-        float maxPitchRate = (st == StateSurfaceBreathe || urgentWall) ? 0.72f : 0.42f;
-        float desiredPitchRate = Math.Clamp(pitchErr * 1.35f, -maxPitchRate, maxPitchRate);
-        _pitchRate[i] += (desiredPitchRate - _pitchRate[i]) * Math.Clamp(dt * 2.8f, 0f, 1f);
+        float maxPitchRate = colossal ? 0.16f : ((st == StateSurfaceBreathe || urgentWall) ? 0.72f : 0.42f);
+        float desiredPitchRate = Math.Clamp(pitchErr * (colossal ? 0.85f : 1.35f), -maxPitchRate, maxPitchRate);
+        _pitchRate[i] += (desiredPitchRate - _pitchRate[i]) * Math.Clamp(dt * (colossal ? 1.4f : 2.8f), 0f, 1f);
         _pitch[i] = Math.Clamp(_pitch[i] + _pitchRate[i] * dt, -maxPitch, maxPitch);
 
         float cosP = MathF.Cos(_pitch[i]);
         Vector3 newFwd = new Vector3(MathF.Cos(_yaw[i]) * cosP, MathF.Sin(_pitch[i]), -MathF.Sin(_yaw[i]) * cosP).Normalized();
 
-        float turnSlow = Math.Clamp(1.08f - (MathF.Abs(yawErr) / MathF.PI) * 0.62f, 0.54f, 1.08f);
+        // Non-pivoting cruisers maintain forward hydrodynamic flow through turns instead of braking into a turn-stall
+        float turnSlow = _canPectoralPivot[i]
+            ? Math.Clamp(1.08f - (MathF.Abs(yawErr) / MathF.PI) * 0.62f, 0.54f, 1.08f)
+            : Math.Clamp(1.06f - (MathF.Abs(yawErr) / MathF.PI) * 0.26f, 0.80f, 1.06f);
         targetSpeed *= turnSlow;
         if (_isObligateRam[i])
             targetSpeed = MathF.Max(targetSpeed, _speedMin[i]);
@@ -738,15 +912,21 @@ public partial class FishPatrolSolver
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void EvaluateContextMaps(int i, Vector3 pos, Vector3 fwd, Vector3 goalDir, float curSpeed, float clear, bool readOnly = false)
+    private void EvaluateContextMaps(int i, Vector3 pos, Vector3 fwd, Vector3 goalDir, float curSpeed, float clear, bool readOnly = false, float horizWallSdf = float.NaN, Vector2 horizWallGrad = default)
     {
+        if (float.IsNaN(horizWallSdf))
+            horizWallSdf = SampleContourSdfFast2D(new Vector2(pos.X, pos.Z), out horizWallGrad) - clear;
         float len = _lengthM[i];
-        float rLook = MathF.Min(_turnRadiusCruise[i], _tankSpan * 0.36f);
-        float probeFar = MathF.Max(_raycastDist[i], MathF.Max(clear * 2.4f, MathF.Max(curSpeed * 1.35f + len * 0.80f, rLook * 1.25f)));
-        float probeNear = MathF.Max(clear * 1.25f, MathF.Min(probeFar * 0.52f, MathF.Max(curSpeed * 0.65f + len * 0.40f, rLook * 0.65f)));
+        float rMinLocal = MathF.Min(_turnRadiusMin[i], _tankSpan * 0.18f);
+        float rLook = MathF.Min(_turnRadiusCruise[i], _tankSpan * 0.26f);
+        float noseExtra = MathF.Max(0f, _noseM[i] - clear * 0.40f);
+        float turnAdvance = rMinLocal + noseExtra;
+        float rawProbeFar = MathF.Max(_raycastDist[i], MathF.Max(clear * 2.4f, MathF.Max(curSpeed * 1.35f + len * 0.72f, MathF.Max(rLook * 1.15f, turnAdvance * 1.35f)))) + noseExtra * 0.35f;
+        float probeFar = MathF.Min(rawProbeFar, MathF.Max(clear * 3.0f, _tankSpan * 0.36f));
+        float probeNear = MathF.Max(clear * 1.25f, MathF.Min(probeFar * 0.56f, MathF.Max(curSpeed * 0.65f + len * 0.38f, turnAdvance * 0.78f)));
 
         CullNearProps(pos, probeFar + clear * 2.2f);
-        EvaluateObstacleContextSlots(i, pos, fwd, goalDir, clear, rLook, probeNear, probeFar);
+        EvaluateObstacleContextSlots(i, pos, fwd, goalDir, clear, rLook, probeNear, probeFar, horizWallSdf, horizWallGrad);
 
         if (_threatCount > 0)
             EvaluateThreatAndYieldSpheres(i, pos, fwd, len, readOnly);
@@ -767,7 +947,7 @@ public partial class FishPatrolSolver
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void EvaluateObstacleContextSlots(int i, Vector3 pos, Vector3 fwd, Vector3 goalDir, float clear, float rLook, float probeNear, float probeFar)
+    private void EvaluateObstacleContextSlots(int i, Vector3 pos, Vector3 fwd, Vector3 goalDir, float clear, float rLook, float probeNear, float probeFar, float horizWallSdf, Vector2 hWallG)
     {
         bool landingOnSand = (_state[i] == StateBenthicRest && _restSubPhase[i] == RestApproach);
         float floorClear = (_state[i] == StateBenthicRest || _profile[i].FloorHug || _profile[i].BenthicRestWeight > 0f)
@@ -782,7 +962,26 @@ public partial class FishPatrolSolver
 
         Vector3 sepVec = _cachedSeparation[i];
         float sepLen = sepVec.Length();
-        Vector3 sepDir = sepLen > 1e-4f ? sepVec / sepLen : Vector3.Zero;
+        Vector3 sepDir = sepLen > 1e-4f ? sepVec * (1f / sepLen) : Vector3.Zero;
+        float sepInterScale = sepLen > 1e-4f ? MathF.Min(1.15f, sepLen * 1.00f) : 0f;
+        Vector3 blkVec = _cachedBlockDir[i];
+        float blkLen = blkVec.Length();
+        Vector3 blkDir = blkLen > 0.08f ? blkVec * (1f / blkLen) : Vector3.Zero;
+        float blkScale = (!landingOnSand && blkLen > 0.08f) ? MathF.Min(1.52f, _cachedAvoidUrgency[i] * 1.75f) * (1f / 0.88f) : 0f;
+        float turnMargin = MathF.Min(_turnRadiusMin[i], _tankSpan * 0.20f) + MathF.Max(0f, _noseM[i] - clear * 0.40f);
+        float wallInterBand = MathF.Max(clear * 1.8f, MathF.Min(turnMargin * 1.15f, _tankSpan * 0.28f));
+        float wallDangBand = MathF.Max(clear * 1.2f, MathF.Min(turnMargin * 0.95f, _tankSpan * 0.24f));
+        Vector3 wallAwayDir = (hWallG.LengthSquared() > 1e-4f && horizWallSdf < hereSdf + 0.5f && horizWallSdf < wallInterBand)
+            ? new Vector3(hWallG.X, 0f, hWallG.Y)
+            : hereGrad;
+        float wallBandSdf = MathF.Min(hereSdf, horizWallSdf);
+        float hereWallInter = wallBandSdf < wallInterBand ? (1.35f * (1f - Math.Clamp(wallBandSdf / MathF.Max(0.05f, wallInterBand), 0f, 1f))) : 0f;
+        float hereWallDang = wallBandSdf < wallDangBand ? (1.20f - Math.Clamp(wallBandSdf / MathF.Max(0.05f, wallDangBand), 0f, 1f)) : 0f;
+        float nearThresh = MathF.Max(clear * 1.30f, MathF.Max(rLook * 0.48f, MathF.Min(turnMargin * 0.85f, _tankSpan * 0.24f)));
+        float invNearThresh = 1f / MathF.Max(0.05f, nearThresh);
+        float farThresh = MathF.Max(clear * 0.95f, MathF.Max(rLook * 0.36f, MathF.Min(turnMargin * 0.65f, _tankSpan * 0.18f)));
+        float invFarThresh = 1f / MathF.Max(0.05f, farThresh);
+        bool hasSoftPush = softHereSdf < 0.15f && softHereSdf < hereSdf - 0.02f;
 
         for (int s = 0; s < SlotCount; s++)
         {
@@ -790,39 +989,42 @@ public partial class FishPatrolSolver
             float gDot = d.Dot(goalDir);
             float fDot = d.Dot(fwd);
             float inter = MathF.Max(0f, gDot * (landingOnSand ? 0.85f : 0.58f) + 0.24f) + MathF.Max(0f, fDot) * (landingOnSand ? 0.28f : 0.52f);
-            if (hereSdf < clear * 1.8f)
-                inter += MathF.Max(0f, d.Dot(hereGrad)) * (1.2f * (1f - Math.Clamp(hereSdf / (clear * 1.8f), 0f, 1f)));
-            if (sepLen > 1e-4f)
-                inter += MathF.Max(0f, d.Dot(sepDir)) * MathF.Min(0.45f, sepLen * 0.85f);
+            if (hereWallInter > 0f)
+                inter += MathF.Max(0f, d.Dot(wallAwayDir)) * hereWallInter;
+            if (sepInterScale > 0f)
+                inter += MathF.Max(0f, d.Dot(sepDir)) * sepInterScale;
             _interest[s] = inter;
 
             float dang = 0f;
             if (!openWater)
             {
-                if (fDot > -0.30f || hereSdf < clear * 1.8f)
+                if (fDot > -0.30f || hereWallInter > 0f)
                 {
-                    float nearThresh = MathF.Max(clear * 1.25f, rLook * 0.45f);
                     float sdf1 = SampleWaterSdfDistOnly(pos + d * probeNear, clear, true, floorClear, landingOnSand);
                     if (sdf1 < nearThresh)
-                        dang = MathF.Max(dang, Math.Clamp(1f - sdf1 / MathF.Max(0.05f, nearThresh), 0f, 1.3f));
+                        dang = MathF.Max(dang, Math.Clamp(1f - sdf1 * invNearThresh, 0f, 1.3f));
 
-                    if (dang < 0.75f && fDot > 0.05f)
+                    if (dang < 0.95f && fDot > 0.05f)
                     {
-                        float farThresh = MathF.Max(clear * 0.95f, rLook * 0.35f);
                         float sdf2 = SampleWaterSdfDistOnly(pos + d * probeFar, clear, true, floorClear, landingOnSand);
                         if (sdf2 < farThresh)
-                            dang = MathF.Max(dang, 0.75f * Math.Clamp(1f - sdf2 / MathF.Max(0.05f, farThresh), 0f, 1.1f));
+                            dang = MathF.Max(dang, 1.05f * Math.Clamp(1f - sdf2 * invFarThresh, 0f, 1.1f));
                     }
                 }
-                if (hereSdf < clear * 1.2f)
-                    dang = MathF.Max(dang, MathF.Max(0f, -d.Dot(hereGrad)) * (1.1f - Math.Clamp(hereSdf / MathF.Max(0.05f, clear * 1.2f), 0f, 1f)));
+                if (hereWallDang > 0f)
+                    dang = MathF.Max(dang, MathF.Max(0f, -d.Dot(wallAwayDir)) * hereWallDang);
             }
 
-            if (softHereSdf < 0.15f && softHereSdf < hereSdf - 0.02f)
+            if (hasSoftPush)
                 dang = MathF.Max(dang, MathF.Max(0f, -d.Dot(softGradSafe)) * 0.35f);
 
-            if (sepLen > 0.12f)
-                dang = MathF.Max(dang, MathF.Max(0f, -d.Dot(sepDir)) * MathF.Min(0.95f, (sepLen - 0.08f) * 0.95f));
+            // Direct forward blocked-cone danger toward oncoming fish (leaves opposite open-water lane completely unblocked!)
+            if (blkScale > 0f)
+            {
+                float bDot = d.Dot(blkDir);
+                if (bDot > 0.12f)
+                    dang = MathF.Max(dang, (bDot - 0.12f) * blkScale);
+            }
 
             _danger[s] = dang;
         }

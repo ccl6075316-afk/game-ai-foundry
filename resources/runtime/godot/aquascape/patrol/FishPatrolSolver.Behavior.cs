@@ -44,8 +44,10 @@ public partial class FishPatrolSolver
             {
                 float afy = FloorY(grp.AnchorPos.X, grp.AnchorPos.Z);
                 float acol = MathF.Max(0.15f, _waterline - afy);
-                float bandMinY = afy + acol * grp.DepthMinFrac;
-                float bandMaxY = afy + acol * grp.DepthMaxFrac;
+                float dMin = grp.PropMode == PropModeSchoolMigrate ? MathF.Min(grp.DepthMinFrac, 0.24f) : grp.DepthMinFrac;
+                float dMax = grp.PropMode == PropModeSchoolMigrate ? MathF.Max(grp.DepthMaxFrac, 0.84f) : grp.DepthMaxFrac;
+                float bandMinY = afy + acol * dMin;
+                float bandMaxY = afy + acol * dMax;
                 if (grp.AnchorPos.Y < bandMinY)
                     grp.AnchorPos.Y = MathF.Min(bandMinY, grp.AnchorPos.Y + dt * 0.45f);
                 else if (grp.AnchorPos.Y > bandMaxY)
@@ -84,7 +86,7 @@ public partial class FishPatrolSolver
                 }
             }
             grp.AnchorTarget = (!openSweep && grp.ReefAnchorPropIdx >= 0 && grp.ReefAnchorPropIdx < _props.Length && !_props[grp.ReefAnchorPropIdx].Soft)
-                ? ComputeReefCrestTarget(grp.ReefAnchorPropIdx, ref grp.Rng)
+                ? ComputeReefCrestTarget(grp.ReefAnchorPropIdx, ref grp.Rng, grp.AnchorPos.Y)
                 : PickSafeGroupPoint(ref grp);
             float legDist = grp.AnchorPos.DistanceTo(grp.AnchorTarget);
             float legSpeed = MathF.Max(0.14f, grp.CruiseSpeed * 0.85f);
@@ -182,7 +184,7 @@ public partial class FishPatrolSolver
         {
             _stateTimer[i] -= dt;
             float topGap = _waterline - _pos[i].Y;
-            float surfaceBand = MathF.Max(0.16f, _ventralM[i] * 1.45f);
+            float surfaceBand = MathF.Max(0.20f, MathF.Max(_ventralM[i] * 1.45f, HardClearance(i) * 0.72f + 0.35f));
             if (topGap <= surfaceBand && _breathePauseTimer[i] <= 0f)
                 _breathePauseTimer[i] = RandRange(ref _rng[i], prof.BreathePauseMinS, prof.BreathePauseMaxS);
 
@@ -220,7 +222,7 @@ public partial class FishPatrolSolver
             }
             _state[i] = StateSurfaceBreathe;
             _breathePauseTimer[i] = 0f;
-            _stateTimer[i] = 10.5f;
+            _stateTimer[i] = Math.Clamp((_waterline - _baseFloorY) / MathF.Max(0.25f, _speedCruise[i] * 0.35f) + 4.5f, 10.5f, 22.0f);
             _restFactor[i] = 0f;
             return true;
         }
@@ -308,13 +310,14 @@ public partial class FishPatrolSolver
 
     private bool IsSeabedSpotFreeOfSettledFish(int i)
     {
+        Vector3 bcI = GetBodyCenter(i);
         for (int j = 0; j < _count; j++)
         {
             if (j == i) continue;
             if (_state[j] == StateBenthicRest && _restSubPhase[j] == RestSettled)
             {
                 float minSep = (_lengthM[i] + _lengthM[j]) * 0.52f + 0.18f;
-                if (_pos[i].DistanceSquaredTo(_pos[j]) < minSep * minSep)
+                if (bcI.DistanceSquaredTo(GetBodyCenter(j)) < minSep * minSep)
                     return false;
             }
         }

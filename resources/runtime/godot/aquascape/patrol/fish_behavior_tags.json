@@ -284,8 +284,8 @@
       "priority": 70,
       "min_depth_max": 0.42,
       "breathe_interval_s": [
-        15.0,
-        25.0
+        22.0,
+        32.0
       ],
       "breathe_pause_s": [
         1.8,
@@ -330,10 +330,14 @@
     },
     "vertical_hover": {
       "priority": 75,
-      "hover_weight": 0.52,
+      "cruise_s": [
+        6.5,
+        11.5
+      ],
+      "hover_weight": 0.72,
       "hover_s": [
-        4.0,
-        8.0
+        5.5,
+        9.5
       ],
       "hover_pitch_deg": [
         35.0,

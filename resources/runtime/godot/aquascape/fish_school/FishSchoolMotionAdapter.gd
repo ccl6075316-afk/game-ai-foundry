@@ -21,10 +21,12 @@ var _history_capped := false
 # Rig spine geometry measured once in configure()
 var _bone_offsets_m: Array[float] = []
 var _bone_midpoints_m: Array[float] = []
+var _bone_flex_masks: Array[float] = []
 var _smooth_bends: Array[Vector2] = []
 var _spine_length_m := 0.5
 var _head_anchor_x := Vector3.ZERO
 var _head_is_spine_parent := true
+var _head_lead_factor := 1.0
 var _is_mobuliform := false
 
 # Orientation & hydrodynamic telemetry
@@ -84,6 +86,36 @@ func orientation() -> Basis:
 func carrier_position(path_pos: Vector3) -> Vector3:
     # Anchor body_00 (head) longitudinally onto path_pos while preserving vertical clearance.
     return path_pos - _basis * _head_anchor_x
+
+func measure_axial_extents(length_m: float) -> Vector3:
+    # Returns Vector3(nose_m, tail_m, half_width_m) measured directly from the 3D mesh relative to head anchor.
+    var min_fwd := INF
+    var max_fwd := -INF
+    var max_lat := 0.0
+    var sign_x := float(native._profile.head_sign)
+    var anchor_x := _head_anchor_x.x
+    var s2c := _skeleton_to_carrier()
+    var skel: Skeleton3D = native._skeleton if native != null else null
+    if skel != null:
+        for ch in skel.get_children():
+            if ch is MeshInstance3D and ch.mesh != null:
+                var xform := s2c * (ch as Node3D).transform
+                var aabb: AABB = ch.get_aabb()
+                for cx in [aabb.position.x, aabb.end.x]:
+                    for cy in [aabb.position.y, aabb.end.y]:
+                        for cz in [aabb.position.z, aabb.end.z]:
+                            var pc: Vector3 = xform * Vector3(cx, cy, cz)
+                            var rel := (pc.x - anchor_x) * sign_x
+                            min_fwd = minf(min_fwd, rel)
+                            max_fwd = maxf(max_fwd, rel)
+                            max_lat = maxf(max_lat, absf(pc.z))
+    if not is_finite(max_fwd) or not is_finite(min_fwd):
+        return Vector3(length_m * 0.10, length_m * 0.88, clampf(0.025 + length_m * 0.125, 0.032, 3.40))
+    return Vector3(
+        clampf(max_fwd, length_m * 0.04, length_m * 0.45),
+        clampf(-min_fwd, length_m * 0.45, length_m * 0.98),
+        clampf(max_lat, length_m * 0.04, length_m * 0.65)
+    )
 
 func observe(velocity: Vector3, delta: float, bank_roll: float = 0.0, gait_drive: float = 1.0, cruise_speed: float = -1.0, rest_factor: float = 0.0) -> Dictionary:
     if not error.is_empty():
@@ -177,9 +209,13 @@ func _measure_spine_geometry() -> void:
     _head_is_spine_parent = (native._bones.size() >= 2 and native._skeleton.get_bone_parent(native._bones[1]) == native._bones[0])
     _bone_offsets_m.clear()
     _bone_midpoints_m.clear()
+    _bone_flex_masks.clear()
     _smooth_bends.clear()
+    _head_lead_factor = 1.0
 
     var s2c := _skeleton_to_carrier()
+    var head_sign := float(native._profile.head_sign)
+    var bone_xs: Array[float] = []
     var cum_m := 0.0
     var prev_p := Vector3.ZERO
     for i in native._bones.size():
@@ -187,9 +223,37 @@ func _measure_spine_geometry() -> void:
         if i > 0:
             cum_m += (p - prev_p).length()
         _bone_offsets_m.append(cum_m)
+        _bone_flex_masks.append(1.0)
         _smooth_bends.append(Vector2.ZERO)
+        bone_xs.append(p.x * head_sign)
         prev_p = p
     _spine_length_m = maxf(cum_m, 0.02)
+
+    # Universal anatomical rigid-cranium guard (purely from skeleton geometry, zero species hardcoding):
+    # On sibling head/spine rigs (body_00 <- root, body_01 <- root), if jaw_lower sits behind body_00's
+    # pivot (e.g. long-billed fish), locking head lead and any spine bone ahead of the jaw hinge keeps
+    # the bony skull, cheeks, and lower jaw moving as one solid cranium with zero lateral jaw protrusion.
+    if not _head_is_spine_parent and native._bones.size() >= 4:
+        var skel: Skeleton3D = native._skeleton
+        var jaw_idx := -1
+        for bi in skel.get_bone_count():
+            var bn := skel.get_bone_name(bi).to_lower()
+            if bn == "jaw_lower" or bn == "lowerjaw":
+                jaw_idx = bi
+                break
+        if jaw_idx >= 0 and skel.get_bone_parent(jaw_idx) == native._bones[0]:
+            var jaw_x: float = (s2c * skel.get_bone_global_rest(jaw_idx).origin).x * head_sign
+            var jaw_behind_m := bone_xs[0] - jaw_x
+            if jaw_behind_m > _spine_length_m * 0.025:
+                _head_lead_factor = 0.0
+                _bone_flex_masks[0] = 0.0
+                for i in range(1, mini(native._bones.size() - 2, 4)):
+                    if i == 1 or bone_xs[i] >= jaw_x - _spine_length_m * 0.015:
+                        _bone_flex_masks[i] = 0.0
+            else:
+                _head_lead_factor = 0.35
+        else:
+            _head_lead_factor = 0.45
 
     for i in native._bones.size():
         if i == 0:
@@ -230,9 +294,9 @@ func _update_dynamic_telemetry(speed: float, cruise_speed: float, delta: float) 
 
     # PZ2-style IKHeadLook anticipation (HalfLife ~0.20s)
     var lead_active := 0.0 if _is_mobuliform else (1.0 - _rest_factor)
-    var lead_scale := 0.13 if _head_is_spine_parent else 0.20
+    var lead_scale := (0.13 if _head_is_spine_parent else 0.20) * _head_lead_factor
     var target_head_yaw := clampf(_smooth_yaw_rate * lead_scale, -0.13, 0.13) * lead_active
-    var target_head_pitch := clampf(_smooth_pitch_rate * 0.12, -0.07, 0.07) * float(native._profile.head_sign) * lead_active
+    var target_head_pitch := clampf(_smooth_pitch_rate * 0.12 * _head_lead_factor, -0.07, 0.07) * float(native._profile.head_sign) * lead_active
     var head_alpha := 1.0 - exp(-delta / 0.24)
     _head_lead_yaw = lerpf(_head_lead_yaw, target_head_yaw, head_alpha)
     _head_lead_pitch = lerpf(_head_lead_pitch, target_head_pitch, head_alpha)
@@ -284,10 +348,14 @@ func _apply_hydrodynamic_cadence() -> void:
     var raw_amp := (lerpf(0.14, 1.15, speed_norm) * drive + accel_boost) * turn_wag_suppress
     var hover_floor := 0.16 if _speed_ratio < 0.22 else 0.09
     var body_amp := clampf(raw_amp, hover_floor, 1.50) * active
-    var raw_freq := (0.34 + 0.88 * speed_norm) * clampf(0.42 + 0.68 * _gait_drive + maxf(0.0, accel_boost * 0.55), 0.36, 1.55)
-    var body_freq := lerpf(0.20, clampf(raw_freq, 0.35, 2.25), active)
+    # Square-cube inertial tempo scaling from measured 3D spine length:
+    # 4cm~4m fish retain 1.0x crisp cadence, while 9.5m~25m ocean giants slow smoothly to hypnotic multi-ton strokes!
+    var giant_weight := clampf((_spine_length_m - 4.0) / 14.0, 0.0, 1.0)
+    var tempo_scale := lerpf(1.0, 0.48, giant_weight)
+    var raw_freq := (0.34 + 0.88 * speed_norm) * clampf(0.42 + 0.68 * _gait_drive + maxf(0.0, accel_boost * 0.55), 0.36, 1.55) * tempo_scale
+    var body_freq := lerpf(0.20, clampf(raw_freq, 0.24, 2.25), active)
     var fin_amp := lerpf(0.02, clampf(lerpf(1.08, 0.72, clampf((_speed_ratio - 0.8) * 0.8, 0.0, 1.0)) + _turn_intensity * 0.25, 0.68, 1.35), active)
-    var fin_freq := lerpf(0.20, clampf(0.68 + 0.55 * speed_norm + _turn_intensity * 0.25, 0.62, 1.95), active)
+    var fin_freq := lerpf(0.20, clampf((0.68 + 0.55 * speed_norm + _turn_intensity * 0.25) * lerpf(1.0, 0.52, giant_weight), 0.28, 1.95), active)
     native.set_motion_controls({
         "body_amplitude": body_amp,
         "body_frequency": body_freq,
@@ -300,13 +368,14 @@ func _compute_arc_length_bends(head_sign: float) -> Array:
     var total := 0.0
     var prev_sample := Vector2(_yaws[-1], _pitches[-1])
     for i in native._bones.size():
+        var flex: float = _bone_flex_masks[i] if i < _bone_flex_masks.size() else 1.0
         var bend := Vector2.ZERO
         if i == 0:
-            bend = Vector2(_head_lead_yaw, _head_lead_pitch)
-        else:
+            bend = Vector2(_head_lead_yaw, _head_lead_pitch) * flex
+        elif flex > 0.01:
             var cur_sample := _sample_series(_arc_lengths, _arc_s - _bone_midpoints_m[i])
-            bend.x = cur_sample.x - prev_sample.x
-            bend.y = (cur_sample.y - prev_sample.y) * head_sign
+            bend.x = (cur_sample.x - prev_sample.x) * flex
+            bend.y = (cur_sample.y - prev_sample.y) * head_sign * flex
             if i == 1 and _head_is_spine_parent:
                 bend.x -= _head_lead_yaw
                 bend.y -= _head_lead_pitch
@@ -356,10 +425,11 @@ func _apply_spine_poses(delta: float, bends: Array[Vector2], total: float, head_
                 bend = _smooth_bends[i]
             else:
                 bend = target_bend
-        var neutral: Quaternion = native._rest_rotations[i].slerp(native._base_rotations[i], float(native._profile.base_body_gain) * amplitude * turn_clip_damp)
+        var flex: float = _bone_flex_masks[i] if i < _bone_flex_masks.size() else 1.0
+        var neutral: Quaternion = native._rest_rotations[i].slerp(native._base_rotations[i], float(native._profile.base_body_gain) * amplitude * turn_clip_damp * flex)
         var wave: float = native._bone_overlay[i].wave_radians
         var pitch_extra := 0.0
-        var wave_gain := amplitude * turn_wave_damp
+        var wave_gain := amplitude * turn_wave_damp * flex
         if _is_mobuliform and _dynamic_cadence:
             wave_gain = amplitude * 0.06
             if i > 1:

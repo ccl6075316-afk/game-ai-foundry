@@ -6,7 +6,7 @@ static var materials: Dictionary = {}
 static func apply(mesh: MeshInstance3D, options: Dictionary) -> void:
     var low := Vector3(options.anchor_min[0], options.anchor_min[1], options.anchor_min[2])
     var size := Vector3(options.anchor_size[0], options.anchor_size[1], options.anchor_size[2])
-    var amplitude: float = options.amplitude
+    var amplitude: float = clampf(maxf(float(options.amplitude) * 2.2, 0.15), 0.12, 0.28)
     # A rotating tip can extend past its rest AABB.
     mesh.extra_cull_margin += mesh.get_aabb().size.length() * amplitude
     for i in mesh.mesh.get_surface_count():

@@ -29,7 +29,6 @@ public partial class FishPatrolSolver : RefCounted
     private const int HashMaskY = 31;
     private const int HashMaskZ = 63;
     private const int HashSize = (HashMaskX + 1) * (HashMaskY + 1) * (HashMaskZ + 1);
-    private const float ReactionRoom = 0.035f;
     private const int MaxNeighborCandidates = 28;
     private const int MaxNeighborsUsed = 12;
 
@@ -131,6 +130,9 @@ public partial class FishPatrolSolver : RefCounted
     private int[] _groupIndex = Array.Empty<int>();
     private float[] _lengthM = Array.Empty<float>();
     private float[] _ventralM = Array.Empty<float>();
+    private float[] _noseM = Array.Empty<float>();
+    private float[] _tailM = Array.Empty<float>();
+    private float[] _halfWidthM = Array.Empty<float>();
     // Unified PZ2-aligned Perception & Logic Radii (computed ONCE per fish from length_m + tags!)
     private float[] _visionRadius = Array.Empty<float>();     // NeighbourhoodRadius (scales 1.15m..11.5m!)
     private float[] _fovCos = Array.Empty<float>();           // cos(FOV/2)
@@ -169,6 +171,7 @@ public partial class FishPatrolSolver : RefCounted
 
     // Dynamic state & output buffers
     private Vector3[] _pos = Array.Empty<Vector3>();
+    private Vector3[] _bodyCenter = Array.Empty<Vector3>();
     private Vector3[] _vel = Array.Empty<Vector3>();
     private Vector3[] _forward = Array.Empty<Vector3>();
     private float[] _speed = Array.Empty<float>();
@@ -202,6 +205,8 @@ public partial class FishPatrolSolver : RefCounted
     private Vector3[] _cachedAlign = Array.Empty<Vector3>();
     private Vector3[] _cachedCohesion = Array.Empty<Vector3>();
     private Vector3[] _cachedSeparation = Array.Empty<Vector3>();
+    private Vector3[] _cachedBlockDir = Array.Empty<Vector3>();
+    private float[] _cachedAvoidUrgency = Array.Empty<float>();
     private Vector3[] _cachedSteerDir = Array.Empty<Vector3>();
     private int[] _cachedNeighborCount = Array.Empty<int>();
 
@@ -539,6 +544,9 @@ public partial class FishPatrolSolver : RefCounted
         Array.Resize(ref _groupIndex, next);
         Array.Resize(ref _lengthM, next);
         Array.Resize(ref _ventralM, next);
+        Array.Resize(ref _noseM, next);
+        Array.Resize(ref _tailM, next);
+        Array.Resize(ref _halfWidthM, next);
         Array.Resize(ref _visionRadius, next);
         Array.Resize(ref _fovCos, next);
         Array.Resize(ref _fovDeg, next);
@@ -575,6 +583,7 @@ public partial class FishPatrolSolver : RefCounted
         Array.Resize(ref _handedness, next);
 
         Array.Resize(ref _pos, next);
+        Array.Resize(ref _bodyCenter, next);
         Array.Resize(ref _vel, next);
         Array.Resize(ref _forward, next);
         Array.Resize(ref _speed, next);
@@ -607,6 +616,8 @@ public partial class FishPatrolSolver : RefCounted
         Array.Resize(ref _cachedAlign, next);
         Array.Resize(ref _cachedCohesion, next);
         Array.Resize(ref _cachedSeparation, next);
+        Array.Resize(ref _cachedBlockDir, next);
+        Array.Resize(ref _cachedAvoidUrgency, next);
         Array.Resize(ref _cachedSteerDir, next);
         Array.Resize(ref _cachedNeighborCount, next);
 
@@ -780,7 +791,7 @@ public partial class FishPatrolSolver : RefCounted
         in TagBehaviorProfile prof,
         ref uint seed)
     {
-        bool isObligateRam = (tags & TagObligateRam) != 0;
+        bool isObligateRam = (tags & TagObligateRam) != 0 || !meta.CanHoldMeta;
         bool canHold = !isObligateRam;
         bool isAirBreather = (tags & TagAirBreather) != 0;
         bool isMobuliform = (tags & TagMobuliformWing) != 0;
@@ -789,23 +800,38 @@ public partial class FishPatrolSolver : RefCounted
 
         float tankScaleSpeedCap = MathF.Max(0.45f, _tankSpan * 0.28f);
         float minCruiseFloor = Math.Clamp(0.06f + lengthM * 1.45f, 0.10f, 0.22f);
-        float cruiseMs = Math.Clamp(meta.BlCruise * lengthM, minCruiseFloor, MathF.Min(2.4f, tankScaleSpeedCap));
-        float minMs = canHold ? Math.Clamp(meta.BlMin * lengthM, 0f, cruiseMs * 0.45f)
-                              : Math.Clamp(MathF.Max(meta.BlMin * lengthM, cruiseMs * 0.48f), 0.10f, cruiseMs * 0.85f);
-        float burstMs = Math.Clamp(MathF.Max(meta.BlBurst * lengthM, cruiseMs * 1.85f), cruiseMs * 1.35f, MathF.Min(4.2f, tankScaleSpeedCap * 2.0f));
+        // Colossal gentle giants (9~25m whales & whale sharks) glide with serene, weighty aquarium cruise speed (~1.05~1.35 m/s)
+        float giantCruiseScale = (isGiantGentle && lengthM >= 6.0f) ? 0.56f : 1.0f;
+        float cruiseMs = Math.Clamp(meta.BlCruise * lengthM * giantCruiseScale, minCruiseFloor, MathF.Min(isGiantGentle && lengthM >= 6.0f ? 1.40f : 2.4f, tankScaleSpeedCap));
+        float minMs = canHold ? Math.Clamp(meta.BlMin * lengthM * giantCruiseScale, 0f, cruiseMs * 0.45f)
+                              : Math.Clamp(MathF.Max(meta.BlMin * lengthM * giantCruiseScale, cruiseMs * 0.55f), 0.10f, cruiseMs * 0.85f);
+        float burstMs = Math.Clamp(MathF.Max(meta.BlBurst * lengthM * giantCruiseScale, cruiseMs * 1.75f), cruiseMs * 1.35f, MathF.Min(isGiantGentle && lengthM >= 6.0f ? 2.4f : 4.2f, tankScaleSpeedCap * 2.0f));
 
         float ventralM = spec.ContainsKey("ventral_m") && (float)spec["ventral_m"].AsDouble() > 0.005f
             ? (float)spec["ventral_m"].AsDouble()
             : MathF.Max(0.025f, lengthM * prof.VentralRatio);
+        float noseM = spec.ContainsKey("nose_m") && (float)spec["nose_m"].AsDouble() > 0.01f
+            ? Math.Clamp((float)spec["nose_m"].AsDouble(), lengthM * 0.04f, lengthM * 0.45f)
+            : lengthM * 0.10f;
+        float tailM = spec.ContainsKey("tail_m") && (float)spec["tail_m"].AsDouble() > 0.02f
+            ? Math.Clamp((float)spec["tail_m"].AsDouble(), lengthM * 0.45f, lengthM * 0.98f)
+            : lengthM * 0.88f;
+        float defaultHalfW = Math.Clamp(0.025f + lengthM * 0.125f, 0.032f, 3.40f);
+        float halfWidthM = spec.ContainsKey("half_width_m") && (float)spec["half_width_m"].AsDouble() > 0.01f
+            ? Math.Clamp((float)spec["half_width_m"].AsDouble(), lengthM * 0.04f, lengthM * 0.65f)
+            : defaultHalfW;
+        _noseM[i] = noseM;
+        _tailM[i] = tailM;
+        _halfWidthM[i] = halfWidthM;
 
-        // Unified PZ2-aligned Perception & Logic Radii
-        float rColl = Math.Clamp(0.025f + lengthM * 0.14f, 0.04f, 0.72f);
+        // Unified PZ2-aligned Perception & Logic Radii (scales cleanly from 3.5cm tetras to 25m blue whales & wide-winged rays/humpbacks!)
+        float rColl = MathF.Max(Math.Clamp(0.025f + lengthM * 0.14f, 0.04f, 3.20f), halfWidthM * 0.96f);
         float avoidScale = (tags & TagSchoolTight) != 0 ? 0.78f
                          : ((tags & TagSchoolReefCloud) != 0 ? 0.86f
                          : (isSchoolUnit ? 0.94f : 1.12f));
-        float rAvoid = Math.Clamp((0.11f + lengthM * 0.28f) * avoidScale, 0.12f, 1.35f);
+        float rAvoid = MathF.Max(Math.Clamp((0.11f + lengthM * 0.28f) * avoidScale, 0.12f, 5.50f), halfWidthM * 1.15f);
         float visionScale = ((tags & (TagPredatorPelagic | TagSchoolTight | TagSchoolPelagic)) != 0) ? 1.18f : 1.0f;
-        float rVision = Math.Clamp((0.95f + lengthM * 2.45f) * visionScale, 1.15f, 11.5f);
+        float rVision = Math.Clamp((0.95f + lengthM * 2.45f) * visionScale, 1.15f, 42.0f);
         float fovDeg = ((tags & TagPreySmall) != 0 || lengthM < 0.35f) ? 300f
                      : ((lengthM >= 1.20f || (tags & TagPredatorPelagic) != 0) ? 235f : 270f);
 
@@ -815,9 +841,9 @@ public partial class FishPatrolSolver : RefCounted
         float rMinTurn = MathF.Max(0.10f, MathF.Max(meta.TrMinBl, minBlFloor) * lengthM);
         float rCruiseTurn = MathF.Max(rMinTurn * 1.35f, MathF.Max(meta.TrCruiseBl, cruiseBlFloor) * lengthM);
         float rLookInit = MathF.Min(rCruiseTurn, _tankSpan * 0.36f);
-        float rRaycast = Math.Clamp(MathF.Max(rColl * 3.0f, MathF.Max(cruiseMs * 1.35f + lengthM * 0.85f, rLookInit * 1.25f)), 0.32f, 9.5f);
+        float rRaycast = Math.Clamp(MathF.Max(rColl * 3.0f, MathF.Max(cruiseMs * 1.35f + lengthM * 0.85f, rLookInit * 1.25f)), 0.32f, 28.0f);
         float rFleeSphere = hasFleeSphere ? Math.Clamp(0.22f + lengthM * 1.12f, 0.38f, 4.2f) : 0f;
-        float rYield = (!hasFleeSphere && isGiantGentle) ? Math.Clamp(0.60f + lengthM * 0.70f, 0.95f, 4.4f) : 0f;
+        float rYield = (!hasFleeSphere && isGiantGentle) ? Math.Clamp(0.60f + lengthM * 0.70f, 0.95f, 14.0f) : 0f;
 
         _species[i] = species;
         _tags[i] = tags;
@@ -841,7 +867,8 @@ public partial class FishPatrolSolver : RefCounted
         _turnRadiusCruise[i] = rCruiseTurn;
         _bodyDelayS[i] = Math.Clamp(meta.BasePeriodS * 0.36f, 0.38f, 1.45f);
         _canPectoralPivot[i] = canHold && lengthM < 0.45f && (tags & TagPectoralPivot) != 0;
-        _maxBankRad[i] = Math.Clamp(meta.MaxBankDeg, 4f, 48f) * (MathF.PI / 180f);
+        float bankCapDeg = lengthM >= 6.0f ? 18f : 48f;
+        _maxBankRad[i] = Math.Clamp(meta.MaxBankDeg, 4f, bankCapDeg) * (MathF.PI / 180f);
         _depthMinFrac[i] = prof.DepthMin;
         _depthMaxFrac[i] = prof.DepthMax;
         _canStationHold[i] = canHold;
@@ -863,7 +890,7 @@ public partial class FishPatrolSolver : RefCounted
 
         if (rFleeSphere > 0f || rYield > 0f)
             _threatIndices[_threatCount++] = i;
-        if (lengthM >= 0.70f)
+        if (lengthM >= LargeFishThresholdM)
             _largeFishIndices[_largeFishCount++] = i;
     }
 
@@ -876,6 +903,7 @@ public partial class FishPatrolSolver : RefCounted
         float initYaw = spec.ContainsKey("yaw") ? (float)spec["yaw"].AsDouble() : RandRange(ref seed, 0f, MathF.Tau);
         Vector3 initFwd = new Vector3(MathF.Cos(initYaw), 0f, -MathF.Sin(initYaw));
         _forward[i] = initFwd;
+        _bodyCenter[i] = _pos[i] + initFwd * ((_noseM[i] - _tailM[i]) * 0.5f);
         _cachedSteerDir[i] = initFwd;
         _smoothSteerDir[i] = initFwd;
         _speed[i] = _speedCruise[i];
@@ -886,8 +914,9 @@ public partial class FishPatrolSolver : RefCounted
         _pitchRate[i] = 0f;
 
         bool flatOrRay = _isMobuliform[i] || (tags & TagFlatCamouflage) != 0;
+        bool colossalGiant = lengthM >= 6.0f;
         bool largeGlider = (tags & (TagPredatorPelagic | TagGiantGentle)) != 0 || lengthM >= 1.25f;
-        _maxPitchRad[i] = (flatOrRay ? 12.5f : (largeGlider ? 18.5f : 24.0f)) * (MathF.PI / 180f);
+        _maxPitchRad[i] = (flatOrRay ? 12.5f : (colossalGiant ? 13.5f : (largeGlider ? 18.5f : 24.0f))) * (MathF.PI / 180f);
         _bankRoll[i] = 0f;
         _gaitDrive[i] = 1f;
         _gaitPhase[i] = RandRange(ref seed, 0f, _gaitCycleS[i]);
@@ -898,6 +927,8 @@ public partial class FishPatrolSolver : RefCounted
         _externalTimer[i] = 0f;
         _scareVec[i] = Vector3.Zero;
         _scareTimer[i] = 0f;
+        _cachedBlockDir[i] = Vector3.Zero;
+        _cachedAvoidUrgency[i] = 0f;
         _rng[i] = seed;
         return initFwd;
     }
@@ -992,6 +1023,9 @@ public partial class FishPatrolSolver : RefCounted
             grp.AvgLength = (grp.AvgLength * prevCount + lengthM) / grp.MemberCount;
             grp.CruiseSpeed = (grp.CruiseSpeed * prevCount + _speedCruise[i]) / grp.MemberCount;
             _groups[gIdx] = grp;
+            // Promote the school's founding leader from solo cruise to active schooling as soon as the 2nd member joins!
+            if (prevCount == 1 && grp.LeaderIndex >= 0 && grp.LeaderIndex < _count && _state[grp.LeaderIndex] == StateCruise)
+                _state[grp.LeaderIndex] = StateSchool;
         }
         _groupIndex[i] = gIdx;
     }
@@ -1118,7 +1152,8 @@ public partial class FishPatrolSolver : RefCounted
         int occupied = 0;
         for (int i = 0; i < _count; i++)
         {
-            Vector3 p = _pos[i];
+            Vector3 p = _pos[i] + _forward[i] * ((_noseM[i] - _tailM[i]) * 0.5f);
+            _bodyCenter[i] = p;
             int hx = (int)MathF.Floor((p.X + jitter) * invCell);
             int hy = (int)MathF.Floor((p.Y + jitter) * invCell);
             int hz = (int)MathF.Floor((p.Z + jitter) * invCell);
@@ -1140,6 +1175,7 @@ public partial class FishPatrolSolver : RefCounted
                 QueryNeighbors(i, jitter, invCell);
 
             SteerAndIntegrate(i, dt);
+            _bodyCenter[i] = _pos[i] + _forward[i] * ((_noseM[i] - _tailM[i]) * 0.5f);
         }
 
         // 4. Oriented 3D body-capsule fish-fish anti-clipping solver
