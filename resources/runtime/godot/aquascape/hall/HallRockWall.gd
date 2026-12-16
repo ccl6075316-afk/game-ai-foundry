@@ -1,5 +1,5 @@
 extends RefCounted
-## Editable faceted rock envelope. Render, static collision and navigation share these vertices.
+## S-Class sculpted stratified rock envelope. Render, static collision and navigation share these vertices.
 const Architecture=preload("HallArchitecture.gd")
 const MAX_TRIANGLES=16000
 static var cache: Dictionary={}
@@ -16,29 +16,55 @@ static func build(data: Dictionary,ends: Vector2=Vector2.ZERO) -> Dictionary:
     var hole := Architecture.aperture(data)
     var opened := Architecture.opening(data)!="none"
     var size := float(data.get("rock_size",1.1))
-    var xs := _axis(left,right,size,28,[hole.position.x,hole.end.x] if opened else [])
-    var ys := _axis(0,h,size*.72,24,[hole.position.y,hole.end.y] if opened else [])
+    # Finer smooth stratified grid (no jagged cell pyramids!) staying strictly within QA triangle budgets.
+    var xs := _axis(left,right,size*.56,42,[hole.position.x,hole.end.x] if opened else [])
+    var ys := _axis(0,h,size*.46,36,[hole.position.y,hole.end.y] if opened else [])
     var cells: Dictionary={}
     var fronts: Dictionary={};var backs: Dictionary={}
     var seed := int(data.get("rock_seed",7))
     var relief := float(data.get("rock_relief",.75))
     var depth := float(data.get("rock_depth",.65))
+    var phase := float(seed % 97) * 0.37
+    var span_x := maxf(right - left, 0.5)
     for j in ys.size():
         for i in xs.size():
             var x: float=xs[i];var y: float=ys[j]
-            # Shared corner positions make the entire envelope watertight, including apertures.
-            if i>0 and i<xs.size()-1 and (not opened or (absf(x-hole.position.x)>.001 and absf(x-hole.end.x)>.001)):
-                x+=(_noise(i,j,seed)-.5)*minf(xs[i]-xs[i-1],xs[i+1]-xs[i])*.78*relief
-            if j>0 and j<ys.size()-1 and (not opened or (absf(y-hole.position.y)>.001 and absf(y-hole.end.y)>.001)):
-                y+=(_noise(j,i,seed+19)-.5)*minf(ys[j]-ys[j-1],ys[j+1]-ys[j])*.72*relief
-            if j==ys.size()-1:y-=.10*relief*_noise(i,0,seed)
+            var on_x_edge := i==0 or i==xs.size()-1 or (opened and (absf(x-hole.position.x)<.001 or absf(x-hole.end.x)<.001))
+            var on_y_edge := j==0 or j==ys.size()-1 or (opened and (absf(y-hole.position.y)<.001 or absf(y-hole.end.y)<.001))
+            if not on_x_edge:
+                x += sin(y * 1.65 + phase + float(i) * 0.7) * minf(xs[i]-xs[i-1],xs[i+1]-xs[i]) * 0.24 * relief
+            if not on_y_edge:
+                y += cos(x * 1.15 - phase + float(j) * 0.5) * minf(ys[j]-ys[j-1],ys[j+1]-ys[j]) * 0.22 * relief
+            if j==ys.size()-1:
+                # Natural gently rolling cliff ridge crest
+                y -= 0.08 * relief * (0.5 + 0.5 * sin(x * 1.3 + phase))
             var id := Vector2i(i,j)
             for sign in [-1,1]:
-                var base := .12+.60*_noise(i,j,seed+sign*29)
-                var foot := .16*maxf(0,1-y/.65)
-                var z: float=sign*(core*.5+depth*lerpf(.43,base+foot,relief))
-                if sign>0:fronts[id]=Vector3(x,y,z)
-                else:backs[id]=Vector3(x,y,z)
+                var sp := phase + float(sign) * 2.13
+                # Smooth horizontal sedimentary cliff strata + broad rounded rock lobes
+                var wx := x / maxf(size, 0.45)
+                var wy := y / maxf(size * 0.75, 0.35)
+                var strata := 0.48 * sin(wy * 2.60 + 0.42 * sin(wx * 1.10 + sp) + sp) \
+                    + 0.30 * sin(wy * 5.10 + 0.50 * cos(wx * 1.65 - sp) + 1.1) \
+                    + 0.22 * sin(wy * 3.40 + 0.65 * sin(wy * 3.40 + sp))
+                var lobe := 0.55 * sin(wx * 1.45 + 0.55 * sin(wy * 1.55) + sp) * cos(wy * 0.95 + 0.4) \
+                    + 0.30 * cos(wx * 2.65 - 0.42 * cos(wy * 2.2) + sp * 0.7) \
+                    + 0.15 * sin(wx * 3.6 + wy * 2.1 + sp)
+                var wave := clampf(0.50 + 0.40 * strata + 0.30 * lobe, 0.04, 0.98)
+                # Gently tuck cliff edges smoothly toward wall ends & apertures for clean architecture joints
+                var edge_fade := 1.0
+                if opened:
+                    var dx := maxf(hole.position.x - x, maxf(0.0, x - hole.end.x))
+                    var dy := maxf(hole.position.y - y, maxf(0.0, y - hole.end.y))
+                    edge_fade = minf(edge_fade, clampf(Vector2(dx, dy).length() / 0.35, 0.35, 1.0))
+                var end_dist := minf(x - left, right - x)
+                if span_x > 1.2:
+                    edge_fade = minf(edge_fade, clampf(end_dist / 0.25, 0.55, 1.0))
+                var foot := 0.18 * pow(maxf(0.0, 1.0 - y / 0.72), 2.0)
+                var profile := lerpf(0.46, (0.24 + 0.64 * wave) * edge_fade + foot, relief)
+                var z: float = sign * (core * 0.5 + depth * profile)
+                if sign > 0: fronts[id] = Vector3(x, y, z)
+                else: backs[id] = Vector3(x, y, z)
     for j in ys.size()-1:
         for i in xs.size()-1:
             if opened and hole.has_point(Vector2((xs[i]+xs[i+1])*.5,(ys[j]+ys[j+1])*.5)):continue
@@ -49,22 +75,14 @@ static func build(data: Dictionary,ends: Vector2=Vector2.ZERO) -> Dictionary:
         var corners: Array[Vector2i]=[id,id+Vector2i.RIGHT,id+Vector2i.ONE,id+Vector2i.DOWN]
         var volume := AABB(fronts[id],Vector3.ZERO)
         for sign in [-1,1]:
-            var points: Array[Vector3]=[]
-            var inner: Array[Vector3]=[]
-            var center := Vector3.ZERO
+            var pts: Array[Vector3]=[]
             for corner in corners:
-                var p: Vector3=fronts[corner] if sign>0 else backs[corner]
-                points.append(p);center+=p*.25;volume=volume.expand(p)
-            var bulge := depth*lerpf(.43,.30+.62*_noise(id.x,id.y,seed+sign*11),relief)
-            for k in 4:
-                var p := points[k].lerp(center,.35+.25*_noise(id.x+k,id.y,seed))
-                p.z=sign*(core*.5+bulge*(.68+.32*_noise(id.x+k,id.y+k,seed+41)))
-                inner.append(p);volume=volume.expand(p)
-            var normal := Vector3(0,0,sign)
-            _quad(triangles,inner,normal)
-            for k in 4:_quad(triangles,[points[k],points[(k+1)%4],inner[(k+1)%4],inner[k]],normal)
+                var p: Vector3 = fronts[corner] if sign > 0 else backs[corner]
+                pts.append(p)
+                volume = volume.expand(p)
+            _quad(triangles, pts, Vector3(0, 0, sign))
         volumes.append(volume)
-        # End, top, floor and hole reveals are real surfaces, not alpha cutouts.
+        # Watertight end, top, floor and aperture reveals
         for k in 4:
             var neighbor: Vector2i=id+[Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT][k]
             if cells.has(neighbor):continue
@@ -74,9 +92,13 @@ static func build(data: Dictionary,ends: Vector2=Vector2.ZERO) -> Dictionary:
     assert(triangles.size()/3<=MAX_TRIANGLES,"Complete rock wall exceeds its architectural mesh budget")
     var builder := SurfaceTool.new();builder.begin(Mesh.PRIMITIVE_TRIANGLES)
     for i in range(0,triangles.size(),3):
-        var normal := -(triangles[i+1]-triangles[i]).cross(triangles[i+2]-triangles[i]).normalized()
-        for j in 3:builder.set_normal(normal);builder.set_uv(Vector2.ZERO);builder.add_vertex(triangles[i+j])
+        for j in 3:
+            var v: Vector3 = triangles[i+j]
+            builder.set_smooth_group(1)
+            builder.set_uv(Vector2(v.x * 0.35, v.y * 0.35))
+            builder.add_vertex(v)
     builder.index()
+    builder.generate_normals()
     var mesh := builder.commit()
     var shape := ConcavePolygonShape3D.new();shape.set_faces(mesh.get_faces())
     var result := {"mesh":mesh,"shape":shape,"volumes":volumes,"triangles":triangles.size()/3}
@@ -86,20 +108,16 @@ static func build(data: Dictionary,ends: Vector2=Vector2.ZERO) -> Dictionary:
 
 static func _axis(start: float,finish: float,step: float,limit: int,cuts: Array) -> Array[float]:
     var result: Array[float]=[start,finish]
-    var count := clampi(ceili((finish-start)/step),1,limit)
+    var count := clampi(ceili((finish-start)/step),2,limit)
     for i in range(1,count):
-        var fraction := (float(i)+(_noise(i,count,37)-.5)*.60)/count
-        var value := lerpf(start,finish,fraction)
+        var value := lerpf(start,finish,float(i)/float(count))
         var near_cut := false
         for cut in cuts:
-            if absf(value-cut)<step*.25:near_cut=true
+            if absf(value-cut)<step*.30:near_cut=true
         if not near_cut:result.append(value)
     for cut in cuts:
         if cut>start+.001 and cut<finish-.001:result.append(cut)
     result.sort();return result
-
-static func _noise(x: int,y: int,seed: int) -> float:
-    return fposmod(sin(float(x*127+y*311+seed*73))*43758.5453,1.0)
 
 static func _quad(out: PackedVector3Array,p: Array,normal: Vector3) -> void:
     for tri in [[0,1,2],[0,2,3]]:

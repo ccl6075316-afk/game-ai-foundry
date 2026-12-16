@@ -34,23 +34,36 @@ func entries() -> Array:
     return items
 
 func icon(template: Dictionary) -> Texture2D:
-    # Miniature axonometric drawing of the actual template contour.
+    # Crisp luminous glass aquarium isometric icon on transparent studio canvas.
     var contour := Footprint.contour(template)
     var top := PackedVector2Array()
     for point in contour:
-        top.append(Vector2(point.x*.85-point.y*.62,point.x*.24+point.y*.36))
+        top.append(Vector2(point.x * 0.85 - point.y * 0.62, point.x * 0.26 + point.y * 0.36))
     var bounds := Footprint.bounds(top)
-    var factor := minf(104.0/maxf(.01,bounds.size.x),32.0/maxf(.01,bounds.size.y))
+    var factor := minf(160.0 / maxf(0.01, bounds.size.x), 54.0 / maxf(0.01, bounds.size.y))
     for i in top.size():
-        top[i]=(top[i]-bounds.get_center())*factor+Vector2(64,23)
+        top[i] = (top[i] - bounds.get_center()) * factor + Vector2(112, 42)
+    var water_top := PackedVector2Array()
     var bottom := PackedVector2Array()
-    for point in top:bottom.append(point+Vector2(0,25))
-    var image := Image.create_empty(128,76,false,Image.FORMAT_RGBA8)
+    var base_bot := PackedVector2Array()
+    for point in top:
+        water_top.append(point + Vector2(0, 10))
+        bottom.append(point + Vector2(0, 62))
+        base_bot.append(point + Vector2(0, 74))
+    var image := Image.create_empty(224, 144, false, Image.FORMAT_RGBA8)
+    # Architectural dark slate plinth base
     for i in top.size():
-        var j := (i+1)%top.size()
-        var face := PackedVector2Array([top[i],top[j],bottom[j],bottom[i]])
-        _fill_polygon(image,face,Color("#388785"))
-    _fill_polygon(image,top,Color("#a0dbcf"))
+        var j := (i + 1) % top.size()
+        _fill_polygon(image, PackedVector2Array([bottom[i], bottom[j], base_bot[j], base_bot[i]]), Color("#233b54"))
+    # Deep sapphire & glowing cerulean glass walls
+    for i in top.size():
+        var j := (i + 1) % top.size()
+        var side_col := Color("#137ae0", 0.86) if i % 2 == 0 else Color("#0b5cb5", 0.90)
+        _fill_polygon(image, PackedVector2Array([water_top[i], water_top[j], bottom[j], bottom[i]]), side_col)
+        _fill_polygon(image, PackedVector2Array([top[i], top[j], water_top[j], water_top[i]]), Color("#8de8ff", 0.45))
+    # Sparkling aqua water surface
+    _fill_polygon(image, water_top, Color("#35ccf2", 0.88))
+    _fill_polygon(image, top, Color("#d4f7ff", 0.35))
     return ImageTexture.create_from_image(image)
 
 func _fill_polygon(image: Image, points: PackedVector2Array, color: Color) -> void:

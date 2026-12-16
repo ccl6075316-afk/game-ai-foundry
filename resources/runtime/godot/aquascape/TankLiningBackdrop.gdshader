@@ -17,7 +17,16 @@ uniform vec2 half_xz = vec2(7.5, 4.0);
 uniform vec3 tank_origin_world = vec3(0.0, 0.0, -2.45);
 uniform float clock = 0.0;
 
+// Real 3D per-light custom rig (in shell-local meters)
+uniform int custom_light_count = 0;
+uniform vec4 custom_light_pos[6];
+uniform vec4 custom_light_dir[6];
+uniform vec4 custom_light_col[6];
+uniform vec4 custom_light_cone[6];
+
 varying vec3 tank_local;
+varying vec3 lining_local;
+varying vec3 lining_normal;
 
 float waterline_wave_dy(vec2 xz_m, float t, float amp_m, float ripple_amt) {
 	if (amp_m <= 0.0005) {
@@ -34,6 +43,45 @@ float waterline_wave_dy(vec2 xz_m, float t, float amp_m, float ripple_amt) {
 
 void vertex() {
 	tank_local = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - tank_origin_world;
+	lining_local = VERTEX;
+	lining_normal = normalize(NORMAL);
+}
+
+vec3 eval_lining_custom_lights(vec3 p_local, vec3 n_local) {
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < 6; i++) {
+		if (i >= custom_light_count) {
+			break;
+		}
+		float energy = custom_light_col[i].w;
+		if (energy <= 0.001) {
+			continue;
+		}
+		float ltype = custom_light_pos[i].w;
+		vec3 fwd = normalize(custom_light_dir[i].xyz);
+		vec3 to_light;
+		float atten = 1.0;
+		if (ltype > 2.5) {
+			to_light = -fwd;
+		} else {
+			vec3 delta = custom_light_pos[i].xyz - p_local;
+			float d = length(delta);
+			to_light = delta / max(d, 0.001);
+			float range_m = max(custom_light_dir[i].w, 1.0);
+			atten = pow(clamp(1.0 - d / range_m, 0.0, 1.0), max(custom_light_cone[i].z, 0.25));
+			if (ltype < 0.5 || (ltype > 1.5 && ltype < 2.5)) {
+				float cos_a = dot(-to_light, fwd);
+				float cone = smoothstep(custom_light_cone[i].x, custom_light_cone[i].y, cos_a);
+				atten *= (ltype < 0.5) ? pow(cone, 1.35) : cone;
+			}
+		}
+		if (atten <= 0.001) {
+			continue;
+		}
+		float ndotl = mix(0.28, 1.0, clamp(dot(n_local, to_light), 0.0, 1.0));
+		sum += custom_light_col[i].rgb * (energy * atten * ndotl);
+	}
+	return sum;
 }
 
 void fragment() {
@@ -65,7 +113,17 @@ void fragment() {
 		// Calibrate linear HDR ocean lining brightness so high-glow presets stay rich sapphire/turquoise (never neon cyan)
 		eff_bright = pow(eff_bright, 1.55) * (full_height_backing ? 0.86 : 0.56);
 	#endif
-	vec3 lit = grad * corner_soft * eff_bright;
+	vec3 lit;
+	if (custom_light_count > 0) {
+		// Real per-light illumination on the back wall: unlit regions stay deep ocean dark,
+		// while spotlights/point/area/directional lights illuminate only where their 3D beam actually hits!
+		vec3 base_ambient = grad * corner_soft * eff_bright * 0.22;
+		vec3 direct_lit = eval_lining_custom_lights(lining_local, normalize(lining_normal));
+		vec3 wall_albedo = mix(grad, vec3(0.35, 0.55, 0.70), 0.28);
+		lit = base_ambient + wall_albedo * direct_lit * 0.72 + direct_lit * 0.08;
+	} else {
+		lit = grad * corner_soft * eff_bright;
+	}
 	if (full_height_backing) {
 		// Physical pasted backing film (ADA frosted white / studio black) continues above waterline with subtle dry-air lift
 		float above_w = smoothstep(wl_dyn - 0.012, wl_dyn + 0.020, tank_local.y);

@@ -185,6 +185,8 @@ func sync(rows: Array, delta: float = 0.0) -> void:
 		var light_gain := 1.0
 		var light_tint := Color.WHITE
 		var has_custom_tint := false
+		var has_custom_lights := false
+		var custom_packed: Dictionary = {}
 		var glass_owns_meniscus := 0.0
 		var corner_radii := Vector4.ZERO
 		var shell_height := -1.0
@@ -285,7 +287,10 @@ func sync(rows: Array, delta: float = 0.0) -> void:
 			var interior_dict: Dictionary = row.data.get("interior", {})
 			var custom_lights: Variant = interior_dict.get("lights", [])
 			if custom_lights is Array and not custom_lights.is_empty():
+				has_custom_lights = true
 				light_focus = ShellLightingRig.optical_focus(custom_lights)
+				var is_hdr := RenderingServer.get_current_rendering_method() != "gl_compatibility"
+				custom_packed = ShellLightingRig.pack_custom_lights(interior_dict, Rect2(box.position.x, box.position.z, box.size.x, box.size.z), shell_height, is_hdr)
 			var illum := ShellLightingRig.effective_illumination(interior_dict)
 			light_gain = float(illum.gain)
 			has_custom_tint = bool(illum.has_custom) and light_gain > 0.02
@@ -350,7 +355,10 @@ func sync(rows: Array, delta: float = 0.0) -> void:
 				cc = cc.lerp(light_tint, 0.38)
 			caustic_v = Vector4(cc.r, cc.g, cc.b, float(config.get("shaft_decay", WaterProfile.DEFAULT.shaft_decay)))
 
-		var surf_glow := clampf(float(config.get("surface_glow", 1.0)) * clampf(0.015 + light_gain * 0.985, 0.015, 2.4), 0.015, 2.8)
+		# When real per-light custom rig is active, keep ambient top surface_glow subtle so downward spotlights
+		# don't artificially brighten the upper water — real 3D light cones drive the volumetric brightness instead!
+		var surf_glow_mul := lerpf(0.05, 0.44, clampf(light_gain * 0.48, 0.0, 1.0)) if has_custom_lights else clampf(0.015 + light_gain * 0.985, 0.015, 2.4)
+		var surf_glow := clampf(float(config.get("surface_glow", 1.0)) * surf_glow_mul, 0.015, 2.8)
 		var tilt_v := Vector4.ZERO
 		if config.has("light_tilt") and config.light_tilt is Vector3:
 			var lt: Vector3 = config.light_tilt
@@ -419,6 +427,24 @@ func sync(rows: Array, delta: float = 0.0) -> void:
 				add_mat.set_shader_parameter("water_light_tilt", tilt_v)
 				add_mat.set_shader_parameter("water_lighting_mode", light_mode_f)
 				add_mat.set_shader_parameter("water_light_focus", light_focus)
+
+				# Real 3D per-light custom rig (shifted into slab-local meters matching pos_m!)
+				var cl_cnt := int(custom_packed.get("count", 0)) if has_custom_lights else 0
+				add_mat.set_shader_parameter("custom_light_count", cl_cnt)
+				if cl_cnt > 0:
+					var raw_lp: PackedVector4Array = custom_packed.pos
+					if slab_off.length_squared() > 1e-6:
+						var shifted_lp := PackedVector4Array()
+						shifted_lp.resize(6)
+						for li in 6:
+							var lp4 := raw_lp[li]
+							shifted_lp[li] = Vector4(lp4.x - slab_off.x, lp4.y, lp4.z - slab_off.y, lp4.w)
+						add_mat.set_shader_parameter("custom_light_pos", shifted_lp)
+					else:
+						add_mat.set_shader_parameter("custom_light_pos", raw_lp)
+					add_mat.set_shader_parameter("custom_light_dir", custom_packed.dir)
+					add_mat.set_shader_parameter("custom_light_col", custom_packed.col)
+					add_mat.set_shader_parameter("custom_light_cone", custom_packed.cone)
 
 				# Step 2: Upload real-time 3D shadow occluders (reefs + live large fish) in slab-local meters
 				var occ_n := int(tank_occ.get("count", 0))

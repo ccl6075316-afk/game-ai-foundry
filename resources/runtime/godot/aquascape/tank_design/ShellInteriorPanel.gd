@@ -55,12 +55,12 @@ var last_prop_rows: Array=[]
 
 func setup(owner_session: RefCounted,bed_page: VBoxContainer) -> void:
     session=owner_session
-    add_theme_stylebox_override("panel",Style.box(Style.PAPER,Style.PAPER,6,2,8))
-    add_theme_stylebox_override("tab_selected",Style.tactile_box(Style.TEAL,Style.CYAN_GLOW,Style.TEAL_DARK,8,5,5,3))
-    add_theme_stylebox_override("tab_unselected",Style.tactile_box(Color("#e5efec"),Color("#c5d7d2"),Color("#afc5bf"),8,5,5,2))
+    add_theme_stylebox_override("panel",Style.box(Style.PAPER,Style.SAND_BORDER,8,4,8))
+    add_theme_stylebox_override("tab_selected",Style.tactile_box(Style.GOLD,Color("#ffe394"),Style.GOLD_DARK,9,6,5,3))
+    add_theme_stylebox_override("tab_unselected",Style.tactile_box(Style.SANDSTONE,Style.SAND_BORDER,Style.SAND_LIP,9,6,5,2))
     add_theme_font_size_override("font_size",13)
     add_theme_constant_override("icon_separation",3)
-    add_theme_color_override("font_selected_color",Color.WHITE)
+    add_theme_color_override("font_selected_color",Color("#1a2226"))
     add_theme_color_override("font_unselected_color",Style.MUTED)
     add_theme_color_override("font_hovered_color",Style.INK)
     var tab_specs := [["底床","bed"],["布景","plant"],["鱼只","fish"],["水光","light"],["观景","tunnel"]]

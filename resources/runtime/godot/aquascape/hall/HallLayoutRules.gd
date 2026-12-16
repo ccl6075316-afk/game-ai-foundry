@@ -5,7 +5,7 @@ const Storeys=preload("res://scripts/aquarium/hall/HallStoreys.gd")
 const WaterProfile=preload("res://scripts/aquarium/TankWaterProfile.gd")
 const ShellDesign = preload("../tank_design/ShellDesign.gd")
 const Architecture=preload("HallArchitecture.gd")
-const MAX_OBJECTS=80
+const MAX_OBJECTS=180
 const MAX_TANKS=32
 var placement_error := ""
 
@@ -124,6 +124,8 @@ func _valid_state(data: Variant,content_ids: Variant=null) -> bool:
     if version>=2:
         if not Footprint.valid(data.get("parcels")):return false
         cells=data.parcels
+        if data.has("parcel_heights") and not Footprint.valid_parcel_heights(data.get("parcel_heights"), cells):
+            placement_error="地块层高数据无效。";return false
     if version<3 and data.has("floor_tiles"):return false
     for key in ["floor_style","wall_style"]:
         if not _finite_number(data.get(key)) or data[key]!=int(data[key]) or data[key]<0 or data[key]>2:return false

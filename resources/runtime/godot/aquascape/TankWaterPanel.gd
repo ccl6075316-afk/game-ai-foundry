@@ -210,8 +210,8 @@ func _ready() -> void:
 	enabled_box.focus_mode = Control.FOCUS_NONE
 	enabled_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	enabled_box.add_theme_font_size_override("font_size", 12)
-	enabled_box.add_theme_color_override("font_pressed_color", Color.WHITE)
-	enabled_box.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
+	enabled_box.add_theme_color_override("font_pressed_color", Color("#0e6b5a"))
+	enabled_box.add_theme_color_override("font_hover_pressed_color", Color("#169a82"))
 	enabled_box.toggled.connect(func(v: bool):
 		if not syncing:
 			changed.emit("enabled", v))
@@ -223,8 +223,8 @@ func _ready() -> void:
 	translucency_box.focus_mode = Control.FOCUS_NONE
 	translucency_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	translucency_box.add_theme_font_size_override("font_size", 12)
-	translucency_box.add_theme_color_override("font_pressed_color", Color.WHITE)
-	translucency_box.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
+	translucency_box.add_theme_color_override("font_pressed_color", Color("#0e6b5a"))
+	translucency_box.add_theme_color_override("font_hover_pressed_color", Color("#169a82"))
 	translucency_box.toggled.connect(func(v: bool):
 		if not syncing:
 			changed.emit("fish_translucency", v))
@@ -236,8 +236,8 @@ func _ready() -> void:
 	back_lining_box.focus_mode = Control.FOCUS_NONE
 	back_lining_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back_lining_box.add_theme_font_size_override("font_size", 12)
-	back_lining_box.add_theme_color_override("font_pressed_color", Color.WHITE)
-	back_lining_box.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
+	back_lining_box.add_theme_color_override("font_pressed_color", Color("#0e6b5a"))
+	back_lining_box.add_theme_color_override("font_hover_pressed_color", Color("#169a82"))
 	back_lining_box.toggled.connect(func(v: bool):
 		if not syncing:
 			changed.emit("back_lining", v))

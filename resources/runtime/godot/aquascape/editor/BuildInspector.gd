@@ -21,13 +21,14 @@ const TYPE_STYLE := {
 }
 
 func setup() -> void:
-    add_theme_stylebox_override("panel", Style.tactile_box(Style.PAPER, Color("#b6ccc8"), Color("#8ba7a4"), 14, 14, 12, 4, 8))
+    add_theme_stylebox_override("panel", Style.museum_card(14, 14, 12))
     var body := VBoxContainer.new()
+    body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     body.add_theme_constant_override("separation", 8)
     add_child(body)
 
     ribbon_panel = PanelContainer.new()
-    ribbon_panel.add_theme_stylebox_override("panel", Style.ribbon(Color("#25566c"), 10))
+    ribbon_panel.add_theme_stylebox_override("panel", Style.ribbon(Style.CURATOR_HEAD, 11))
     body.add_child(ribbon_panel)
     var hrow := HBoxContainer.new()
     hrow.add_theme_constant_override("separation", 10)
@@ -43,14 +44,17 @@ func setup() -> void:
     var tcol := VBoxContainer.new()
     tcol.add_theme_constant_override("separation", 1)
     tcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    tcol.clip_contents = true
     hrow.add_child(tcol)
     title = Label.new()
-    title.add_theme_font_size_override("font_size", 19)
-    title.add_theme_color_override("font_color", Color.WHITE)
+    title.add_theme_font_size_override("font_size", 18)
+    title.add_theme_color_override("font_color", Color("#fffbf0"))
+    title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    title.clip_text = true
     tcol.add_child(title)
     details = Label.new()
     details.add_theme_font_size_override("font_size", 13)
-    details.add_theme_color_override("font_color", Color("#d8f1ee"))
+    details.add_theme_color_override("font_color", Color("#cdebe4"))
     tcol.add_child(details)
 
     var tools := HBoxContainer.new()
@@ -67,7 +71,7 @@ func setup() -> void:
         b.pressed.connect(func(): set_mode(pair[0]); mode_changed.emit(pair[0]))
 
     var stats_card := PanelContainer.new()
-    stats_card.add_theme_stylebox_override("panel", Style.box(Style.CARD_INNER, Color("#d0dfdb"), 8, 10, 6))
+    stats_card.add_theme_stylebox_override("panel", Style.metric_tile(9, 10, 7))
     body.add_child(stats_card)
     var sbox := VBoxContainer.new()
     sbox.add_theme_constant_override("separation", 2)

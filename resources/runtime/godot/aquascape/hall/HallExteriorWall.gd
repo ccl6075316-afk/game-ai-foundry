@@ -4,8 +4,8 @@ const Footprint=preload("../HallFootprint.gd")
 const Architecture=preload("HallArchitecture.gd")
 const Joints=preload("HallWallJoints.gd")
 const DEFAULT={"profile":"plain","depth":.45,"relief":.75,"size":1.1,"finish":5}
-const THEMES := ["sumida_slate", "sumida_warm", "abyss_blue", "artis_concrete", "churaumi_abyss", "teal_oak", "ivory_limestone", "deep_submarine", "coastal_day", "acnh_serene", "smooth_coastal"]
-const THEME_NAMES := ["墨田深海蓝灰 · 暖柚木", "墨田暖木 · 浅砂石", "深海绀青蓝调", "阿姆斯特丹清水灰 · 暖木", "深海剧场炭黑板岩", "博物海青 · 暖橡木", "古典象牙 · 暖石灰", "深海潜艇 · 蓝灰钢", "双点海滨明朗馆", "动森清雅博物", "丝滑双点海滨馆"]
+const THEMES := ["sumida_slate", "sumida_warm", "abyss_blue", "artis_concrete", "churaumi_abyss", "teal_oak", "ivory_limestone", "deep_submarine", "coastal_day", "acnh_serene", "smooth_coastal", "smooth_gallery", "smooth_sumida", "smooth_abyss", "mh_coral", "mh_bamboo", "mh_concrete", "mh_nautilus"]
+const THEME_NAMES := ["墨田深海蓝灰 · 暖柚木", "墨田暖木 · 浅砂石", "深海绀青蓝调", "阿姆斯特丹清水灰 · 暖木", "深海剧场炭黑板岩", "博物海青 · 暖橡木", "古典象牙 · 暖石灰", "深海潜艇 · 蓝灰钢", "双点海滨明朗馆", "动森清雅博物", "丝滑双点海滨馆", "现代海滨美术馆", "墨田暖木水光馆 S", "深海琉璃剧场 S", "珊瑚洞石宫", "雨林柚木馆", "安藤清水混凝土", "凡尔纳黄铜潜艇"]
 
 static func settings(layout: Dictionary) -> Dictionary:
     var result := DEFAULT.duplicate()
@@ -28,7 +28,7 @@ static func valid(value: Variant) -> bool:
         if key not in DEFAULT and key != "theme":return false
     var data := DEFAULT.duplicate();data.merge(value,true)
     if value.has("theme") and not (value.theme is String and value.theme in THEMES):return false
-    return data.profile in ["plain","rock","museum","modern","coastal","acnh","smooth_coastal"] and Architecture.number(data.depth,.1,1.2) and Architecture.number(data.relief,0,1) and Architecture.number(data.size,.6,2) and Architecture.wall_id(data.finish,false)
+    return data.profile in ["plain","rock","museum","modern","coastal","acnh","smooth_coastal","smooth_gallery","smooth_sumida","smooth_abyss"] and Architecture.number(data.depth,.1,1.2) and Architecture.number(data.relief,0,1) and Architecture.number(data.size,.6,2) and Architecture.wall_id(data.finish,false)
 
 static func walls(parcels: Array,options: Dictionary) -> Array:
     if options.get("profile","plain")!="rock":return []

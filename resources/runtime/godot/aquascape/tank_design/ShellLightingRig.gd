@@ -58,9 +58,9 @@ const PRESETS := [
 		"name": "迪拜·全亮天窗日光",
 		"summary": "高空平行日光均匀照亮全缸白沙与高礁 + 左右面光源柔和补光",
 		"lights": [
-			{"kind": "directional", "u": 0.50, "v": 0.48, "y_frac": 1.42, "color": "eafcff", "energy": 6.6, "angle": 75.0, "pitch": -78.0, "yaw": -12.0, "shadow": true, "enabled": true},
-			{"kind": "area", "u": 0.22, "v": 0.48, "y_frac": 1.32, "color": "dcf8ff", "energy": 5.6, "angle": 78.0, "pitch": -86.0, "yaw": 0.0, "shadow": false, "enabled": true},
-			{"kind": "area", "u": 0.78, "v": 0.48, "y_frac": 1.32, "color": "dcf8ff", "energy": 5.6, "angle": 78.0, "pitch": -86.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "directional", "u": 0.50, "v": 0.48, "y_frac": 1.38, "color": "eafcff", "energy": 5.6, "angle": 78.0, "pitch": -78.0, "yaw": -12.0, "shadow": true, "enabled": true},
+			{"kind": "area", "u": 0.24, "v": 0.48, "y_frac": 1.24, "color": "dcf8ff", "energy": 4.8, "angle": 82.0, "pitch": -86.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "area", "u": 0.76, "v": 0.48, "y_frac": 1.24, "color": "dcf8ff", "energy": 4.8, "angle": 82.0, "pitch": -86.0, "yaw": 0.0, "shadow": false, "enabled": true},
 		],
 	},
 	{
@@ -68,8 +68,8 @@ const PRESETS := [
 		"name": "长隆·中心舞台聚光",
 		"summary": "中心窄束强聚光灯打亮主景鲨鱼 + 后墙面光源微弱轮廓补光",
 		"lights": [
-			{"kind": "spot", "u": 0.50, "v": 0.48, "y_frac": 1.28, "color": "c8f2ff", "energy": 6.4, "angle": 42.0, "pitch": -82.0, "yaw": -10.0, "shadow": true, "enabled": true},
-			{"kind": "area", "u": 0.50, "v": 0.18, "y_frac": 1.18, "color": "4ec8ff", "energy": 3.4, "angle": 68.0, "pitch": -74.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "spot", "u": 0.50, "v": 0.48, "y_frac": 1.20, "color": "d4f5ff", "energy": 6.2, "angle": 38.0, "pitch": -84.0, "yaw": -10.0, "shadow": true, "enabled": true},
+			{"kind": "area", "u": 0.50, "v": 0.18, "y_frac": 1.15, "color": "4ec8ff", "energy": 3.4, "angle": 74.0, "pitch": -72.0, "yaw": 0.0, "shadow": false, "enabled": true},
 		],
 	},
 	{
@@ -77,8 +77,8 @@ const PRESETS := [
 		"name": "冷暖撞色·双聚光灯",
 		"summary": "左侧暖阳金光聚光灯打亮浅礁，右侧深海冷蓝聚光灯衬托鲨鱼",
 		"lights": [
-			{"kind": "spot", "u": 0.22, "v": 0.46, "y_frac": 1.24, "color": "ffd088", "energy": 6.2, "angle": 46.0, "pitch": -78.0, "yaw": 12.0, "shadow": true, "enabled": true},
-			{"kind": "spot", "u": 0.78, "v": 0.50, "y_frac": 1.26, "color": "38baff", "energy": 6.0, "angle": 50.0, "pitch": -80.0, "yaw": -14.0, "shadow": true, "enabled": true},
+			{"kind": "spot", "u": 0.24, "v": 0.46, "y_frac": 1.18, "color": "ffd088", "energy": 6.0, "angle": 40.0, "pitch": -78.0, "yaw": 12.0, "shadow": true, "enabled": true},
+			{"kind": "spot", "u": 0.76, "v": 0.50, "y_frac": 1.20, "color": "38baff", "energy": 5.8, "angle": 44.0, "pitch": -80.0, "yaw": -14.0, "shadow": true, "enabled": true},
 		],
 	},
 	{
@@ -86,8 +86,8 @@ const PRESETS := [
 		"name": "后置天光·逆光剪影",
 		"summary": "双聚光灯退至后墙上方斜打，鱼群呈现电影级逆光剪影与脊背亮边",
 		"lights": [
-			{"kind": "spot", "u": 0.30, "v": 0.16, "y_frac": 1.26, "color": "aef0ff", "energy": 6.2, "angle": 56.0, "pitch": -72.0, "yaw": 0.0, "shadow": true, "enabled": true},
-			{"kind": "spot", "u": 0.70, "v": 0.16, "y_frac": 1.26, "color": "aef0ff", "energy": 6.2, "angle": 56.0, "pitch": -72.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "spot", "u": 0.30, "v": 0.16, "y_frac": 1.20, "color": "aef0ff", "energy": 5.8, "angle": 50.0, "pitch": -72.0, "yaw": 0.0, "shadow": true, "enabled": true},
+			{"kind": "spot", "u": 0.70, "v": 0.16, "y_frac": 1.20, "color": "aef0ff", "energy": 5.8, "angle": 50.0, "pitch": -72.0, "yaw": 0.0, "shadow": false, "enabled": true},
 		],
 	},
 	{
@@ -95,10 +95,10 @@ const PRESETS := [
 		"name": "底射礁石·戏剧光影",
 		"summary": "顶部面光源月光 + 缸底左右两盏朝上聚光灯 + 中层点光源点亮高礁",
 		"lights": [
-			{"kind": "area", "u": 0.50, "v": 0.50, "y_frac": 1.30, "color": "78d4ff", "energy": 4.2, "angle": 72.0, "pitch": -88.0, "yaw": 0.0, "shadow": true, "enabled": true},
-			{"kind": "spot", "u": 0.16, "v": 0.36, "y_frac": 0.08, "color": "48f0ff", "energy": 6.0, "angle": 54.0, "pitch": 62.0, "yaw": 20.0, "shadow": false, "enabled": true},
-			{"kind": "spot", "u": 0.84, "v": 0.36, "y_frac": 0.08, "color": "ffc678", "energy": 6.0, "angle": 54.0, "pitch": 62.0, "yaw": -20.0, "shadow": false, "enabled": true},
-			{"kind": "point", "u": 0.50, "v": 0.45, "y_frac": 0.48, "color": "68dcff", "energy": 3.5, "angle": 60.0, "pitch": -90.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "area", "u": 0.50, "v": 0.50, "y_frac": 1.24, "color": "78d4ff", "energy": 3.8, "angle": 78.0, "pitch": -88.0, "yaw": 0.0, "shadow": true, "enabled": true},
+			{"kind": "spot", "u": 0.18, "v": 0.36, "y_frac": 0.08, "color": "48f0ff", "energy": 5.8, "angle": 48.0, "pitch": 62.0, "yaw": 20.0, "shadow": false, "enabled": true},
+			{"kind": "spot", "u": 0.82, "v": 0.36, "y_frac": 0.08, "color": "ffc678", "energy": 5.8, "angle": 48.0, "pitch": 62.0, "yaw": -20.0, "shadow": false, "enabled": true},
+			{"kind": "point", "u": 0.50, "v": 0.45, "y_frac": 0.48, "color": "68dcff", "energy": 4.6, "angle": 60.0, "pitch": -90.0, "yaw": 0.0, "shadow": false, "enabled": true},
 		],
 	},
 ]
@@ -203,9 +203,9 @@ static func preset_index_by_id(id: String) -> int:
 static func local_y(y_frac: float, height: float) -> float:
 	var yf := clampf(y_frac, LIMITS["y_frac"][0], LIMITS["y_frac"][1])
 	var h := maxf(height, 0.4)
-	# Overhead fixtures (y_frac > 1.0) hang cleanly high above the tank rim so light acts as true gallery overhead lighting,
-	# while underwater fixtures (y_frac <= 1.0) keep exact fractional depth inside the tank!
-	return (h + (yf - 1.0) * maxf(h * 1.40, 4.8)) if yf > 1.0 else (yf * h)
+	# Overhead fixtures (y_frac > 1.0) hang cleanly above the tank rim without floating 7m+ away on mega-tanks,
+	# while underwater fixtures (y_frac <= 1.0) keep exact fractional depth inside the tank.
+	return (h + (yf - 1.0) * clampf(h * 0.55, 2.4, 8.0)) if yf > 1.0 else (yf * h)
 
 static func local_position(item: Dictionary, box: Rect2, height: float) -> Vector3:
 	var uv := Vector2(clampf(float(item.get("u", 0.5)), 0.02, 0.98), clampf(float(item.get("v", 0.5)), 0.02, 0.98))
@@ -217,6 +217,68 @@ static func local_position(item: Dictionary, box: Rect2, height: float) -> Vecto
 static func perceptual_energy(raw_energy: float) -> float:
 	var n := clampf(raw_energy / 10.0, 0.0, 1.0)
 	return pow(n, 1.55)
+
+## High-dynamic-range physical energy curve for 3D Light3D & volumetric shaders:
+## 50% (~0.22) = clean balanced lighting, 80% (~0.62) = strong theatrical punch, 100% (1.0) = blazing whiteout!
+static func physical_energy(raw_energy: float) -> float:
+	var n := clampf(raw_energy / 10.0, 0.0, 1.0)
+	return pow(n, 2.15)
+
+## Packs up to 6 custom lights in tank-local meters for TankWaterVolumeBox, TankLiningBackdrop, and WaterParticles.
+static func pack_custom_lights(bed: Dictionary, box: Rect2, height: float, is_hdr: bool) -> Dictionary:
+	var l_pos := PackedVector4Array()
+	var l_dir := PackedVector4Array()
+	var l_col := PackedVector4Array()
+	var l_cone := PackedVector4Array()
+	var count := 0
+	var raw_lights := normalized_list(bed.get("lights", []))
+	var span_xz := maxf(box.size.x, box.size.y)
+	var base_bright := clampf(float(bed.get("brightness", 1.0)), 0.0, 3.0)
+	var hdr_e := 1.0 if is_hdr else 1.25
+	if not raw_lights.is_empty():
+		for i in mini(raw_lights.size(), 6):
+			var item: Dictionary = raw_lights[i]
+			var kind := str(item.kind)
+			var p_e := physical_energy(float(item.energy))
+			var on := bool(item.enabled) and p_e > 0.00001 and base_bright > 0.005
+			var pos := Vector3(box.get_center().x, local_y(float(item.y_frac), height), box.get_center().y) if kind == "directional" else local_position(item, box, height)
+			var eff_h := maxf(pos.y, height)
+			var basis := Basis.from_euler(Vector3(deg_to_rad(float(item.pitch)), deg_to_rad(float(item.yaw)), 0.0))
+			var fwd := (-basis.z).normalized()
+			var ltype := 0.0
+			var range_m := eff_h + height * 1.15 + span_xz * 0.95 + 4.5
+			var ang := clampf(float(item.angle), 14.0, 86.0)
+			var cos_outer := cos(deg_to_rad(ang))
+			var cos_inner := cos(deg_to_rad(clampf(ang * 0.52, 5.0, 78.0)))
+			var atten_p := 0.62
+			var kind_boost := 3.4
+			if kind == "point":
+				ltype = 1.0
+				range_m = clampf(maxf(height * 0.95, span_xz * 0.58), 3.0, 18.0)
+				atten_p = 1.15
+				kind_boost = 2.8
+			elif kind == "area":
+				ltype = 2.0
+				cos_inner = cos(deg_to_rad(clampf(ang * 0.18, 4.0, 68.0)))
+				atten_p = 0.34
+				kind_boost = 1.65
+			elif kind == "directional":
+				ltype = 3.0
+				kind_boost = 1.75
+			var c := Color(str(item.color))
+			if is_hdr:
+				c = c.srgb_to_linear()
+			l_pos.append(Vector4(pos.x, pos.y, pos.z, ltype))
+			l_dir.append(Vector4(fwd.x, fwd.y, fwd.z, range_m))
+			l_col.append(Vector4(c.r, c.g, c.b, (p_e * kind_boost * base_bright * hdr_e) if on else 0.0))
+			l_cone.append(Vector4(cos_outer, cos_inner, atten_p, 0.0))
+			count += 1
+	while l_pos.size() < 6:
+		l_pos.append(Vector4.ZERO)
+		l_dir.append(Vector4(0.0, -1.0, 0.0, 10.0))
+		l_col.append(Vector4.ZERO)
+		l_cone.append(Vector4(0.5, 0.85, 0.5, 0.0))
+	return {"count": count, "pos": l_pos, "dir": l_dir, "col": l_col, "cone": l_cone}
 
 ## Computes weighted optical center (normalized tank XZ in -1..1), effective beam spread, and active flag.
 ## IMPORTANT: When custom `lights` is non-empty, keeps `active = 1.0` even at energy = 0 so TankWaterVolume

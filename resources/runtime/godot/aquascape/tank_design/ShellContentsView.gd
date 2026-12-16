@@ -21,12 +21,18 @@ const LightingViewScript = preload("ShellLightingView.gd")
 const BubbleViewScript = preload("ShellBubbleView.gd")
 const BubbleRig = preload("ShellBubbleRig.gd")
 const PatrolSolver = preload("../patrol/FishPatrolSolver.cs")
+const MegaSchoolSolver = preload("../patrol/FishMegaSchoolSolver.cs")
+const MegaSchoolShader = preload("../patrol/FishMegaSchoolSwim.gdshader")
 const MotionAdapter = preload("../fish_school/FishSchoolMotionAdapter.gd")
 
 static var profiles: Dictionary = {}
 var factory: RefCounted
 var patrol_solver: RefCounted
 var _patrol_roster_sig: Array = []
+var mega_solver: RefCounted
+var mega_school_root: Node3D
+var mega_school_mats: Array[ShaderMaterial] = []
+var _mega_school_sig: Array = []
 
 var lighting_view: Node3D
 var bubble_view: Node3D
@@ -102,7 +108,7 @@ func set_selected_bubble(index: int, show_gizmos: bool = true) -> void:
 		bubble_view.editing = editing
 		bubble_view.set_selected_bubble(index, show_gizmos)
 
-func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: float, wl: float, illum: Dictionary) -> void:
+func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: float, wl: float, illum: Dictionary, packed_lights: Dictionary = {}) -> void:
 	var route_dict: Dictionary = bed.get("passage", {})
 	var want: bool = bool(water_config.get("enabled", true)) and bool(water_config.get("back_lining", false)) and str(data.design.get("kind", "")) == "rect" and route_dict.is_empty()
 	if not want:
@@ -202,14 +208,22 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 	lining_mat.set_shader_parameter("full_height_backing", bool(water_config.get("lining_custom_color", false)))
 	lining_mat.set_shader_parameter("half_xz", Vector2(maxf(box.size.x * 0.5, 0.2), maxf(box.size.y * 0.5, 0.2)))
 	lining_mat.set_shader_parameter("tank_origin_world", global_position if is_inside_tree() else Vector3.ZERO)
+	var use_custom_lining := bool(illum.has_custom) and int(packed_lights.get("count", 0)) > 0
+	lining_mat.set_shader_parameter("custom_light_count", int(packed_lights.get("count", 0)) if use_custom_lining else 0)
+	if use_custom_lining:
+		lining_mat.set_shader_parameter("custom_light_pos", packed_lights.pos)
+		lining_mat.set_shader_parameter("custom_light_dir", packed_lights.dir)
+		lining_mat.set_shader_parameter("custom_light_col", packed_lights.col)
+		lining_mat.set_shader_parameter("custom_light_cone", packed_lights.cone)
 
-func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float, bed_y: float) -> void:
+func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float, bed_y: float, has_custom_lights: bool = false) -> void:
 	_water_surface_mats.clear()
 	_glass_mats.clear()
 	var parent_mesh := get_parent() as MeshInstance3D
 	if parent_mesh == null or parent_mesh.mesh == null:
 		return
-	var ceil_bright := clampf(surf_glow * clampf(0.03 + eff_gain * 0.97, 0.03, 2.2), 0.03, 2.2)
+	var gain_mul := lerpf(0.06, 0.56, clampf(eff_gain * 0.45, 0.0, 1.0)) if has_custom_lights else clampf(0.03 + eff_gain * 0.97, 0.03, 2.2)
+	var ceil_bright := clampf(surf_glow * gain_mul, 0.03, 2.2)
 	var finished_cls := preload("FinishedShell.gd")
 	for s in parent_mesh.mesh.get_surface_count():
 		var sm := parent_mesh.mesh.surface_get_material(s) as ShaderMaterial
@@ -278,8 +292,9 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 	_rebuild_prop_occluders()
 
 	# 3. Ocean back-lining & shell water ceiling / optical glass / wettable substrate materials
-	_sync_back_lining(data, bed, box, height, wl, illum)
-	_sync_water_surface_materials(surf_glow, eff_gain, wl, sand_y)
+	var packed_lights: Dictionary = lighting_view.pack_shader_lights(bed, box, height, eff_gain)
+	_sync_back_lining(data, bed, box, height, wl, illum, packed_lights)
+	_sync_water_surface_materials(surf_glow, eff_gain, wl, sand_y, bool(illum.has_custom))
 
 	# 4. GPU water particles & Mie-lit bubbles + physical bubble hardware & surface ripples
 	var raw_bubbles: Array = bed.get("bubbles", [])
@@ -289,8 +304,7 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 		var p_h := maxf(wl - p_low - 0.05, 0.1)
 		var p_box := AABB(Vector3(box.position.x + 0.06, p_low, box.position.y + 0.06), Vector3(maxf(box.size.x - 0.12, 0.1), p_h, maxf(box.size.y - 0.12, 0.1)))
 		water_particles.sync_config(p_box, water_config, str(data.design.get("kind", "")) == "ellipse", raw_bubbles, eff_gain, illum.avg_color, raw_fx)
-		var packed: Dictionary = lighting_view.pack_shader_lights(bed, box, height, eff_gain)
-		water_particles.sync_lights(int(packed.count), packed.pos, packed.dir, packed.col, packed.cone)
+		water_particles.sync_lights(int(packed_lights.count), packed_lights.pos, packed_lights.dir, packed_lights.col, packed_lights.cone)
 
 	bubble_view.sync(raw_bubbles, raw_fx, box, sand_y, wl, editing)
 	_update_surface_ripples()
@@ -314,8 +328,10 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 
 	var patrol_wl := maxf(sand_y + 0.15, wl - tank_wave_amp_cache * 0.65)
 	_sync_patrol(path, box, bed, route, patrol_wl, full_wl, sand_y)
+	_sync_mega_schools(path, box, bed, patrol_wl, sand_y)
 
-	var active: bool = bool(water_config.get("enabled", true)) or (not swimmers.is_empty()) or (is_instance_valid(water_particles) and water_particles.visible) or bool(lighting_view.has_active_spill()) or (is_instance_valid(lining_root) and lining_root.visible)
+	var has_mega: bool = mega_solver != null and int(mega_solver.GetTotalFishCount()) > 0
+	var active: bool = bool(water_config.get("enabled", true)) or (not swimmers.is_empty()) or has_mega or (is_instance_valid(water_particles) and water_particles.visible) or bool(lighting_view.has_active_spill()) or (is_instance_valid(lining_root) and lining_root.visible)
 	set_process(active)
 	if active:
 		_process(0.0)
@@ -399,6 +415,140 @@ func _sync_patrol(path: PackedVector2Array, box: Rect2, bed: Dictionary, route: 
 		entry.patrol_live = true
 		var sp_bl := float(meta.get("speed_bl_s", {}).get("cruise", 0.85))
 		entry.cruise_speed = clampf(sp_bl * float(entry.length), 0.12, 2.2)
+
+func _sync_mega_schools(path: PackedVector2Array, box: Rect2, bed: Dictionary, wl: float, sand_y: float) -> void:
+	var specs: Array = bed.get("mega_schools", [])
+	if specs.is_empty():
+		if is_instance_valid(mega_school_root):
+			for mc in mega_school_root.get_children():
+				mc.queue_free()
+		mega_school_mats.clear()
+		if mega_solver != null:
+			mega_solver.ClearSchools()
+		_mega_school_sig.clear()
+		return
+	if factory == null:
+		factory = Factory.new()
+	if profiles.is_empty():
+		profiles = factory.load_profiles()
+	if not is_instance_valid(mega_school_root):
+		mega_school_root = Node3D.new()
+		mega_school_root.name = "MegaSchools"
+		add_child(mega_school_root)
+	if mega_solver == null:
+		mega_solver = MegaSchoolSolver.new()
+	mega_solver.ConfigureTank(box, wl, sand_y, path)
+	var sig := [box.position, box.size, snappedf(wl, 0.02), snappedf(sand_y, 0.02), JSON.stringify(specs)]
+	if sig != _mega_school_sig:
+		_mega_school_sig = sig
+		for mc in mega_school_root.get_children():
+			mc.queue_free()
+		mega_school_mats.clear()
+		mega_solver.ClearSchools()
+		for mspec in specs:
+			if mspec is Dictionary:
+				_add_mega_school(mspec, box, wl, sand_y)
+	var top_col := WaterProfile.as_color(water_config.get("shaft_color", "88ceff"))
+	var deep_col := WaterProfile.as_color(water_config.get("deep_scatter", "052e8c"))
+	var c_col := WaterProfile.as_color(water_config.get("caustic_color", "a4dcff"))
+	var c_str := float(water_config.get("caustics", 0.62)) if bool(water_config.get("enabled", true)) else 0.0
+	for sm in mega_school_mats:
+		if sm != null:
+			sm.set_shader_parameter("waterline", wl)
+			sm.set_shader_parameter("sand_y", sand_y)
+			sm.set_shader_parameter("top_water_light", Vector3(top_col.r, top_col.g, top_col.b))
+			sm.set_shader_parameter("side_water_ambient", Vector3(deep_col.r, deep_col.g, deep_col.b))
+			sm.set_shader_parameter("caustic_color", Vector3(c_col.r, c_col.g, c_col.b))
+			sm.set_shader_parameter("caustic_strength", c_str)
+
+func _add_mega_school(spec: Dictionary, box: Rect2, wl: float, sand_y: float) -> void:
+	var species := str(spec.get("id", "sardine"))
+	if not profiles.has(species) or mega_solver == null:
+		return
+	var prof: Dictionary = profiles[species]
+	var file: String = factory.model_path(species)
+	var rel = factory._release(file, species)
+	var model: Node3D = factory._open(file, species, rel)
+	if model == null:
+		return
+	factory._prepare_model(model, species, rel)
+	var meshes := model.find_children("*", "MeshInstance3D", true, false)
+	if meshes.is_empty():
+		model.free()
+		return
+	var src_mi := meshes[0] as MeshInstance3D
+	if src_mi == null or src_mi.mesh == null:
+		model.free()
+		return
+	var mesh_copy: Mesh = src_mi.mesh.duplicate()
+	var raw_len := maxf(0.05, mesh_copy.get_aabb().size.x)
+	var mesh_scale := clampf(1.0 / raw_len, 0.05, 20.0)
+	var orig_mat := src_mi.get_active_material(0) as BaseMaterial3D
+	var sm := ShaderMaterial.new()
+	sm.shader = MegaSchoolShader
+	var head_sign := float(prof.get("head_sign", 1.0))
+	sm.set_shader_parameter("head_sign", head_sign)
+	if orig_mat != null:
+		sm.set_shader_parameter("has_albedo_tex", orig_mat.albedo_texture != null)
+		if orig_mat.albedo_texture != null:
+			sm.set_shader_parameter("albedo_tex", orig_mat.albedo_texture)
+		sm.set_shader_parameter("albedo_tint", orig_mat.albedo_color)
+		var has_n := orig_mat.normal_enabled and orig_mat.normal_texture != null
+		sm.set_shader_parameter("has_normal_tex", has_n)
+		if has_n:
+			sm.set_shader_parameter("normal_tex", orig_mat.normal_texture)
+		var orm_tex: Texture2D = orig_mat.roughness_texture if orig_mat.roughness_texture != null else orig_mat.metallic_texture
+		sm.set_shader_parameter("has_orm_tex", orm_tex != null)
+		if orm_tex != null:
+			sm.set_shader_parameter("orm_tex", orm_tex)
+		if orig_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+			sm.set_shader_parameter("alpha_scissor", orig_mat.alpha_scissor_threshold)
+	model.free()
+	mega_school_mats.append(sm)
+	var mm := MultiMesh.new()
+	mm.mesh = mesh_copy
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = sm
+	mmi.layers = light_layer | 1
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(
+		Vector3(box.position.x - 2.0, 0.0, box.position.y - 2.0),
+		Vector3(box.size.x + 4.0, wl + 2.0, box.size.y + 4.0)
+	)
+	mega_school_root.add_child(mmi)
+	var length_m := clampf(float(prof.get("real_length_cm", 22.0)) / 100.0, 0.05, 1.2)
+	var y_lo := clampf(float(spec.get("y_min", sand_y + 0.45)), sand_y + 0.20, maxf(sand_y + 0.35, wl - 0.35))
+	var y_hi := clampf(float(spec.get("y_max", wl - 0.45)), y_lo + 0.15, maxf(y_lo + 0.25, wl - 0.15))
+	var off_arr = spec.get("offset", [0.0, (y_lo + y_hi) * 0.5, 0.0])
+	var ox := float(off_arr[0]) if off_arr is Array and off_arr.size() >= 3 else 0.0
+	var oy := float(off_arr[1]) if off_arr is Array and off_arr.size() >= 3 else (y_lo + y_hi) * 0.5
+	var oz := float(off_arr[2]) if off_arr is Array and off_arr.size() >= 3 else 0.0
+	var center := Vector3(
+		clampf(box.get_center().x + ox, box.position.x + 0.8, box.end.x - 0.8),
+		clampf(oy, y_lo, y_hi),
+		clampf(box.get_center().y + oz, box.position.y + 0.8, box.end.y - 0.8)
+	)
+	var lm: Dictionary = prof.get("locomotion_meta", {})
+	var sp_bl := float(lm.get("speed_bl_s", {}).get("cruise", 2.0))
+	var cruise := clampf(sp_bl * length_m * 0.85, 0.22, 1.05)
+	mega_solver.AddSchool({
+		"species": species,
+		"count": int(spec.get("count", 200)),
+		"length_m": length_m,
+		"mesh_scale": mesh_scale,
+		"head_sign": head_sign,
+		"cruise_speed": cruise,
+		"style": str(spec.get("style", "baitball")),
+		"center": center,
+		"orbit_rx": clampf(float(spec.get("orbit_rx", box.size.x * 0.34)), 0.6, box.size.x * 0.44),
+		"orbit_rz": clampf(float(spec.get("orbit_rz", box.size.y * 0.30)), 0.5, box.size.y * 0.42),
+		"orbit_y_min": y_lo,
+		"orbit_y_max": y_hi,
+		"orbit_phase": float(spec.get("phase", 0.0)),
+		"swirl_sign": float(spec.get("swirl", 1.0)),
+		"multi_mesh": mm,
+	})
 
 func reconcile(entries: Array[Dictionary], items: Array, fish: bool) -> void:
 	var remaining := entries.duplicate()
@@ -624,12 +774,20 @@ func _process(delta: float) -> void:
 			PropOptics.set_clock_and_origin(entry.optics, water_clock, global_position)
 	if is_instance_valid(lighting_view):
 		lighting_view.advance_spill(water_clock)
+	var step_dt := minf(delta, 0.05)
+	var has_mega: bool = mega_solver != null and int(mega_solver.GetTotalFishCount()) > 0
 	if swimmers.is_empty():
 		_fish_skim_ripples = PackedVector4Array()
 		_update_surface_ripples()
+		if has_mega:
+			mega_solver.SetHeroObstacles(PackedVector3Array(), PackedVector3Array(), PackedFloat32Array(), PackedFloat32Array())
+			if step_dt > 0.0:
+				mega_solver.Step(step_dt)
+			for sm in mega_school_mats:
+				if sm != null:
+					sm.set_shader_parameter("clock", water_clock)
 		return
 
-	var step_dt := minf(delta, 0.05)
 	if patrol_solver != null and step_dt > 0.0:
 		patrol_solver.Step(step_dt)
 	var positions: PackedVector3Array = patrol_solver.GetPositions() if patrol_solver != null else PackedVector3Array()
@@ -639,6 +797,23 @@ func _process(delta: float) -> void:
 	var gait_drives: PackedFloat32Array = patrol_solver.GetGaitDrives() if patrol_solver != null else PackedFloat32Array()
 	var cruise_speeds: PackedFloat32Array = patrol_solver.GetCruiseSpeeds() if patrol_solver != null else PackedFloat32Array()
 	var rest_factors: PackedFloat32Array = patrol_solver.GetRestFactors() if patrol_solver != null else PackedFloat32Array()
+
+	if has_mega:
+		var hero_lens := PackedFloat32Array()
+		var hero_hws := PackedFloat32Array()
+		hero_lens.resize(positions.size())
+		hero_hws.resize(positions.size())
+		for entry in swimmers:
+			var hi := int(entry.get("patrol_index", -1))
+			if hi >= 0 and hi < positions.size():
+				hero_lens[hi] = float(entry.length)
+				hero_hws[hi] = float(entry.get("half_width_m", float(entry.length) * 0.14))
+		mega_solver.SetHeroObstacles(positions, forwards, hero_lens, hero_hws)
+		if step_dt > 0.0:
+			mega_solver.Step(step_dt)
+		for sm in mega_school_mats:
+			if sm != null:
+				sm.set_shader_parameter("clock", water_clock)
 
 	if is_instance_valid(water_particles) and step_dt > 0.0:
 		_fish_skim_ripples = water_particles.emit_fish_wake_bubbles(swimmers, positions, velocities, forwards, bank_rolls, gait_drives, tank_waterline_cache, step_dt)

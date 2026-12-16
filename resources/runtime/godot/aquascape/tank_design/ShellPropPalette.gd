@@ -85,12 +85,13 @@ static func _placeholder_for(group: String) -> Texture2D:
 func _ready() -> void:
     name = "ShellPropPalette"
     theme = Style.create()
-    add_theme_stylebox_override("panel", Style.dark_pod(16, 12, 10))
+    add_theme_stylebox_override("panel", Style.museum_card(16, 12, 10))
     set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
     offset_left = 18
-    offset_right = -428
-    offset_top = -238
-    offset_bottom = -14
+    offset_right = -468
+    offset_top = -302
+    offset_bottom = -96
+    grow_vertical = Control.GROW_DIRECTION_BEGIN
     var body := VBoxContainer.new()
     body.add_theme_constant_override("separation", 8)
     add_child(body)
@@ -242,8 +243,8 @@ func refresh() -> void:
         btn.button_group = group
         btn.focus_mode = Control.FOCUS_NONE
         btn.set_pressed_no_signal(item.id == selected_id)
-        btn.add_theme_stylebox_override("normal", Style.tactile_box(Color("#f7f9f5"), Color("#bfd3ce"), Color("#9cb6b0"), 11, 5, 5, 3))
-        btn.add_theme_stylebox_override("hover", Style.tactile_box(Color("#eefaf7"), Style.CYAN_GLOW, Style.TEAL, 11, 5, 5, 3))
+        btn.add_theme_stylebox_override("normal", Style.tactile_box(Style.CARD_INNER, Style.SAND_BORDER, Style.SAND_LIP, 11, 5, 5, 3))
+        btn.add_theme_stylebox_override("hover", Style.tactile_box(Color("#fffaf0"), Style.GOLD, Style.GOLD_DARK, 11, 5, 5, 3))
         btn.add_theme_stylebox_override("pressed", Style.tactile_box(Style.TEAL, Style.CYAN_GLOW, Style.TEAL_DARK, 11, 5, 5, 3))
         btn.add_theme_stylebox_override("hover_pressed", Style.tactile_box(Style.TEAL, Style.CYAN_GLOW, Style.TEAL_DARK, 11, 5, 5, 3))
         var tags: Array[String] = [item.group]

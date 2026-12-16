@@ -49,6 +49,14 @@ static func valid(bed: Dictionary) -> bool:
     if bed.has("lights") and not LightingRig.valid_list(bed.lights):return false
     if bed.has("bubbles") and not BubbleRig.valid_list(bed.bubbles):return false
     if bed.has("bubble_fx") and not BubbleRig.valid_fx(bed.bubble_fx):return false
+    if bed.has("mega_schools"):
+        var ms = bed.mega_schools
+        if not ms is Array or ms.size() > 8:return false
+        for m in ms:
+            if not m is Dictionary or str(m.get("id", "")) not in Fish.SPECIES:return false
+            var cnt = m.get("count", 0)
+            if not Design.number(cnt) or int(cnt) < 1 or int(cnt) > 1200:return false
+            if str(m.get("style", "baitball")) not in ["baitball", "river"]:return false
     for key in ["props","fish"]:
         var list = bed.get(key,[])
         if not list is Array:return false

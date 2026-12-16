@@ -2,6 +2,44 @@ extends RefCounted
 ## Authored foundation cells, independent of exhibit transforms and camera.
 const CELL := Vector2(6,7)
 const ORIGIN := Vector2(-9,-7)
+const MAX_PARCEL_STOREYS := 10
+
+static func parcel_id(cell: Array) -> String:
+    return "%d,%d" % [int(cell[0]), int(cell[1])]
+
+static func parcel_height(state: Dictionary, cell: Array, fallback: int = 1) -> int:
+    var ph: Variant = state.get("parcel_heights", {})
+    if ph is Dictionary:
+        var k := parcel_id(cell)
+        if ph.has(k):
+            return clampi(int(ph[k]), 1, MAX_PARCEL_STOREYS)
+    return clampi(fallback, 1, MAX_PARCEL_STOREYS)
+
+static func max_storey_height(state: Dictionary) -> int:
+    var best := 1
+    var ph: Variant = state.get("parcel_heights", {})
+    if ph is Dictionary:
+        for v in ph.values():
+            best = maxi(best, clampi(int(v), 1, MAX_PARCEL_STOREYS))
+    return best
+
+static func valid_parcel_heights(value: Variant, cells: Array) -> bool:
+    if value == null: return true
+    if not value is Dictionary: return false
+    var owned := {}
+    for c in cells: owned[parcel_id(c)] = true
+    for k in value:
+        if not k is String or not owned.has(k): return false
+        var v: Variant = value[k]
+        if not ((v is int or v is float) and is_finite(float(v)) and v == int(v) and int(v) >= 1 and int(v) <= MAX_PARCEL_STOREYS):
+            return false
+    return true
+
+static func can_remove(cells: Array, cell: Array) -> bool:
+    if not has(cells, cell): return false
+    for init_c in initial():
+        if key(init_c) == key(cell): return false
+    return cells.size() > initial().size()
 
 static func initial() -> Array:
     return [[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]]

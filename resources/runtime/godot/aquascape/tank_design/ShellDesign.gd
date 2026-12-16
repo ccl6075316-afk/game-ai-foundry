@@ -38,7 +38,7 @@ static func valid(design: Variant) -> bool:
         return Shape.valid(contour(design))
     if design.get("kind") not in ["rect","ellipse"]: return false
     for key in ["width","depth"]:
-        if not number(design.get(key)) or design[key]<.5 or design[key]>16: return false
+        if not number(design.get(key)) or design[key]<.5 or design[key]>48: return false
     if not design.get("radii") is Array or design.radii.size()!=4: return false
     for r in design.radii:
         if not number(r) or r<0 or r>minf(design.width,design.depth)*.5+.00001: return false

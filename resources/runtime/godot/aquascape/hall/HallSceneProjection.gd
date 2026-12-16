@@ -241,6 +241,9 @@ func show_floor_below(storey: int,editing: bool,objects: Array) -> void:
                 for mesh in source.find_children("*","MeshInstance3D",true,false):_reference_mesh(mesh,reference_wall_paint)
                 continue
             if not source is MeshInstance3D or source.name=="LowGuideLight":continue
+            if not source.mesh is BoxMesh:
+                _reference_mesh(source,reference_wall_paint)
+                continue
             # Keep the taller ground perimeter below the active construction plane.
             var size: Vector3=source.mesh.size
             var at: Vector3=source.position
@@ -339,6 +342,9 @@ func wall_material(index: int) -> Material:
         material.set_shader_parameter("artwork",load(Architecture.WALL_TEXTURES[index]))
         material.set_shader_parameter("repeat_metres",Architecture.WALL_REPEATS[index])
         material.set_shader_parameter("blend_axes",index==5)
+        material.set_shader_parameter("rock_shading",index==5)
+        material.set_shader_parameter("wall_roughness",0.54 if index==5 else (0.68 if index in [13,14,15] else 0.62))
+        material.set_shader_parameter("wall_specular",0.50 if index==5 else 0.38)
         wall_materials[index]=material
     return wall_materials[index]
 
@@ -417,6 +423,15 @@ func rebuild_room(parcels: Array,editing: bool,floor_paint: Material,room_wall_p
         return
     if ext_profile=="smooth_coastal":
         preload("HallMuseumPerimeter.gd").build_smooth_coastal(room_geometry, parcels, editing, Callable(self, "_collision"))
+        return
+    if ext_profile=="smooth_gallery":
+        preload("HallMuseumPerimeter.gd").build_smooth_gallery(room_geometry, parcels, editing, Callable(self, "_collision"))
+        return
+    if ext_profile=="smooth_sumida":
+        preload("HallMuseumPerimeter.gd").build_smooth_sumida(room_geometry, parcels, editing, Callable(self, "_collision"))
+        return
+    if ext_profile=="smooth_abyss":
+        preload("HallMuseumPerimeter.gd").build_smooth_abyss(room_geometry, parcels, editing, Callable(self, "_collision"))
         return
     if ext_profile=="acnh":
         preload("HallMuseumPerimeter.gd").build_acnh(room_geometry, parcels, editing, Callable(self, "_collision"))

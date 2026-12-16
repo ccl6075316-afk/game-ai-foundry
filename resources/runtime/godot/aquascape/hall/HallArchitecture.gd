@@ -2,13 +2,15 @@ extends RefCounted
 ## Additive layout fields: old saves keep their original sizes and finishes.
 const Storeys = preload("HallStoreys.gd")
 const Footprint = preload("../HallFootprint.gd")
-const REGION_TOOLS = ["finish", "finish_erase", "ceiling", "ceiling_erase"]
+const REGION_TOOLS = ["finish", "finish_brush", "finish_brush_erase", "finish_erase", "ceiling", "ceiling_erase"]
 const FINISH_NAMES = [
     "原有瓷砖", "错缝板岩", "木质地板", "浅色水磨石", "米色石灰岩", "蓝绿马赛克", "深色防滑地砖",
     "博物石灰岩大板", "深海板岩大板", "人字拼暖橡木", "海浪镶边（东西）", "海浪镶边（南北）",
     "海洋馆水磨石", "深海防滑板岩", "哑光清水石板", "原木栈道地板", "观景导引带（东西）", "观景导引带（南北）",
     "暖米水磨石", "深海绀青板岩", "清雅淡米石板",
     "丝滑冰蓝石板", "深海靛蓝走道", "丝滑焦糖橡木",
+    "美术馆淡灰石板", "美术馆静雾走道", "美术馆浅白蜡木", "墨田暖灰水磨石", "深海丝滑大板岩",
+    "热带柚木甲板", "珊瑚暖米洞石", "北欧白石水磨石", "玄武岩火山石",
 ]
 # Stable saved IDs: append new entries; never reorder the original entries.
 const FINISH_TEXTURES = [
@@ -33,8 +35,17 @@ const FINISH_TEXTURES = [
     "res://assets/hall-pbr-v1/textures/smooth_aq_ice_stone.png",
     "res://assets/hall-pbr-v1/textures/smooth_aq_indigo_runner.png",
     "res://assets/hall-pbr-v1/textures/smooth_aq_warm_wood.png",
+    "res://assets/hall-pbr-v1/textures/smooth_gal_terrazzo.png",
+    "res://assets/hall-pbr-v1/textures/smooth_gal_runner.png",
+    "res://assets/hall-pbr-v1/textures/smooth_gal_oak.png",
+    "res://assets/hall-pbr-v1/textures/smooth_sumida_stone.png",
+    "res://assets/hall-pbr-v1/textures/smooth_abyss_slate.png",
+    "res://assets/hall-pbr-v1/textures/smooth_trop_teak.png",
+    "res://assets/hall-pbr-v1/textures/smooth_coral_limestone.png",
+    "res://assets/hall-pbr-v1/textures/smooth_nordic_terrazzo.png",
+    "res://assets/hall-pbr-v1/textures/smooth_basalt_hex.png",
 ]
-const FINISH_REPEAT_METRES = [2.0, 2.0, 2.0, 1.0, 2.0, .8, .5, 2.0, 2.0, 1.6, 1.6, 1.6, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0]
+const FINISH_REPEAT_METRES = [2.0, 2.0, 2.0, 1.0, 2.0, .8, .5, 2.0, 2.0, 1.6, 1.6, 1.6, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0]
 const FINISH_SMOOTH_START := 21
 const FINISH_ANTI_TILE = [7, 8, 12, 14, 18, 20]
 const FINISH_WAVE_X := 10
@@ -42,15 +53,16 @@ const FINISH_WAVE_Z := 11
 const FINISH_VIEW_STRIP_X := 16
 const FINISH_VIEW_STRIP_Z := 17
 const WALL_NAMES = [
-    "原有墙面", "灰白抹灰", "青蓝长条砖", "暖木饰面", "砂色砌石", "自然灰岩",
+    "原有墙面", "灰白抹灰", "青蓝长条砖", "暖木饰面", "砂色砌石", "自然崖岩（新）",
     "博物海青护墙", "博物海青涂刷", "暖蜜糖橡木板", "奶油打磨石灰岩",
     "深海吸声墙板", "暖柚木声学格栅", "建筑清水混凝土",
+    "素白微水泥", "深灰剧场素墙", "海雾浅灰青",
 ]
 const WALL_TEXTURES = [
     "res://assets/aquarium-hall-style-v3/hall_wall.png",
     "res://assets/hall-materials-v1/plaster.png", "res://assets/hall-materials-v1/ceramic.png",
     "res://assets/hall-materials-v1/wood_panel.png", "res://assets/hall-materials-v1/sandstone_wall.png",
-    "res://assets/hall-materials-v1/rock_wall.png",
+    "res://assets/hall-pbr-v1/textures/smooth_cliff_stone.png",
     "res://assets/hall-pbr-v1/textures/museum_teal_wall_albedo.png",
     "res://assets/hall-pbr-v1/textures/museum_teal_field_albedo.png",
     "res://assets/hall-pbr-v1/textures/museum_warm_oak_albedo.png",
@@ -58,11 +70,15 @@ const WALL_TEXTURES = [
     "res://assets/hall-pbr-v1/textures/real_aq_acoustic_wall.png",
     "res://assets/hall-pbr-v1/textures/real_aq_wood_slats.png",
     "res://assets/hall-pbr-v1/textures/real_aq_concrete_wall.png",
+    "res://assets/hall-pbr-v1/textures/smooth_plain_cream.png",
+    "res://assets/hall-pbr-v1/textures/smooth_plain_charcoal.png",
+    "res://assets/hall-pbr-v1/textures/smooth_plain_mist.png",
 ]
 const WALL_REPEATS = [
-    Vector2(2, 2), Vector2(2, 2), Vector2(1.6, .8), Vector2(1.2, 2.4), Vector2(2, 1.2), Vector2(2.5, 2.5),
+    Vector2(2, 2), Vector2(2, 2), Vector2(1.6, .8), Vector2(1.2, 2.4), Vector2(2, 1.2), Vector2(3.6, 3.6),
     Vector2(2.0, 2.4), Vector2(2.2, 2.2), Vector2(1.4, 1.4), Vector2(2.0, 2.0),
     Vector2(2.0, 2.0), Vector2(2.0, 2.0), Vector2(2.0, 2.0),
+    Vector2(2.8, 2.8), Vector2(2.8, 2.8), Vector2(2.8, 2.8),
 ]
 const WALL_PROFILES = ["plain", "wainscot", "pilaster", "recessed", "rock"]
 const WALL_PROFILE_NAMES = ["素墙", "墙裙与压顶", "凸出壁柱", "凹面框格", "立体岩壁"]
@@ -161,12 +177,25 @@ static func region_proposal(layout: Dictionary,payload: Dictionary) -> Dictionar
     var indexed := {}
     for row in layout.get(field,[]):indexed[Storeys.key(row)]=row
     var tiles := Storeys.index(layout.get("floor_tiles",[]))
+    var skip_unsupported: bool = bool(payload.get("skip_unsupported", tool in ["finish_brush", "finish_brush_erase"]))
+    var valid_count := 0
+    var changed := false
     for z in range(lo.z,hi.z+1):
         for x in range(lo.x,hi.x+1):
             var cell := Vector3i(x,a.y,z)
-            if not supported(layout,cell,tiles):return {"ok":false,"error":"只能在已有地面或楼板上设置区域。"}
-            if tool.ends_with("erase"):indexed.erase(cell)
-            else:indexed[cell]=[x,a.y,z,value]
+            if not supported(layout,cell,tiles):
+                if skip_unsupported: continue
+                return {"ok":false,"error":"只能在已有地面或楼板上设置区域。"}
+            valid_count += 1
+            if tool.ends_with("erase"):
+                if indexed.erase(cell): changed = true
+            else:
+                var prev: Variant = indexed.get(cell, null)
+                if prev == null or prev[3] != value:
+                    indexed[cell]=[x,a.y,z,value]
+                    changed = true
+    if valid_count == 0:
+        return {"ok":false,"error":"只能在已有地面或楼板上设置区域。"}
     var result := layout.duplicate(true)
     result[field]=indexed.values()
-    return {"ok":true,"layout":result}
+    return {"ok":true,"layout":result,"changed":changed}

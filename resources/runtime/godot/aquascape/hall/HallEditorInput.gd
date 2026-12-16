@@ -9,6 +9,15 @@ func canvas_input(host: Control,event: InputEvent) -> void:
             var forward := Vector3(right.z,0,-right.x)
             host.camera_target+=(-right*event.relative.x+forward*event.relative.y)*host.view_size/1080;host._camera()
         if host.editor.orbiting:host.yaw-=event.relative.x*.005;host.pitch=clampf(host.pitch+event.relative.y*.004,.02,PI/2);host._camera()
+        if host.editor.brush_painting and host.editor.pending_kind in ["finish_brush", "finish_brush_erase"]:
+            if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+                host.editor.brush_painting = false
+                host.editor.brush_remembered = false
+                host.editor.brush_last_cell = Vector3i(999999, 0, 0)
+            else:
+                var bat: Variant = host.editor._floor_hit(host.pointer)
+                if bat != null:
+                    host.editor._brush_stamp_at(bat)
         if host.editor.dragging and host.selected>=0 and host.objects[host.selected].data.id==host.editor.move_selection_id:
             if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
                 host.editor.dragging=false
@@ -34,6 +43,19 @@ func canvas_input(host: Control,event: InputEvent) -> void:
         if not event.pressed and host.editor.panning and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
             host.editor.panning=false;return
         var at: Variant=host.editor._floor_hit(host.pointer)
+        if host.editor.pending_kind in ["finish_brush", "finish_brush_erase"]:
+            if event.pressed:
+                host.editor.brush_painting = true
+                host.editor.brush_remembered = false
+                host.editor.brush_last_cell = Vector3i(999999, 0, 0)
+                if at != null:
+                    host.editor._brush_stamp_at(at)
+                    host.editor._preview(at)
+            else:
+                host.editor.brush_painting = false
+                host.editor.brush_remembered = false
+                host.editor.brush_last_cell = Vector3i(999999, 0, 0)
+            return
         if host.editor.pending_kind in ["floor","floor_erase"]+host.editor.Architecture.REGION_TOOLS:
             if event.pressed:host.editor.floor_anchor=at;host.editor._preview(at)
             elif host.editor.floor_anchor!=null:
@@ -45,6 +67,10 @@ func canvas_input(host: Control,event: InputEvent) -> void:
             host.editor._eyedrop_at(host.pointer)
         elif host.editor.pending_kind=="parcel":
             if at!=null:host.editor._expand_at(at);host.editor._preview(host.editor._floor_hit(host.pointer))
+        elif host.editor.pending_kind=="parcel_erase":
+            if at!=null:host.editor._shrink_at(at);host.editor._preview(host.editor._floor_hit(host.pointer))
+        elif host.editor.pending_kind=="parcel_height":
+            if at!=null:host.editor._adjust_parcel_height_at(at);host.editor._preview(host.editor._floor_hit(host.pointer))
         elif host.editor.pending_kind=="wall":
             if at!=null:
                 if host.editor.wall_anchor==null:

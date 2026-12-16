@@ -21,8 +21,9 @@ func setup(owner_value: Control,in_tank: bool) -> void:
         palette.size=Vector2(1440,190)
     else:
         palette.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-        palette.offset_left=18;palette.offset_right=-428
-        palette.offset_top=-286;palette.offset_bottom=-96
+        palette.offset_left=18;palette.offset_right=-18
+        palette.offset_top=-330;palette.offset_bottom=-96
+        palette.grow_vertical=Control.GROW_DIRECTION_BEGIN
     var items: Array=[]
     if tank:
         for row in host.decor_entries:
@@ -36,7 +37,7 @@ func setup(owner_value: Control,in_tank: bool) -> void:
     else:
         shells=preload("../tank_design/HallShellCatalog.gd").new(host)
         items=shells.entries()
-        for pair in [["tank_0","小型成品展缸","模块展缸"],["tank_1","中型成品展缸","模块展缸"],["tank_2","标准成品展缸","模块展缸"],["wall","实心隔墙","墙和柱"],["door","门洞隔墙","墙和柱"],["window","窗洞墙","墙和柱"],["half_wall","半高墙","墙和柱"],["wall_wainscot","墙裙压顶墙","墙和柱"],["wall_pilaster","壁柱分段墙","墙和柱"],["wall_recessed","凹面框格墙","墙和柱"],["wall_rock","立体岩壁","墙和柱"],["parcel","铺设地块","地面"],["stair","楼梯","楼梯楼板"],["floor","铺楼板","楼梯楼板"],["floor_erase","拆楼板","楼梯楼板"],["column","方柱","墙和柱"],["column_round","圆柱","墙和柱"],["finish","分区铺地材","地面"],["finish_erase","还原地材","地面"],["ceiling","覆盖天花","天花"],["ceiling_erase","取消天花","天花"],["bench","观赏长凳","家具"],["plinth","展示台","家具"]]:items.append({"id":pair[0],"label":pair[1],"category":pair[2]})
+        for pair in [["tank_0","小型成品展缸","模块展缸"],["tank_1","中型成品展缸","模块展缸"],["tank_2","标准成品展缸","模块展缸"],["wall","实心隔墙","墙和柱"],["door","门洞隔墙","墙和柱"],["window","窗洞墙","墙和柱"],["half_wall","半高墙","墙和柱"],["wall_wainscot","墙裙压顶墙","墙和柱"],["wall_pilaster","壁柱分段墙","墙和柱"],["wall_recessed","凹面框格墙","墙和柱"],["wall_rock","立体岩壁","墙和柱"],["parcel","扩建地块","地面"],["parcel_erase","拆除空地块","地面"],["parcel_height","调节分区层高","楼梯楼板"],["stair","楼梯","楼梯楼板"],["floor","铺楼板","楼梯楼板"],["floor_erase","拆楼板","楼梯楼板"],["column","方柱","墙和柱"],["column_round","圆柱","墙和柱"],["finish_brush","自由涂刷地板","地面"],["finish","分区铺地材","地面"],["finish_erase","还原地材","地面"],["ceiling","覆盖天花","天花"],["ceiling_erase","取消天花","天花"],["bench","观赏长凳","家具"],["plinth","展示台","家具"]]:items.append({"id":pair[0],"label":pair[1],"category":pair[2]})
         palette.theme=host.panel.theme
     palette.setup("造景目录" if tank else "建造目录",items,"tank" if tank else "hall")
     palette.chosen.connect(choose);palette.drag_started.connect(func(id):drag_asset=id;choose(id))
@@ -50,8 +51,11 @@ func setup(owner_value: Control,in_tank: bool) -> void:
     else:
         inspector.anchor_left=1.0;inspector.anchor_right=1.0
         inspector.anchor_top=0.0;inspector.anchor_bottom=0.0
-        inspector.offset_left=-408;inspector.offset_right=-18
+        inspector.offset_left=-414;inspector.offset_right=-18
         inspector.offset_top=82;inspector.offset_bottom=340
+        inspector.custom_minimum_size.x=396
+        inspector.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+        inspector.clip_contents=true
     inspector.setup();inspector.mode_changed.connect(set_mode)
     host.canvas.build_scope="tank" if tank else "hall";host.canvas.asset_dropped.connect(drop_asset)
     gizmo=preload("res://scripts/aquarium/editor/EditorGizmo.gd").new();host.add_child(gizmo)
@@ -65,8 +69,12 @@ func setup(owner_value: Control,in_tank: bool) -> void:
         host.add_child(shell_inspector)
         shell_inspector.anchor_left=1.0;shell_inspector.anchor_right=1.0
         shell_inspector.anchor_top=0.0;shell_inspector.anchor_bottom=0.0
-        shell_inspector.offset_left=-408;shell_inspector.offset_right=-18
+        shell_inspector.offset_left=-442;shell_inspector.offset_right=-52
         shell_inspector.offset_top=82;shell_inspector.offset_bottom=82
+        shell_inspector.custom_minimum_size.x=390
+        shell_inspector.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+        shell_inspector.clip_contents=true
+        shell_inspector.z_index=6
         shell_inspector.theme=host.panel.theme
         shell_inspector.add_theme_stylebox_override("panel",inspector.get_theme_stylebox("panel"))
         shell_inspector.setup(host)
@@ -78,6 +86,13 @@ func setup(owner_value: Control,in_tank: bool) -> void:
         palette.header.add_child(custom)
         palette.tabs.tab_changed.connect(func(index):custom.visible=index==0 or palette.tabs.get_tab_title(index)=="展缸")
         custom.pressed.connect(shells.open_workshop)
+        var close_pal := Button.new()
+        close_pal.text="收起"
+        close_pal.focus_mode=Control.FOCUS_NONE
+        close_pal.add_theme_font_size_override("font_size", 12)
+        preload("../hall/HallInterfaceStyle.gd").style_capsule_chip(close_pal, preload("../hall/HallInterfaceStyle.gd").MUTED, 10, 4)
+        close_pal.pressed.connect(func(): host.panel.catalog_open = false)
+        palette.header.add_child(close_pal)
         thumbnails=preload("res://scripts/aquarium/editor/BuildThumbnailService.gd").new();host.add_child(thumbnails)
         thumbnails.preview_ready.connect(palette.set_preview);thumbnails.call_deferred("generate",host,items.filter(func(item):return not str(item.id).begins_with("shell_")))
 
@@ -118,6 +133,8 @@ func drop_asset(id: String,at: Vector2) -> void:
             elif host.editor.pending_kind in ["floor","floor_erase"]+host.editor.Architecture.REGION_TOOLS:
                 host.editor.floor_anchor=hit;host.editor._commit_floor(hit)
             elif host.editor.pending_kind=="parcel":host.editor._expand_at(hit)
+            elif host.editor.pending_kind=="parcel_erase":host.editor._shrink_at(hit)
+            elif host.editor.pending_kind=="parcel_height":host.editor._adjust_parcel_height_at(hit)
             elif host.editor.pending_kind=="wall":host.editor.wall_anchor=hit;host.notice="已放下墙起点，点击终点建墙。"
 
 func tick() -> void:
@@ -146,7 +163,20 @@ func tick() -> void:
         host.panel.inspection_tools.visible=host.tank_session.inspecting
         host.panel.camera_pod.visible=building and not drafting
         host.panel.bottom_dock.visible=building and not drafting
-        host.panel.feedback_pill.visible=building and host.editor.pending_kind!=""
+        var right_panel_open: bool = shell_inspector.visible or inspector.visible or host.panel.water_panel.visible
+        var vp_w: float = maxf(960.0, host.size.x)
+        var max_right_margin: float = 468.0 if right_panel_open else 18.0
+        var avail_w: float = maxf(460.0, vp_w - 18.0 - max_right_margin)
+        var card_n: int = palette.cards.get_child_count()
+        var want_w: float = clampf(float(card_n) * 164.0 + 52.0, 580.0, avail_w)
+        if not right_panel_open and card_n > 0 and card_n <= 6 and want_w < avail_w - 40.0:
+            var side_pad: float = floorf((vp_w - want_w) * 0.5)
+            palette.offset_left = side_pad
+            palette.offset_right = -side_pad
+        else:
+            palette.offset_left = 18.0
+            palette.offset_right = -max_right_margin
+        host.panel.feedback_pill.visible=building and host.editor.pending_kind!="" and not host.panel.feedback.text.is_empty()
         host.panel._sync_dock_highlight(host)
 
     var current: Node3D=null;var key := "";var center := Vector3.ZERO

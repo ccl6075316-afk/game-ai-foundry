@@ -34,12 +34,57 @@ uniform int occ_count = 0;
 uniform vec4 occ_cy[24];
 uniform vec4 occ_hs[24];
 
+// Real 3D per-light custom rig (0..6 lamps in slab-local meters)
+uniform int custom_light_count = 0;
+uniform vec4 custom_light_pos[6];
+uniform vec4 custom_light_dir[6];
+uniform vec4 custom_light_col[6];
+uniform vec4 custom_light_cone[6];
+
 uniform int dry_count = 0;
 uniform vec4 dry_profile = vec4(2.4, 2.35, 1.0, 0.35);
 uniform vec4 dry_a[48];
 uniform vec4 dry_b[48];
 
 #include "res://scripts/aquarium/water_shaders/WaterVolumeBoxCommon.gdshaderinc"
+
+// Analytical 3D per-light volumetric illumination in slab-local meters (spot cone / point orb / area wash / directional beam)
+vec3 eval_custom_water_lights(vec3 p_m, vec3 view_dir) {
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < 6; i++) {
+		if (i >= custom_light_count) {
+			break;
+		}
+		float energy = custom_light_col[i].w;
+		if (energy <= 0.001) {
+			continue;
+		}
+		float ltype = custom_light_pos[i].w;
+		vec3 fwd = normalize(custom_light_dir[i].xyz);
+		vec3 to_light;
+		float atten = 1.0;
+		if (ltype > 2.5) {
+			to_light = -fwd;
+		} else {
+			vec3 delta = custom_light_pos[i].xyz - p_m;
+			float d = length(delta);
+			to_light = delta / max(d, 0.001);
+			float range_m = max(custom_light_dir[i].w, 1.0);
+			atten = pow(clamp(1.0 - d / range_m, 0.0, 1.0), max(custom_light_cone[i].z, 0.25));
+			if (ltype < 0.5 || (ltype > 1.5 && ltype < 2.5)) {
+				float cos_a = dot(-to_light, fwd);
+				float cone = smoothstep(custom_light_cone[i].x, custom_light_cone[i].y, cos_a);
+				atten *= (ltype < 0.5) ? pow(cone, 1.35) : cone;
+			}
+		}
+		if (atten <= 0.001) {
+			continue;
+		}
+		float phase = mix(0.68, 1.38, clamp(dot(view_dir, -to_light) * 0.5 + 0.5, 0.0, 1.0));
+		sum += custom_light_col[i].rgb * (energy * atten * phase);
+	}
+	return sum;
+}
 
 // Analytical 3D oriented-ellipsoid shadow occlusion along overhead light ray `l_dir` (reads uniforms directly — zero by-value array copy on Metal!).
 float eval_occluder_visibility(vec3 pos_m, vec3 l_dir) {
@@ -305,7 +350,12 @@ void fragment() {
 			float surface_boost = mix(0.42, 1.15, clamp(dot(color, vec3(0.3, 0.55, 0.15)) * 2.2, 0.0, 1.0));
 			float top_caustic_atten = mix(1.0, 0.54, top_down);
 			vec3 sand_bounce = mix(shallow_scatter, caustic_color, 0.58) * 0.055 * surface_glow * surface_boost * mix(0.35, 1.0, caustics_vis);
-			added_caustics = (c_rgb * 0.42 * top_caustic_atten * shadow_mul + sand_bounce) * up_mask * below_surface * depth_fade * pool * edge_soft * caustic_strength * surface_boost;
+			if (custom_light_count > 0) {
+				vec3 hit_lit = eval_custom_water_lights(hit_m, d_m_dir);
+				added_caustics = (c_rgb * 0.48 * top_caustic_atten * shadow_mul + vec3(0.06) * surface_boost) * hit_lit * up_mask * below_surface * depth_fade * caustic_strength * surface_boost;
+			} else {
+				added_caustics = (c_rgb * 0.42 * top_caustic_atten * shadow_mul + sand_bounce) * up_mask * below_surface * depth_fade * pool * edge_soft * caustic_strength * surface_boost;
+			}
 		}
 	}
 
@@ -325,7 +375,7 @@ void fragment() {
 		vec3 tank_scatter = vec3(0.0);
 		bool has_shafts = (shaft_strength > 0.001 && shaft_view_mask > 0.004);
 
-		if (has_shafts || has_fog) {
+		if (has_shafts || has_fog || custom_light_count > 0) {
 			int steps = (segment.x > 14.0) ? 6 : 10;
 			float dt = seg_span / float(steps);
 			// When dry_count > 0, dry steps are already skipped inside the loop — never double-count wet_ratio!
@@ -358,6 +408,7 @@ void fragment() {
 					: 1.0;
 
 				vec3 local_scatter = vec3(0.0);
+				vec3 beam_lit = (custom_light_count > 0) ? eval_custom_water_lights(pos_m, d_m_dir) : vec3(0.0);
 				if (has_fog) {
 					// High vertical_decay presets (blackwater / murky estuary / deep ocean) get true photographic
 					// top-lit luminous canopy fading into deep shadowy bottom water, while clear bright tanks stay uniform!
@@ -379,9 +430,13 @@ void fragment() {
 					float pool_s = mix(skylight_envelope(pos_m.xz, half_m.xz, light_mode, light_focus), 0.90, top_down);
 					float halo_decay = mix(1.18, 0.82, vd_contrast);
 					float halo_gain = mix(0.24, 0.56, vd_contrast);
-					float surface_halo = exp(-depth_below * halo_decay) * smoothstep(0.02, 0.24, depth_below) * halo_gain * surface_glow * pool_s * mix(1.0, 0.24, top_down) * mix(0.55, 1.0, step_vis);
+					float surface_halo = (custom_light_count > 0) ? 0.0 : (exp(-depth_below * halo_decay) * smoothstep(0.02, 0.24, depth_below) * halo_gain * surface_glow * pool_s * mix(1.0, 0.24, top_down) * mix(0.55, 1.0, step_vis));
 					float lum_gain = mix(surface_glow, clamp(surface_glow, 0.10, 2.2), top_down * 0.35);
 					local_scatter += (water_col * down_light * center_glow * lum_gain + shallow_scatter * surface_halo) * fog_strength * sigma_t * 1.14;
+				}
+				if (custom_light_count > 0) {
+					float beam_turb = max(fog_strength, 0.18) * sigma_t;
+					local_scatter += beam_lit * mix(shallow_scatter, vec3(1.0), 0.52) * beam_turb * 0.44 * mix(0.32, 1.0, step_vis);
 				}
 
 				if (has_shafts) {
@@ -391,6 +446,10 @@ void fragment() {
 					float inside_top = smoothstep(half_m.x + 0.35, half_m.x - pad_x, abs(surf_xz.x))
 									 * smoothstep(half_m.z + 0.25, half_m.z - pad_z, abs(surf_xz.y));
 					float ray_val = shaft_pattern(surf_xz, half_m.xz, tank_clock, top_down, light_mode, light_focus) * inside_top * step_vis;
+					if (custom_light_count > 0) {
+						float beam_luma = clamp(dot(beam_lit, vec3(0.30, 0.58, 0.12)) * 0.90, 0.0, 2.6);
+						ray_val *= beam_luma;
+					}
 					// Smooth underwater entry fade (scaled cleanly for shallow/nano tanks!) so volumetric beams never stamp on the surface
 					float entry_lo = min(0.22, half_m.y * 0.12);
 					float entry_hi = min(1.35, max(entry_lo + 0.08, half_m.y * 0.55));

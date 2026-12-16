@@ -60,8 +60,8 @@ var floor_views: Dictionary={}
 var floor_cells: Dictionary={}
 var visible_objects: Array=[]
 var show_lower_life := false
-const MAX_OBJECTS := 80
-const MAX_TANKS := 8
+const MAX_OBJECTS := 180
+const MAX_TANKS := 32
 const FLOOR_COLORS := [Color("778d8b"),Color("b4b5a5"),Color("4c626d")]
 const WALL_COLORS := [Color("d4d6c5"),Color("8daaad"),Color("b1b3a0")]
 
@@ -175,9 +175,23 @@ func _room() -> void:
     wall_paint=_surface(WALL_COLORS[0],"hall_wall")
     scene_projection=preload("res://scripts/aquarium/hall/HallSceneProjection.gd").new(world,layout_rules,_surface,hall_lighting)
     _rebuild_room()
-    editor_camera=Camera3D.new();editor_camera.projection=Camera3D.PROJECTION_ORTHOGONAL
-    editor_camera.near=.04;editor_camera.far=100;world.add_child(editor_camera)
+    editor_camera=Camera3D.new()
+    editor_camera.projection=Camera3D.PROJECTION_PERSPECTIVE
+    editor_camera.fov=30.0
+    editor_camera.near=.25;editor_camera.far=220;world.add_child(editor_camera)
+    if is_instance_valid(viewport) and DisplayServer.get_name() != "headless":
+        viewport.msaa_3d = Viewport.MSAA_2X
+        if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+            viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
     editor.create_preview_nodes()
+
+func set_perspective_mode(enabled: bool) -> void:
+    if is_instance_valid(editor_camera):
+        editor_camera.projection = Camera3D.PROJECTION_PERSPECTIVE if enabled else Camera3D.PROJECTION_ORTHOGONAL
+        editor_camera.fov = 30.0
+        _camera()
+    if is_instance_valid(panel) and panel.has_method("sync_camera_projection"):
+        panel.sync_camera_projection(enabled)
 
 func _clear_geometry(node: Node3D) -> void:
     scene_projection._clear_geometry(node)
@@ -219,7 +233,7 @@ func _apply_document(reset_selection: bool=false,change: Dictionary={}) -> void:
     var layout := _state()
     var wall_finish_changed: bool=scene_projection.default_wall_finish!=int(layout.get("wall_finish",0))
     scene_projection.default_wall_finish=int(layout.get("wall_finish",0))
-    if reset_selection or kind in ["expand","exterior"] or wall_finish_changed:_rebuild_room()
+    if reset_selection or kind in ["expand","shrink","exterior","hall_theme"] or wall_finish_changed:_rebuild_room()
     if reset_selection or kind=="floor":
         var tiles: Array=layout.get("floor_tiles",[])
         floor_cells=Storeys.index(tiles)
@@ -248,13 +262,13 @@ func _apply_document(reset_selection: bool=false,change: Dictionary={}) -> void:
     if level_changed:
         camera_target.y+=Storeys.elevation(highest_level-active_level)
         active_level=highest_level;editor._set_tool("");_camera()
-    var update_guides: bool=reset_selection or kind in ["floor","expand","add","remove"] or (
+    var update_guides: bool=reset_selection or kind in ["floor","expand","shrink","add","remove"] or (
         kind=="patch" and ("at" in change.fields or "yaw" in change.fields))
     editor._refresh_floor_view(update_guides,reset_selection or level_changed)
     if is_instance_valid(hall_lighting):
         hall_lighting.apply_atmosphere(layout.get("hall_atmosphere",{}))
     _finishes();_sync_panel()
-    var spatial: bool=reset_selection or change.get("kind") in ["add","remove","expand","floor","region","exterior"]
+    var spatial: bool=reset_selection or change.get("kind") in ["add","remove","expand","shrink","floor","region","exterior","hall_theme"]
     for field in change.get("fields",[]):
         if field in ["at","yaw","scale","length","design","height","opening","opening_width","opening_height","opening_offset","sill","width","thickness","wall_profile","rock_depth","rock_relief","rock_size","rock_seed"]:spatial=true
     if spatial:_visitor_layout_changed()
@@ -309,7 +323,8 @@ func _sync_floor_tank_spills() -> void:
         rects.append(Vector4.ZERO)
         cols.append(Color.BLACK)
     var bff: int = int(_state().get("base_floor_finish", -1))
-    var spill_strength: float = 0.85 if bff >= 7 else 0.0
+    var theme_params: Dictionary = hall_lighting.get_theme_floor_params() if is_instance_valid(hall_lighting) and hall_lighting.has_method("get_theme_floor_params") else {"active": false}
+    var spill_strength: float = float(theme_params.caustic_spill) if bool(theme_params.get("active", false)) else (0.65 if bff >= 7 else 0.0)
     var ext: Rect2 = Footprint.extent(parcels) if not parcels.is_empty() else Rect2(-9, -7, 18, 14)
     var hb := Vector4(ext.position.x, ext.position.y, ext.end.x, ext.end.y)
     var mats_to_update: Array = [floor_paint]
@@ -328,8 +343,11 @@ func _sync_floor_tank_spills() -> void:
         sm.set_shader_parameter("caustic_spill_strength", spill_strength)
         if m != floor_paint:
             sm.set_shader_parameter("edge_ao", 0.24 if bff >= 7 else 0.0)
+            if sm.shader == sh_smooth and bool(theme_params.get("active", false)):
+                sm.set_shader_parameter("floor_roughness", float(theme_params.floor_roughness))
+                sm.set_shader_parameter("floor_specular", float(theme_params.floor_specular))
     # Sync physical tank-water light bounce onto exterior rocks/cladding in main hall too!
-    var rock_spill: float = 0.95 if bff in [13, 19] else (0.55 if bff >= 7 else 0.30)
+    var rock_spill: float = float(theme_params.rock_spill) if bool(theme_params.get("active", false)) else (0.95 if bff in [13, 19] else (0.45 if bff >= 7 else 0.25))
     for row in objects:
         var d: Dictionary = row.data
         if d.kind != "shell":
@@ -342,6 +360,7 @@ func _sync_floor_tank_spills() -> void:
 func _finishes() -> void:
     var arch = preload("res://scripts/aquarium/hall/HallArchitecture.gd")
     var bff: int = int(_state().get("base_floor_finish", -1))
+    var theme_params: Dictionary = hall_lighting.get_theme_floor_params() if is_instance_valid(hall_lighting) and hall_lighting.has_method("get_theme_floor_params") else {"active": false}
     var sh_smooth: Shader = load("res://scripts/aquarium/HallFloorSmooth.gdshader")
     var sh_legacy: Shader = load("res://scripts/aquarium/HallFloor3D.gdshader")
     if bff >= arch.FINISH_SMOOTH_START and bff < arch.FINISH_TEXTURES.size():
@@ -351,10 +370,13 @@ func _finishes() -> void:
         floor_paint.set_shader_parameter("artwork_repeat_metres", float(arch.FINISH_REPEAT_METRES[bff]))
         floor_paint.set_shader_parameter("uv_repeat", Vector2(2.0, 2.0))
         floor_paint.set_shader_parameter("rotate_90", false)
-        floor_paint.set_shader_parameter("tile_color", Color.WHITE)
+        var tcol: Color = theme_params.tile_color if bool(theme_params.get("active", false)) else Color("d4dfe6")
+        var frough: float = float(theme_params.floor_roughness) if bool(theme_params.get("active", false)) else 0.36
+        var fspec: float = float(theme_params.floor_specular) if bool(theme_params.get("active", false)) else 0.54
+        floor_paint.set_shader_parameter("tile_color", tcol)
         floor_paint.set_shader_parameter("edge_ao", 0.24)
-        floor_paint.set_shader_parameter("floor_roughness", 0.40)
-        floor_paint.set_shader_parameter("floor_specular", 0.48)
+        floor_paint.set_shader_parameter("floor_roughness", frough)
+        floor_paint.set_shader_parameter("floor_specular", fspec)
         floor_paint.set_shader_parameter("grout_bevel", 0.08)
     elif bff >= 0 and bff < arch.FINISH_TEXTURES.size() and not str(arch.FINISH_TEXTURES[bff]).is_empty():
         if floor_paint.shader != sh_legacy:

@@ -68,19 +68,29 @@ func _finish_material(index: int) -> Material:
             paint.set_shader_parameter("artwork_repeat_metres", Architecture.FINISH_REPEAT_METRES[index])
             paint.set_shader_parameter("uv_repeat", Vector2(2.0, 2.0))
             paint.set_shader_parameter("tile_color", Color.WHITE)
-            if index == 22:
-                # Deep marine indigo viewing carpet/runner: soft velvety satin (not mirror-glossy!)
-                paint.set_shader_parameter("floor_roughness", 0.58)
-                paint.set_shader_parameter("floor_specular", 0.30)
+            if index in [22, 25]:
+                # Deep indigo / sage-slate viewing walkway: soft velvety satin
+                paint.set_shader_parameter("floor_roughness", 0.56)
+                paint.set_shader_parameter("floor_specular", 0.32)
                 paint.set_shader_parameter("grout_bevel", 0.02)
-            elif index == 23:
-                # Silky caramel-oak entrance foyer wood
+            elif index in [23, 26, 29]:
+                # Silky warm caramel-oak / bleached ash / tropical teak deck wood
                 paint.set_shader_parameter("floor_roughness", 0.36)
-                paint.set_shader_parameter("floor_specular", 0.54)
-                paint.set_shader_parameter("grout_bevel", 0.05)
-            else:
+                paint.set_shader_parameter("floor_specular", 0.52)
+                paint.set_shader_parameter("grout_bevel", 0.04 if index == 29 else 0.05)
+            elif index in [27, 28, 31, 32]:
+                # Honed Sumida terrazzo / Deep ocean slate / Nordic terrazzo / Volcanic basalt
+                paint.set_shader_parameter("floor_roughness", 0.30 if index in [31, 32] else 0.28)
+                paint.set_shader_parameter("floor_specular", 0.60 if index in [31, 32] else 0.64)
+                paint.set_shader_parameter("grout_bevel", 0.06 if index == 31 else 0.08)
+            elif index == 30:
+                # Warm honed coral limestone travertine
                 paint.set_shader_parameter("floor_roughness", 0.40)
                 paint.set_shader_parameter("floor_specular", 0.48)
+                paint.set_shader_parameter("grout_bevel", 0.06)
+            else:
+                paint.set_shader_parameter("floor_roughness", 0.38)
+                paint.set_shader_parameter("floor_specular", 0.50)
                 paint.set_shader_parameter("grout_bevel", 0.08)
             materials[index] = paint
             return materials[index]

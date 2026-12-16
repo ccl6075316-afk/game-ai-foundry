@@ -157,8 +157,8 @@ func setup(owner_session: RefCounted, owner_panel: TabContainer) -> void:
 
 	enabled_box.text = "开启"
 	enabled_box.focus_mode = Control.FOCUS_NONE
-	enabled_box.add_theme_color_override("font_pressed_color", Color.WHITE)
-	enabled_box.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
+	enabled_box.add_theme_color_override("font_pressed_color", Style.TEAL_DARK)
+	enabled_box.add_theme_color_override("font_hover_pressed_color", Style.TEAL)
 	enabled_box.toggled.connect(func(v: bool):
 		if not syncing:
 			_patch_selected({"enabled": v}, true))
