@@ -34,6 +34,7 @@ uniform vec3 wet_tint : source_color = vec3(0.18, 0.51, 0.61);
 uniform vec3 side_water_ambient : source_color = vec3(0.14, 0.36, 0.48);
 uniform vec3 sand_bounce_color : source_color = vec3(0.76, 0.78, 0.70);
 uniform float fill_gain = 1.0;
+uniform float ambient_base_gain = 1.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -100,15 +101,9 @@ void fragment() {
 		float splash_band = (1.0 - smoothstep(0.0, 0.14 + wave_amp_m * 0.65, dy)) * smoothstep(-0.02, 0.015, dy);
 		float total_wet = clamp(max(sub_mask, splash_band * 0.85), 0.0, 1.0) * wet_w;
 
-		// Porous rock/wood darkens & absorbs actual water hue when submerged (Linear-HDR safe!)
-		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-			vec3 wt_s = pow(max(wet_tint, vec3(0.001)), vec3(0.4545));
-			vec3 prop_tint = pow(mix(vec3(0.88), clamp(wt_s * 1.15, vec3(0.22), vec3(1.0)), 0.42), vec3(2.2));
-		#else
-			vec3 prop_tint = mix(vec3(0.88), clamp(wet_tint * 1.15, vec3(0.22), vec3(1.0)), 0.42);
-		#endif
-		vec3 wet_col = pow(max(col, vec3(0.001)), vec3(1.18)) * prop_tint;
-		col = mix(col, wet_col, total_wet * 0.65);
+		// Pure physical optical index-matching darkening when wet (no hardcoded red-vs-blue dye heuristics!)
+		vec3 wet_col = pow(max(col, vec3(0.001)), vec3(1.14)) * 0.92;
+		col = mix(col, wet_col, total_wet * 0.62);
 
 		// Splash band in air has strong glossy water film; submerged rock has moderated wet sheen
 		rough = mix(rough, clamp(rough * 0.62, 0.22, 0.76), sub_mask * wet_w);
@@ -122,14 +117,15 @@ void fragment() {
 			float depth_atten = exp(-depth_below * 0.12);
 			float down_face = smoothstep(0.25, -0.75, n_w.y);
 			float sand_prox = exp(-height_above_sand * 0.55);
-			vec3 amb = col * side_water_ambient * 0.14 * depth_atten * ao_val;
+			vec3 amb = col * side_water_ambient * 0.14 * depth_atten * ao_val * mix(0.28, 1.0, clamp(ambient_base_gain, 0.0, 1.0));
 			vec3 bounce = col * sand_bounce_color * down_face * sand_prox * 0.18 * ao_val;
-			emit = (amb + bounce) * sub_mask * clamp(fill_gain, 0.05, 2.0);
+			emit = (amb + bounce) * sub_mask * clamp(fill_gain, 0.0, 2.0);
 		}
 	}
 
 	ALBEDO = col;
-	AO = ao_val;
+	AO = ao_val * clamp(ambient_base_gain, 0.0, 1.0);
+	AO_LIGHT_AFFECT = 0.0;
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = spec;

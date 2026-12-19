@@ -78,7 +78,7 @@ void vertex() {
 
 		float fade = smoothstep(0.0, 0.12, life) * pow(1.0 - life, 1.35);
 		v_life = life;
-		v_alpha = clamp(fade * ripple_strength * clamp(0.45 + density * 0.55, 0.35, 1.0) * clamp(0.18 + light_gain * 0.85, 0.12, 1.4), 0.0, 0.92);
+		v_alpha = clamp(fade * ripple_strength * clamp(0.45 + density * 0.55, 0.35, 1.0) * clamp(light_gain * 1.05, 0.0, 1.4), 0.0, 0.92);
 		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 			vec3 e_col_lin = pow(max(e_col, vec3(1e-5)), vec3(2.2));
 			float ring_hdr = 0.72;
@@ -86,7 +86,7 @@ void vertex() {
 			vec3 e_col_lin = e_col;
 			float ring_hdr = 1.0;
 		#endif
-		v_col = mix(e_col_lin, vec3(0.96, 0.995, 1.0), 0.72) * mix(vec3(1.0), light_tint, 0.35) * clamp(0.35 + light_gain * 0.78, 0.15, 1.85) * ring_hdr;
+		v_col = mix(e_col_lin, vec3(0.96, 0.995, 1.0), 0.72) * mix(vec3(1.0), light_tint, 0.35) * clamp(light_gain * 1.12, 0.0, 1.85) * ring_hdr;
 		POSITION = PROJECTION_MATRIX * VIEW_MATRIX * MODEL_MATRIX * vec4(local_pos, 1.0);
 	}
 }

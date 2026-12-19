@@ -1,37 +1,36 @@
 extends RefCounted
 ## Rendering properties only; independent of animal welfare / water cleanliness.
-## v2.1 schema: 12 ecological & mega-aquarium presets + full optical/theater/particle/fish controls,
-## 100% backward-compatible with v1 water dictionaries, v2.0 saves, and legacy shell tint/brightness.
+## Physical water schema: 5 real-world water chemistries (Pure Freshwater, Clear Seawater,
+## Tannin Blackwater, Natural River, Murky Estuary), decoupled from independent lighting & backdrops.
 
 const DEFAULT := {
 	"enabled": true,
 	"water_level": 1.0,
-	"tint": "2f829c",
-	"deep_scatter": "0b2a42",
-	"visibility_m": 8.0,
-	"strength": 0.82,
-	"scatter_fog": 0.30,
-	"red_absorption": 0.62,
-	"blue_clarity": 0.35,
-	"vertical_decay": 0.22,
-	"shaft_strength": 0.42,
-	"shaft_color": "c4e4ea",
-	"shaft_decay": 0.26,
+	"tint": "2a86b6",
+	"deep_scatter": "06224a",
+	"visibility_m": 16.0,
+	"strength": 0.84,
+	"scatter_fog": 0.16,
+	"red_absorption": 0.88,
+	"blue_clarity": 0.84,
+	"vertical_decay": 0.18,
+	"shaft_strength": 0.56,
+	"shaft_color": "dcf4ff",
+	"shaft_decay": 0.18,
 	"light_tilt_x": 0.24,
 	"light_tilt_z": 0.14,
-	"caustics": 0.44,
-	"caustic_color": "e2f2ee",
+	"caustics": 0.56,
+	"caustic_color": "ecfaff",
 	"caustic_scale": 0.72,
-	"wave_amp": 0.22,
+	"wave_amp": 0.24,
 	"ripple": 0.28,
-	"reflection": 0.12,
-	"meniscus_strength": 0.45,
+	"reflection": 0.14,
+	"meniscus_strength": 0.52,
 	"surface_glow": 1.0,
-	"particle_density": 0.30,
-	"bubble_curtain": 0.0,
+	"particle_density": 0.22,
 	"current_speed": 1.0,
 	"fish_translucency": true,
-	"fish_caustics_gain": 1.0,
+	"fish_caustics_gain": 1.05,
 	"fish_fill_gain": 1.0,
 	"back_lining": false,
 	"lining_coverage": 1,
@@ -40,16 +39,15 @@ const DEFAULT := {
 	"lining_bottom_color": "061c34",
 	"lining_brightness": 1.0,
 	"lining_vignette": 0.35,
-	"lighting_mode": 0,
 	"gallery_spill": 0.0,
-	"wetness": 0.72,
+	"wetness": 0.74,
 	"glass_style": 1,
 	"glass_refraction": 0.38,
 	"glass_edge_tint": 0.45,
 	"edge_caustics": 0.85,
 }
 
-const REQUIRED_V1_NUMERIC := ["visibility_m", "strength", "reflection", "ripple", "caustics"]
+const REQUIRED_NUMERIC := ["visibility_m", "strength", "reflection", "ripple", "caustics"]
 const COLOR_KEYS := ["tint", "deep_scatter", "shaft_color", "caustic_color", "lining_top_color", "lining_bottom_color"]
 const BOOL_KEYS := ["enabled", "fish_translucency", "back_lining", "lining_custom_color"]
 
@@ -60,10 +58,12 @@ const LINING_COVERAGES := [
 ]
 
 const LINING_STYLE_PRESETS := [
-	{"id": "follow_water", "name": "跟随水色", "label": "自动跟随当前水体浅/深层配色与缸顶灯光", "lining_custom_color": false},
-	{"id": "studio_black", "name": "纯黑影棚", "label": "经典 ADA 黑卡背板：高反差衬托鱼体与水草", "lining_custom_color": true, "lining_top_color": "090e14", "lining_bottom_color": "030508", "lining_brightness": 1.0, "lining_vignette": 0.12},
+	{"id": "follow_water", "name": "跟随水色", "label": "自动跟随当前水质深浅梯度与独立灯色", "lining_custom_color": false},
+	{"id": "studio_black", "name": "纯黑影棚", "label": "经典 ADA 黑卡背板：高反差衬托鱼体、水草与暗夜珊瑚", "lining_custom_color": true, "lining_top_color": "090e14", "lining_bottom_color": "030508", "lining_brightness": 1.0, "lining_vignette": 0.14},
 	{"id": "frosted_white", "name": "磨砂白光", "label": "经典 ADA 磨砂发光背板：通透清新空气感草缸", "lining_custom_color": true, "lining_top_color": "dceef8", "lining_bottom_color": "88b4cc", "lining_brightness": 1.24, "lining_vignette": 0.10},
-	{"id": "ocean_gradient", "name": "深海渐变", "label": "经典水族馆蓝白渐变背景纸", "lining_custom_color": true, "lining_top_color": "2298dc", "lining_bottom_color": "061c3a", "lining_brightness": 1.15, "lining_vignette": 0.28},
+	{"id": "ocean_gradient", "name": "海蓝渐变", "label": "经典水族馆清澈海蓝背景板", "lining_custom_color": true, "lining_top_color": "1e86c8", "lining_bottom_color": "072042", "lining_brightness": 1.12, "lining_vignette": 0.26},
+	{"id": "tiffany_aqua", "name": "蒂芙尼浅海", "label": "亚特兰蒂斯浅海活珊瑚馆常用青绿亮色背板", "lining_custom_color": true, "lining_top_color": "28bcd4", "lining_bottom_color": "09547c", "lining_brightness": 1.28, "lining_vignette": 0.14},
+	{"id": "abyss_navy", "name": "深海幽蓝", "label": "冲绳黑潮/鲨鱼深渊大缸深邃远洋深蓝背板", "lining_custom_color": true, "lining_top_color": "0e427c", "lining_bottom_color": "030e24", "lining_brightness": 0.96, "lining_vignette": 0.42},
 ]
 
 const GLASS_STYLES := [
@@ -71,12 +71,6 @@ const GLASS_STYLES := [
 	{"id": "standard_aquarium", "style": 1, "name": "标准水族", "label": "经典水族馆钢化玻璃：适度青绿切边 + 真实水线分界与侧壁内反射", "glass_refraction": 0.40, "glass_edge_tint": 0.46, "meniscus_strength": 0.62},
 	{"id": "thick_acrylic", "style": 2, "name": "厚亚克力", "label": "海洋馆巨型厚亚克力：沉实冰青切边 + 明显液态折射感与侧壁镜面", "glass_refraction": 0.64, "glass_edge_tint": 0.72, "meniscus_strength": 0.76},
 	{"id": "frameless_minimal", "style": 3, "name": "极简通透", "label": "几乎隐形的极简玻璃：极轻贴壁接触线，适合无干扰展示水体", "glass_refraction": 0.12, "glass_edge_tint": 0.06, "meniscus_strength": 0.24},
-]
-
-const LIGHTING_MODES := [
-	{"id": "skylight_array", "mode": 0, "name": "均匀天幕", "label": "全宽均匀高照度天窗灯阵（迪拜/亚特兰蒂斯全亮感）"},
-	{"id": "theater_spot", "mode": 1, "name": "舞台聚光", "label": "高反差中心聚焦光束+深邃边角（长隆/黑潮剧场感）"},
-	{"id": "soft_diffuse", "mode": 2, "name": "柔和漫射", "label": "柔和无强光束漫射顶光（淡水草缸/溪流自然感）"},
 ]
 
 const LIMITS := {
@@ -87,7 +81,7 @@ const LIMITS := {
 	"red_absorption": [0.0, 1.0],
 	"blue_clarity": [0.0, 1.0],
 	"vertical_decay": [0.0, 0.8],
-	"shaft_strength": [0.0, 1.0],
+	"shaft_strength": [0.0, 1.2],
 	"shaft_decay": [0.05, 0.8],
 	"light_tilt_x": [-0.6, 0.6],
 	"light_tilt_z": [-0.6, 0.6],
@@ -97,16 +91,14 @@ const LIMITS := {
 	"ripple": [0.0, 1.0],
 	"reflection": [0.0, 0.4],
 	"meniscus_strength": [0.0, 1.0],
-	"surface_glow": [0.4, 1.8],
+	"surface_glow": [0.0, 2.0],
 	"particle_density": [0.0, 1.0],
-	"bubble_curtain": [0.0, 1.0],
 	"current_speed": [0.2, 2.5],
 	"fish_caustics_gain": [0.0, 1.5],
 	"fish_fill_gain": [0.5, 1.8],
 	"lining_coverage": [0, 1],
 	"lining_brightness": [0.2, 2.2],
 	"lining_vignette": [0.0, 1.0],
-	"lighting_mode": [0, 2],
 	"gallery_spill": [0.0, 1.0],
 	"wetness": [0.0, 1.0],
 	"glass_style": [0, 3],
@@ -115,8 +107,7 @@ const LIMITS := {
 	"edge_caustics": [0.0, 1.0],
 }
 
-# PZ2-inspired 5 water surface agitation presets (Placid / Calm / Rippling / Flowing / Choppy).
-# Selecting one updates wave_amp, ripple, reflection, current_speed, and meniscus_strength together.
+# 5 water surface agitation presets (Placid / Calm / Rippling / Flowing / Choppy).
 const SURFACE_PRESETS := [
 	{"id": "placid", "name": "镜面", "label": "静如镜面", "wave_amp": 0.08, "ripple": 0.06, "reflection": 0.24, "current_speed": 0.55, "meniscus_strength": 0.35},
 	{"id": "calm", "name": "微澜", "label": "柔和微澜", "wave_amp": 0.22, "ripple": 0.22, "reflection": 0.18, "current_speed": 0.90, "meniscus_strength": 0.55},
@@ -125,435 +116,119 @@ const SURFACE_PRESETS := [
 	{"id": "choppy", "name": "碎浪", "label": "剧烈碎浪", "wave_amp": 0.84, "ripple": 0.88, "reflection": 0.20, "current_speed": 1.95, "meniscus_strength": 0.95},
 ]
 
-# 3-state clarity quick switcher (Air-Clear / Clear Jewel Blue / Foggy Deep Blue)
+# 3 physical optical clarity quick-switches (Zero Absorption / Crystal Clear / Turbid Fog).
 const CLARITY_PRESETS := [
-	{"id": "air_clear", "name": "纯空气清透", "label": "蓝染 0% + 雾感 0%：零吸光零雾化，只留水面、光柱、焦散与泡泡", "strength": 0.0, "scatter_fog": 0.0},
-	{"id": "jewel_blue", "name": "清雾宝石蓝", "label": "蓝染 90% + 雾感 0%：彻底清雾零发蒙，保留纯净透亮的水下蓝调", "strength": 0.90, "scatter_fog": 0.0},
-	{"id": "foggy_ocean", "name": "深海雾感蓝", "label": "蓝染 92% + 雾感 65%：开启柔和体积散射水雾，增强深海纵深氛围", "strength": 0.92, "scatter_fog": 0.65},
+	{"id": "air_clear", "name": "零吸光清透", "label": "吸收 0% + 浑浊雾感 0%：极清透空气感，仅保留水面、焦散与光柱", "strength": 0.0, "scatter_fog": 0.0},
+	{"id": "crystal_clear", "name": "洁净无雾", "label": "保留真实水深吸光（88%），散射雾感 0% 零发蒙", "strength": 0.88, "scatter_fog": 0.0},
+	{"id": "turbid_fog", "name": "浑浊雾感", "label": "开启明显悬浮微粒体积雾感（58%），模拟河口/深海微粒散射", "strength": 0.90, "scatter_fog": 0.58},
 ]
 
-# Indices 1 (经典蓝观赏缸) and 2 (深海蓝洞大洋, tint=19547b) preserve legacy preset index compatibility.
+# 5 true real-world physical water chemistries (pure medium properties; lighting & backdrops stay independent!).
 const PRESETS := [
 	{
-		"id": "tropical_reef",
-		"name": "清澈热带浅礁",
-		"tint": "3ca4b8",
-		"deep_scatter": "0c3c56",
-		"visibility_m": 14.0,
-		"strength": 0.78,
-		"scatter_fog": 0.24,
-		"red_absorption": 0.55,
-		"blue_clarity": 0.45,
-		"vertical_decay": 0.15,
-		"shaft_strength": 0.62,
-		"shaft_color": "e8f7f2",
-		"shaft_decay": 0.20,
-		"light_tilt_x": 0.26,
-		"light_tilt_z": 0.14,
-		"caustics": 0.72,
-		"caustic_color": "f4faf2",
-		"caustic_scale": 0.78,
-		"wave_amp": 0.38,
-		"ripple": 0.36,
-		"reflection": 0.16,
-		"meniscus_strength": 0.62,
-		"surface_glow": 1.08,
-		"particle_density": 0.22,
-		"bubble_curtain": 0.0,
-		"current_speed": 1.15,
-		"fish_translucency": true,
-		"fish_caustics_gain": 1.25,
-		"fish_fill_gain": 1.05,
-		"back_lining": false,
-		"gallery_spill": 0.15,
-	},
-	{
-		"id": "classic_blue",
-		"name": "经典蓝观赏缸",
-		"tint": "2f829c",
-		"deep_scatter": "0b2a42",
-		"visibility_m": 8.0,
-		"strength": 0.82,
-		"scatter_fog": 0.30,
-		"red_absorption": 0.62,
-		"blue_clarity": 0.35,
-		"vertical_decay": 0.22,
-		"shaft_strength": 0.42,
-		"shaft_color": "c4e4ea",
-		"shaft_decay": 0.26,
-		"light_tilt_x": 0.24,
-		"light_tilt_z": 0.14,
-		"caustics": 0.44,
-		"caustic_color": "e2f2ee",
-		"caustic_scale": 0.72,
-		"wave_amp": 0.22,
-		"ripple": 0.28,
-		"reflection": 0.12,
-		"meniscus_strength": 0.45,
-		"surface_glow": 1.0,
-		"particle_density": 0.30,
-		"bubble_curtain": 0.0,
-		"current_speed": 1.0,
-		"fish_translucency": true,
-		"fish_caustics_gain": 1.0,
-		"fish_fill_gain": 1.0,
-		"back_lining": false,
-		"gallery_spill": 0.0,
-	},
-	{
-		"id": "deep_ocean",
-		"name": "深海蓝洞大洋",
-		"tint": "19547b",
-		"deep_scatter": "05142b",
-		"visibility_m": 9.5,
-		"strength": 0.94,
-		"scatter_fog": 0.42,
-		"red_absorption": 0.92,
-		"blue_clarity": 0.55,
-		"vertical_decay": 0.34,
+		"id": "pure_freshwater",
+		"name": "纯净淡水",
+		"summary": "高滤清度清水：极低吸光与零浑浊，近看晶莹如空气（草缸/山泉/锦鲤通用）",
+		"tint": "76b6c2",
+		"deep_scatter": "143844",
+		"visibility_m": 18.0,
+		"strength": 0.44,
+		"scatter_fog": 0.06,
+		"red_absorption": 0.42,
+		"blue_clarity": 0.68,
+		"vertical_decay": 0.12,
 		"shaft_strength": 0.48,
-		"shaft_color": "8ec8eb",
-		"shaft_decay": 0.16,
-		"light_tilt_x": 0.20,
-		"light_tilt_z": 0.12,
-		"caustics": 0.34,
-		"caustic_color": "a8dcf2",
-		"caustic_scale": 0.55,
-		"wave_amp": 0.45,
-		"ripple": 0.24,
-		"reflection": 0.14,
-		"meniscus_strength": 0.55,
-		"surface_glow": 1.0,
-		"particle_density": 0.32,
-		"bubble_curtain": 0.0,
-		"current_speed": 0.85,
-		"fish_translucency": true,
-		"fish_caustics_gain": 0.85,
-		"fish_fill_gain": 1.0,
-		"back_lining": false,
-		"gallery_spill": 0.25,
-	},
-	{
-		"id": "chimelong_luminous_blue",
-		"name": "长隆·亚特兰蒂斯亮蓝",
-		"tint": "1494de",
-		"deep_scatter": "042054",
-		"visibility_m": 16.5,
-		"strength": 0.94,
-		"scatter_fog": 0.28,
-		"red_absorption": 0.92,
-		"blue_clarity": 0.92,
-		"vertical_decay": 0.19,
-		"shaft_strength": 0.88,
-		"shaft_color": "bcefff",
-		"shaft_decay": 0.14,
-		"light_tilt_x": 0.22,
-		"light_tilt_z": 0.14,
+		"shaft_color": "f4faf8",
+		"shaft_decay": 0.22,
 		"caustics": 0.58,
-		"caustic_color": "daf8ff",
-		"caustic_scale": 0.85,
-		"wave_amp": 0.40,
-		"ripple": 0.34,
-		"reflection": 0.22,
-		"meniscus_strength": 0.82,
-		"surface_glow": 1.24,
-		"particle_density": 0.30,
-		"bubble_curtain": 0.42,
-		"current_speed": 1.0,
-		"fish_translucency": true,
-		"fish_caustics_gain": 1.32,
-		"fish_fill_gain": 1.18,
-		"back_lining": true,
-		"lining_brightness": 0.95,
-		"lining_vignette": 0.56,
-		"lighting_mode": 1,
-		"gallery_spill": 0.82,
+		"caustic_color": "f8fcf8",
+		"caustic_scale": 0.78,
+		"particle_density": 0.14,
+		"wetness": 0.72,
 	},
 	{
-		"id": "atlantis_tiffany_reef",
-		"name": "亚特兰蒂斯·蒂芙尼浅礁",
-		"tint": "22d8e2",
-		"deep_scatter": "0a74aa",
-		"visibility_m": 19.0,
+		"id": "clear_seawater",
+		"name": "清澈海水",
+		"summary": "真实过滤海水：浅水通透见底，6~28m 深缸自然吸收红光转为深邃海蓝（浅礁/巨藻/鲸鲨/鲨鱼通用）",
+		"tint": "2884b8",
+		"deep_scatter": "05204a",
+		"visibility_m": 17.5,
 		"strength": 0.88,
-		"scatter_fog": 0.22,
-		"red_absorption": 0.82,
-		"blue_clarity": 0.85,
-		"vertical_decay": 0.09,
-		"shaft_strength": 0.86,
-		"shaft_color": "dcfffc",
-		"shaft_decay": 0.13,
-		"light_tilt_x": 0.26,
-		"light_tilt_z": 0.14,
-		"caustics": 0.60,
-		"caustic_color": "ecfffb",
-		"caustic_scale": 0.60,
-		"wave_amp": 0.42,
-		"ripple": 0.36,
-		"reflection": 0.18,
-		"meniscus_strength": 0.78,
-		"surface_glow": 1.32,
-		"particle_density": 0.28,
-		"bubble_curtain": 0.38,
-		"current_speed": 1.1,
-		"fish_translucency": true,
-		"fish_caustics_gain": 1.30,
-		"fish_fill_gain": 1.32,
-		"back_lining": true,
-		"lining_brightness": 1.48,
-		"lining_vignette": 0.10,
-		"lighting_mode": 0,
-		"gallery_spill": 0.68,
-	},
-	{
-		"id": "okinawa_kuroshio",
-		"name": "冲绳黑潮·深邃蓝海",
-		"tint": "126ae4",
-		"deep_scatter": "052e8c",
-		"visibility_m": 16.0,
-		"strength": 0.96,
-		"scatter_fog": 0.34,
-		"red_absorption": 0.96,
-		"blue_clarity": 0.92,
-		"vertical_decay": 0.14,
-		"shaft_strength": 0.78,
-		"shaft_color": "88ceff",
-		"shaft_decay": 0.14,
-		"light_tilt_x": 0.18,
-		"light_tilt_z": 0.12,
-		"caustics": 0.60,
-		"caustic_color": "a4dcff",
-		"caustic_scale": 0.50,
-		"wave_amp": 0.50,
-		"ripple": 0.28,
-		"reflection": 0.16,
-		"meniscus_strength": 0.76,
-		"surface_glow": 1.24,
-		"particle_density": 0.36,
-		"bubble_curtain": 0.32,
-		"current_speed": 0.9,
-		"fish_translucency": true,
-		"fish_caustics_gain": 1.10,
-		"fish_fill_gain": 1.28,
-		"back_lining": true,
-		"lining_brightness": 0.68,
-		"lining_vignette": 0.72,
-		"lighting_mode": 1,
-		"gallery_spill": 0.72,
-	},
-	{
-		"id": "clear_stream",
-		"name": "自然清溪淡水",
-		"tint": "4ca68a",
-		"deep_scatter": "113a34",
-		"visibility_m": 11.5,
-		"strength": 0.74,
-		"scatter_fog": 0.10,
-		"red_absorption": 0.35,
-		"blue_clarity": 0.25,
+		"scatter_fog": 0.15,
+		"red_absorption": 0.90,
+		"blue_clarity": 0.88,
 		"vertical_decay": 0.18,
-		"shaft_strength": 0.46,
-		"shaft_color": "dff4ea",
-		"shaft_decay": 0.24,
-		"light_tilt_x": 0.28,
-		"light_tilt_z": 0.16,
-		"caustics": 0.60,
-		"caustic_color": "edf9ec",
-		"caustic_scale": 1.05,
-		"wave_amp": 0.30,
-		"ripple": 0.42,
-		"reflection": 0.14,
-		"meniscus_strength": 0.50,
-		"surface_glow": 1.05,
-		"particle_density": 0.26,
-		"bubble_curtain": 0.15,
-		"current_speed": 1.35,
-		"fish_translucency": true,
-		"fish_caustics_gain": 1.10,
-		"fish_fill_gain": 1.05,
-		"back_lining": false,
-		"gallery_spill": 0.0,
+		"shaft_strength": 0.62,
+		"shaft_color": "dcf4ff",
+		"shaft_decay": 0.16,
+		"caustics": 0.58,
+		"caustic_color": "ecfbff",
+		"caustic_scale": 0.72,
+		"particle_density": 0.22,
+		"wetness": 0.76,
 	},
 	{
-		"id": "amazon_blackwater",
-		"name": "亚马逊黑水茶缸",
-		"tint": "8c642e",
-		"deep_scatter": "241508",
-		"visibility_m": 6.8,
-		"strength": 0.90,
-		"scatter_fog": 0.34,
-		"red_absorption": 0.12,
-		"blue_clarity": 0.0,
-		"vertical_decay": 0.46,
-		"shaft_strength": 0.58,
-		"shaft_color": "f5d288",
-		"shaft_decay": 0.38,
-		"light_tilt_x": 0.30,
-		"light_tilt_z": 0.18,
-		"caustics": 0.14,
-		"caustic_color": "f5dc9e",
-		"caustic_scale": 0.88,
-		"wave_amp": 0.14,
-		"ripple": 0.18,
-		"reflection": 0.10,
-		"meniscus_strength": 0.35,
-		"surface_glow": 1.08,
-		"particle_density": 0.58,
-		"bubble_curtain": 0.0,
-		"current_speed": 0.65,
-		"fish_translucency": true,
-		"fish_caustics_gain": 0.80,
-		"fish_fill_gain": 0.95,
-		"back_lining": false,
-		"gallery_spill": 0.15,
+		"id": "tannin_blackwater",
+		"name": "单宁黑水",
+		"summary": "沉木与枯叶溶出真实植物单宁：强烈吸收蓝光，呈现温润琥珀茶色（亚马逊雨林缸）",
+		"tint": "8a5a26",
+		"deep_scatter": "1e1106",
+		"visibility_m": 6.2,
+		"strength": 0.86,
+		"scatter_fog": 0.28,
+		"red_absorption": 0.18,
+		"blue_clarity": 0.06,
+		"vertical_decay": 0.26,
+		"shaft_strength": 0.56,
+		"shaft_color": "f4cf8c",
+		"shaft_decay": 0.28,
+		"caustics": 0.36,
+		"caustic_color": "fce4b4",
+		"caustic_scale": 0.66,
+		"particle_density": 0.34,
+		"wetness": 0.78,
 	},
 	{
-		"id": "planted_aquascape",
-		"name": "绿意水草造景缸",
-		"tint": "3ea684",
-		"deep_scatter": "0d382c",
-		"visibility_m": 13.0,
-		"strength": 0.68,
-		"scatter_fog": 0.10,
-		"red_absorption": 0.30,
-		"blue_clarity": 0.30,
-		"vertical_decay": 0.14,
-		"shaft_strength": 0.58,
-		"shaft_color": "e6faea",
-		"shaft_decay": 0.18,
-		"light_tilt_x": 0.16,
-		"light_tilt_z": 0.10,
-		"caustics": 0.56,
-		"caustic_color": "f0fce8",
-		"caustic_scale": 1.15,
-		"wave_amp": 0.18,
-		"ripple": 0.26,
-		"reflection": 0.12,
-		"meniscus_strength": 0.48,
-		"surface_glow": 1.12,
-		"particle_density": 0.20,
-		"bubble_curtain": 0.20,
-		"current_speed": 0.90,
-		"fish_translucency": true,
-		"fish_caustics_gain": 1.15,
-		"fish_fill_gain": 1.08,
-		"back_lining": false,
-		"gallery_spill": 0.10,
+		"id": "light_river",
+		"name": "自然河水",
+		"summary": "含轻微矿物质与浮游生物的自然淡河水：柔和青褐能见度 7~8m（亚洲大河/温带淡水）",
+		"tint": "547862",
+		"deep_scatter": "14261c",
+		"visibility_m": 7.5,
+		"strength": 0.76,
+		"scatter_fog": 0.30,
+		"red_absorption": 0.48,
+		"blue_clarity": 0.24,
+		"vertical_decay": 0.22,
+		"shaft_strength": 0.44,
+		"shaft_color": "e6eedc",
+		"shaft_decay": 0.26,
+		"caustics": 0.42,
+		"caustic_color": "f0f6e6",
+		"caustic_scale": 0.72,
+		"particle_density": 0.36,
+		"wetness": 0.74,
 	},
 	{
 		"id": "murky_estuary",
-		"name": "浑浊河口/泥底",
-		"tint": "788644",
-		"deep_scatter": "161b0a",
-		"visibility_m": 3.8,
-		"strength": 0.92,
-		"scatter_fog": 0.85,
-		"red_absorption": 0.22,
-		"blue_clarity": 0.0,
-		"vertical_decay": 0.58,
-		"shaft_strength": 0.32,
-		"shaft_color": "dce2ac",
-		"shaft_decay": 0.50,
-		"light_tilt_x": 0.22,
-		"light_tilt_z": 0.12,
-		"caustics": 0.06,
-		"caustic_color": "d8ddb4",
-		"caustic_scale": 0.65,
-		"wave_amp": 0.24,
-		"ripple": 0.30,
-		"reflection": 0.08,
-		"meniscus_strength": 0.30,
-		"surface_glow": 1.02,
-		"particle_density": 0.85,
-		"bubble_curtain": 0.0,
-		"current_speed": 1.10,
-		"fish_translucency": true,
-		"fish_caustics_gain": 0.50,
-		"fish_fill_gain": 0.88,
-		"back_lining": false,
-		"gallery_spill": 0.0,
-	},
-	{
-		"id": "nocturnal_reef",
-		"name": "夜间蓝光珊瑚缸",
-		"tint": "142d6e",
-		"deep_scatter": "040a20",
-		"visibility_m": 10.5,
-		"strength": 0.90,
-		"scatter_fog": 0.32,
-		"red_absorption": 0.85,
-		"blue_clarity": 0.72,
-		"vertical_decay": 0.42,
-		"shaft_strength": 0.56,
-		"shaft_color": "5b88ff",
-		"shaft_decay": 0.24,
-		"light_tilt_x": 0.14,
-		"light_tilt_z": 0.10,
-		"caustics": 0.48,
-		"caustic_color": "78a8ff",
-		"caustic_scale": 0.92,
-		"wave_amp": 0.16,
-		"ripple": 0.22,
-		"reflection": 0.18,
-		"meniscus_strength": 0.50,
-		"surface_glow": 1.10,
-		"particle_density": 0.28,
-		"bubble_curtain": 0.22,
-		"current_speed": 0.75,
-		"fish_translucency": true,
-		"fish_caustics_gain": 1.05,
-		"fish_fill_gain": 1.12,
-		"back_lining": true,
-		"lining_brightness": 0.72,
-		"lining_vignette": 0.62,
-		"lighting_mode": 1,
-		"gallery_spill": 0.55,
+		"name": "浑浊河口",
+		"summary": "高悬浮泥沙与微藻河口水：低能见度与明显丁达尔浑浊散射（红树林/泥底潮汐）",
+		"tint": "627248",
+		"deep_scatter": "182012",
+		"visibility_m": 4.6,
+		"strength": 0.88,
+		"scatter_fog": 0.54,
+		"red_absorption": 0.36,
+		"blue_clarity": 0.10,
+		"vertical_decay": 0.30,
+		"shaft_strength": 0.42,
+		"shaft_color": "dcdcb6",
+		"shaft_decay": 0.34,
+		"caustics": 0.24,
+		"caustic_color": "e8e6c6",
+		"caustic_scale": 0.62,
+		"particle_density": 0.56,
 		"wetness": 0.80,
-		"glass_style": 2,
-		"glass_refraction": 0.62,
-		"glass_edge_tint": 0.70,
-		"edge_caustics": 0.88,
-	},
-	{
-		"id": "atlantis_skylight_bright",
-		"name": "迪拜·全亮水晶天窗",
-		"tint": "38ccff",
-		"deep_scatter": "127ed8",
-		"visibility_m": 25.0,
-		"strength": 0.86,
-		"scatter_fog": 0.14,
-		"red_absorption": 0.88,
-		"blue_clarity": 0.96,
-		"vertical_decay": 0.04,
-		"shaft_strength": 0.48,
-		"shaft_color": "ddf8ff",
-		"shaft_decay": 0.10,
-		"light_tilt_x": 0.14,
-		"light_tilt_z": 0.10,
-		"caustics": 0.56,
-		"caustic_color": "edfcff",
-		"caustic_scale": 0.82,
-		"wave_amp": 0.30,
-		"ripple": 0.28,
-		"reflection": 0.18,
-		"meniscus_strength": 0.72,
-		"surface_glow": 1.56,
-		"particle_density": 0.18,
-		"bubble_curtain": 0.22,
-		"current_speed": 0.95,
-		"fish_translucency": true,
-		"fish_caustics_gain": 1.15,
-		"fish_fill_gain": 0.96,
-		"back_lining": true,
-		"lining_brightness": 1.82,
-		"lining_vignette": 0.04,
-		"lighting_mode": 0,
-		"gallery_spill": 0.96,
-		"wetness": 0.76,
-		"glass_style": 2,
-		"glass_refraction": 0.58,
-		"glass_edge_tint": 0.64,
-		"edge_caustics": 0.95,
 	},
 ]
 
@@ -575,7 +250,7 @@ static func valid(value: Variant) -> bool:
 		return false
 	if not value.get("enabled") is bool or not valid_hex(value.get("tint")):
 		return false
-	for key in REQUIRED_V1_NUMERIC:
+	for key in REQUIRED_NUMERIC:
 		var n: Variant = value.get(key)
 		if not (n is float or n is int) or not is_finite(float(n)) or float(n) < LIMITS[key][0] or float(n) > LIMITS[key][1]:
 			return false
@@ -600,51 +275,34 @@ static func normalized(value: Dictionary = {}) -> Dictionary:
 		return result
 	for key in DEFAULT:
 		if value.has(key):
-			if key == "lighting_mode":
-				result[key] = clampi(int(round(float(value[key]))), 0, 2)
-			elif key == "glass_style":
+			if key == "glass_style":
 				result[key] = clampi(int(round(float(value[key]))), 0, 3)
 			elif key == "lining_coverage":
 				result[key] = clampi(int(round(float(value[key]))), 0, 1)
 			else:
 				result[key] = value[key]
 	if value.has("preset") and value["preset"] is String:
-		result["preset"] = value["preset"]
+		result["preset"] = str(value["preset"])
 	return result
 
 static func from_shell_interior(interior: Dictionary) -> Dictionary:
 	if interior.has("water") and valid(interior["water"]):
 		return normalized(interior["water"])
-	var cfg := DEFAULT.duplicate(true)
-	var tint_key: String = str(interior.get("tint", "neutral"))
-	if tint_key == "warm":
-		cfg["tint"] = "3c8e9c"
-		cfg["deep_scatter"] = "0c2e40"
-		cfg["shaft_color"] = "dceee6"
-		cfg["caustic_color"] = "eceee0"
-	elif tint_key == "cool":
-		cfg["tint"] = "2274a6"
-		cfg["deep_scatter"] = "061a34"
-		cfg["shaft_color"] = "9ad0ea"
-		cfg["caustic_color"] = "b8e2f0"
-	else:
-		cfg["tint"] = "3588a0"
-		cfg["deep_scatter"] = "0b2a42"
-		cfg["shaft_color"] = "c4e4ea"
-		cfg["caustic_color"] = "e2f2ee"
-	var brightness := float(interior.get("brightness", 1.0))
-	cfg["shaft_strength"] = clampf(0.28 + brightness * 0.14, 0.14, 0.54)
-	cfg["caustics"] = clampf(0.32 + brightness * 0.16, 0.12, 0.56)
-	return cfg
+	return preset(1) # Default clear_seawater
 
 static func preset(index: int) -> Dictionary:
+	return apply_preset_to(DEFAULT, index)
+
+## Applies ONLY pure physical water-medium properties from PRESETS[index],
+## preserving the tank's water level, glass material, backdrop, and surface agitation!
+static func apply_preset_to(base_cfg: Dictionary, index: int) -> Dictionary:
 	var idx := clampi(index, 0, PRESETS.size() - 1)
-	var result := DEFAULT.duplicate(true)
+	var result := normalized(base_cfg) if not base_cfg.is_empty() else DEFAULT.duplicate(true)
 	var row: Dictionary = PRESETS[idx]
 	for key in row:
 		if key == "id":
 			result["preset"] = row["id"]
-		elif key != "name":
+		elif key != "name" and key != "summary":
 			result[key] = row[key]
 	return result
 
@@ -654,12 +312,30 @@ static func preset_index_by_id(id: String) -> int:
 			return i
 	return -1
 
+static func lining_style_patch(style_id: String) -> Dictionary:
+	for ls in LINING_STYLE_PRESETS:
+		if str(ls.id) == style_id:
+			var out: Dictionary = {"back_lining": true, "lining_custom_color": bool(ls.lining_custom_color)}
+			for ck in ["lining_top_color", "lining_bottom_color", "lining_brightness", "lining_vignette"]:
+				if ls.has(ck):
+					out[ck] = ls[ck]
+			return out
+	return {}
+
 static func extinction_vector(red_absorption: float, blue_clarity: float = 0.35, tint_val: Variant = null) -> Vector3:
 	var r := clampf(red_absorption, 0.0, 1.0)
 	var bc := clampf(blue_clarity, 0.0, 1.0)
 	var base_b := lerpf(1.15, 0.48, r)
 	var ext_b := lerpf(base_b, 0.10, bc)
 	var ext_g := lerpf(lerpf(0.88, 1.12, r), 0.92, bc * 0.65)
+	if tint_val != null:
+		var ct := as_color(tint_val, Color("2884b8"))
+		# Respect physical green-vs-blue transmission balance across the full ocean spectrum:
+		# Okinawa aqua-teal (high g/b) keeps green transmissive, while royal cobalt (low g/b) absorbs green for pure sapphire blue!
+		var gb := clampf(ct.g / maxf(ct.b, 0.08), 0.18, 1.05)
+		var g_shift := clampf((0.72 - gb) / 0.48, -0.75, 1.15)
+		ext_g = clampf(ext_g * (1.0 + g_shift * 0.68), 0.36, 2.10)
+		ext_b = clampf(ext_b * lerpf(1.0, 0.68, clampf(g_shift, 0.0, 1.0)), 0.07, 1.40)
 	var ocean_ext := Vector3(
 		lerpf(1.45, 3.65, r),
 		ext_g,
@@ -669,7 +345,7 @@ static func extinction_vector(red_absorption: float, blue_clarity: float = 0.35,
 		return ocean_ext
 	# Derive true physical Beer-Lambert chromatic extinction (-log(tint)) for warm/tea/emerald/custom tints
 	# while preserving calibrated ocean-blue curves for marine presets!
-	var c := as_color(tint_val, Color("2f829c"))
+	var c := as_color(tint_val, Color("2884b8"))
 	var warm_or_green := clampf((maxf(c.r, c.g * 0.92) - c.b) * 3.5 + 0.35, 0.0, 1.0)
 	if warm_or_green <= 0.005:
 		return ocean_ext

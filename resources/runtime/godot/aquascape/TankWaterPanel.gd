@@ -16,8 +16,6 @@ var clarity_buttons: Array[Button] = []
 var glass_buttons: Array[Button] = []
 var lining_coverage_buttons: Array[Button] = []
 var lining_style_buttons: Array[Button] = []
-var lighting_buttons: Array[Button] = []
-var preset_picker: OptionButton
 var enabled_box: CheckBox
 var translucency_box: CheckBox
 var back_lining_box: CheckBox
@@ -33,8 +31,8 @@ var syncing := false
 const SLIDER_META := {
 	"water_level": {"caption": "缸内水位高度", "step": 0.01, "fmt": "pct"},
 	"visibility_m": {"caption": "能见度（米）", "step": 0.5, "fmt": "m"},
-	"strength": {"caption": "水体清澈蓝染（吸收）", "step": 0.01, "fmt": "pct"},
-	"scatter_fog": {"caption": "水中散射雾感", "step": 0.01, "fmt": "pct"},
+	"strength": {"caption": "水体吸光强度（深水变蓝）", "step": 0.01, "fmt": "pct"},
+	"scatter_fog": {"caption": "水中悬浮雾感", "step": 0.01, "fmt": "pct"},
 	"red_absorption": {"caption": "红光衰减深度", "step": 0.01, "fmt": "pct"},
 	"blue_clarity": {"caption": "蓝光通透度", "step": 0.01, "fmt": "pct"},
 	"vertical_decay": {"caption": "纵深变暗速率", "step": 0.01, "fmt": "f2"},
@@ -44,13 +42,12 @@ const SLIDER_META := {
 	"light_tilt_z": {"caption": "顶光倾角 Z", "step": 0.02, "fmt": "signed"},
 	"caustics": {"caption": "焦散光纹强度", "step": 0.01, "fmt": "pct"},
 	"caustic_scale": {"caption": "焦散纹路疏密", "step": 0.02, "fmt": "x"},
-	"surface_glow": {"caption": "天窗水面亮度", "step": 0.02, "fmt": "x"},
+	"surface_glow": {"caption": "表层天光散射（上水层通透亮感）", "step": 0.02, "fmt": "x"},
 	"wave_amp": {"caption": "水面波浪高度", "step": 0.01, "fmt": "pct"},
 	"ripple": {"caption": "细微波纹", "step": 0.01, "fmt": "pct"},
 	"reflection": {"caption": "水面/玻璃反光", "step": 0.01, "fmt": "pct"},
 	"meniscus_strength": {"caption": "水线弯月面", "step": 0.01, "fmt": "pct"},
 	"particle_density": {"caption": "悬浮微粒密度", "step": 0.01, "fmt": "pct"},
-	"bubble_curtain": {"caption": "微气泡幕墙", "step": 0.01, "fmt": "pct"},
 	"current_speed": {"caption": "水流波动速度", "step": 0.05, "fmt": "x"},
 	"fish_caustics_gain": {"caption": "鱼身焦散强度", "step": 0.02, "fmt": "pct"},
 	"fish_fill_gain": {"caption": "鱼体水下补光", "step": 0.02, "fmt": "pct"},
@@ -98,26 +95,14 @@ func _ready() -> void:
 		hint.add_theme_font_size_override("font_size", 13)
 		list.add_child(hint)
 
-	# --- 水体预设（仅保留按钮网格；保留隐藏 preset_picker 以兼容旧测试/API） ---
+	# --- 真实物理水质预设（5 种：仅调水质吸收与浑浊，不覆盖灯光/背板/玻璃） ---
 	var preset_heading := Label.new()
-	preset_heading.text = "二、水体效果（%d 套预设）" % Profile.PRESETS.size() if embedded else "生态水体预设（%d 套）" % Profile.PRESETS.size()
+	preset_heading.text = "二、真实水质（%d 种物理水体）" % Profile.PRESETS.size() if embedded else "真实物理水质（%d 种）" % Profile.PRESETS.size()
 	preset_heading.add_theme_font_size_override("font_size", 14)
 	list.add_child(preset_heading)
 
-	preset_picker = OptionButton.new()
-	preset_picker.focus_mode = Control.FOCUS_NONE
-	for p in Profile.PRESETS:
-		preset_picker.add_item(p.name)
-	preset_picker.item_selected.connect(func(i: int):
-		if not syncing:
-			current_preset_index = i
-			_highlight_preset_buttons(i)
-			preset_selected.emit(i))
-	preset_picker.hide()
-	list.add_child(preset_picker)
-
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 5)
 	list.add_child(grid)
@@ -126,7 +111,7 @@ func _ready() -> void:
 		var p: Dictionary = Profile.PRESETS[i]
 		var btn := Button.new()
 		btn.text = p.name
-		btn.tooltip_text = p.name
+		btn.tooltip_text = str(p.get("summary", p.name))
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		btn.clip_text = true
 		btn.toggle_mode = true
@@ -136,7 +121,6 @@ func _ready() -> void:
 		btn.pressed.connect(func():
 			if not syncing:
 				current_preset_index = i
-				preset_picker.select(i)
 				_highlight_preset_buttons(i)
 				preset_selected.emit(i))
 		grid.add_child(btn)
@@ -171,34 +155,6 @@ func _ready() -> void:
 			interaction_ended.emit())
 		surf_row.add_child(sbtn)
 		surface_buttons.append(sbtn)
-
-	# --- 顶部灯型 3 档（仅在无独立多灯面板的成品缸弹窗中展示，避免与上方自定义灯光重复） ---
-	lighting_buttons.clear()
-	if not embedded:
-		var light_heading := Label.new()
-		light_heading.text = "顶部灯型（%d 种）" % Profile.LIGHTING_MODES.size()
-		light_heading.add_theme_font_size_override("font_size", 13)
-		list.add_child(light_heading)
-
-		var light_row := HBoxContainer.new()
-		light_row.add_theme_constant_override("separation", 4)
-		list.add_child(light_row)
-		for i in Profile.LIGHTING_MODES.size():
-			var lm: Dictionary = Profile.LIGHTING_MODES[i]
-			var lbtn := Button.new()
-			lbtn.text = lm.name
-			lbtn.tooltip_text = lm.label
-			lbtn.toggle_mode = true
-			lbtn.focus_mode = Control.FOCUS_NONE
-			lbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			lbtn.add_theme_font_size_override("font_size", 12)
-			lbtn.pressed.connect(func():
-				if syncing:
-					return
-				_highlight_lighting_buttons(int(lm.mode))
-				changed.emit("lighting_mode", int(lm.mode)))
-			light_row.add_child(lbtn)
-			lighting_buttons.append(lbtn)
 
 	# --- 核心开关：水体启用 + 鱼体半透明 + 深海背板（紧凑一排，零重复） ---
 	var toggles := HBoxContainer.new()
@@ -273,9 +229,9 @@ func _ready() -> void:
 		clarity_row.add_child(cbtn)
 		clarity_buttons.append(cbtn)
 
-	# --- 单面镜背板包覆（3 档：无背板 / 仅后背板 / 三面包覆） ---
+	# --- 单面镜背板包覆与背景板色（独立于水质） ---
 	var cov_heading := Label.new()
-	cov_heading.text = "单面镜背板（%d 档）" % Profile.LINING_COVERAGES.size()
+	cov_heading.text = "单面镜背板（%d 档 · 决定背景色调）" % Profile.LINING_COVERAGES.size()
 	cov_heading.add_theme_font_size_override("font_size", 13)
 	list.add_child(cov_heading)
 
@@ -302,6 +258,37 @@ func _ready() -> void:
 			interaction_ended.emit())
 		cov_row.add_child(lbtn)
 		lining_coverage_buttons.append(lbtn)
+
+	var lstyle_grid := GridContainer.new()
+	lstyle_grid.columns = 3
+	lstyle_grid.add_theme_constant_override("h_separation", 4)
+	lstyle_grid.add_theme_constant_override("v_separation", 4)
+	list.add_child(lstyle_grid)
+	lining_style_buttons.clear()
+	for i in Profile.LINING_STYLE_PRESETS.size():
+		var ls: Dictionary = Profile.LINING_STYLE_PRESETS[i]
+		var sbtn := Button.new()
+		sbtn.text = ls.name
+		sbtn.tooltip_text = ls.label
+		sbtn.toggle_mode = true
+		sbtn.focus_mode = Control.FOCUS_NONE
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sbtn.add_theme_font_size_override("font_size", 11)
+		sbtn.pressed.connect(func():
+			if syncing:
+				return
+			_highlight_lining_style_buttons(i)
+			interaction_started.emit()
+			var use_custom := bool(ls.lining_custom_color)
+			if use_custom:
+				changed.emit("back_lining", true)
+			changed.emit("lining_custom_color", use_custom)
+			for ck in ["lining_top_color", "lining_bottom_color", "lining_brightness", "lining_vignette"]:
+				if ls.has(ck):
+					changed.emit(ck, ls[ck])
+			interaction_ended.emit())
+		lstyle_grid.add_child(sbtn)
+		lining_style_buttons.append(sbtn)
 
 	# --- 缸壁玻璃材质（4 档一键切换：超白无色 / 标准水族 / 厚亚克力 / 极简通透） ---
 	var glass_heading := Label.new()
@@ -335,8 +322,8 @@ func _ready() -> void:
 		glass_row.add_child(gbtn)
 		glass_buttons.append(gbtn)
 
-	# --- 高频滑条（水位高度、吸收蓝染、散射雾感与水下浸润独立可调） ---
-	for key in ["water_level", "visibility_m", "strength", "scatter_fog", "wetness", "shaft_strength", "caustics"]:
+	# --- 高频滑条（水位高度、能见度、吸光、雾感、表层天光、丁达尔光柱、焦散与浸润独立可调） ---
+	for key in ["water_level", "visibility_m", "strength", "scatter_fog", "surface_glow", "shaft_strength", "caustics", "wetness"]:
 		_add_slider(list, key)
 
 	# --- 折叠区：水体高级微调（仅纯水体光学，不与上方灯光重复） ---
@@ -370,14 +357,11 @@ func _ready() -> void:
 	_add_slider(advanced_box, "shaft_decay")
 	_add_color_row(advanced_box, "caustic_color", "焦散光色")
 	_add_slider(advanced_box, "caustic_scale")
-	if not embedded:
-		_add_slider(advanced_box, "light_tilt_x")
-		_add_slider(advanced_box, "light_tilt_z")
+	_add_slider(advanced_box, "light_tilt_x")
+	_add_slider(advanced_box, "light_tilt_z")
 
 	# 3. 水面与水流微粒
 	_add_group_header(advanced_box, "水面与水流微粒")
-	if not embedded:
-		_add_slider(advanced_box, "surface_glow")
 	_add_slider(advanced_box, "wave_amp")
 	_add_slider(advanced_box, "ripple")
 	_add_slider(advanced_box, "reflection")
@@ -387,38 +371,9 @@ func _ready() -> void:
 	_add_slider(advanced_box, "edge_caustics")
 	_add_slider(advanced_box, "current_speed")
 	_add_slider(advanced_box, "particle_density")
-	_add_slider(advanced_box, "bubble_curtain")
 
 	# 4. 背板、外溢光与鱼体光学
-	_add_group_header(advanced_box, "背板与鱼体光学")
-	var lstyle_row := HBoxContainer.new()
-	lstyle_row.add_theme_constant_override("separation", 4)
-	advanced_box.add_child(lstyle_row)
-	lining_style_buttons.clear()
-	for i in Profile.LINING_STYLE_PRESETS.size():
-		var ls: Dictionary = Profile.LINING_STYLE_PRESETS[i]
-		var sbtn := Button.new()
-		sbtn.text = ls.name
-		sbtn.tooltip_text = ls.label
-		sbtn.toggle_mode = true
-		sbtn.focus_mode = Control.FOCUS_NONE
-		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sbtn.add_theme_font_size_override("font_size", 11)
-		sbtn.pressed.connect(func():
-			if syncing:
-				return
-			_highlight_lining_style_buttons(i)
-			interaction_started.emit()
-			var use_custom := bool(ls.lining_custom_color)
-			if use_custom:
-				changed.emit("back_lining", true)
-			changed.emit("lining_custom_color", use_custom)
-			for ck in ["lining_top_color", "lining_bottom_color", "lining_brightness", "lining_vignette"]:
-				if ls.has(ck):
-					changed.emit(ck, ls[ck])
-			interaction_ended.emit())
-		lstyle_row.add_child(sbtn)
-		lining_style_buttons.append(sbtn)
+	_add_group_header(advanced_box, "背板微调与鱼体光学")
 
 	lining_custom_box = CheckBox.new()
 	lining_custom_box.text = "背板使用独立自定义配色"
@@ -574,10 +529,6 @@ func _match_lining_style(cfg: Dictionary) -> int:
 			return i
 	return -1
 
-func _highlight_lighting_buttons(active_mode: int) -> void:
-	for i in lighting_buttons.size():
-		lighting_buttons[i].set_pressed_no_signal(i == active_mode)
-
 func _match_clarity_preset(cfg: Dictionary) -> int:
 	var best := -1
 	var best_err := 0.24
@@ -633,7 +584,6 @@ func bind(config: Dictionary, tank_name: String = "") -> void:
 	var matched := _match_preset(cfg)
 	if matched >= 0:
 		current_preset_index = matched
-		preset_picker.select(matched)
 		_highlight_preset_buttons(matched)
 	else:
 		_highlight_preset_buttons(-1)
@@ -642,5 +592,4 @@ func bind(config: Dictionary, tank_name: String = "") -> void:
 	_highlight_glass_buttons(clampi(int(round(float(cfg.get("glass_style", 1)))), 0, 3))
 	_highlight_lining_coverage_buttons(_match_lining_coverage(cfg))
 	_highlight_lining_style_buttons(_match_lining_style(cfg))
-	_highlight_lighting_buttons(clampi(int(round(float(cfg.get("lighting_mode", 0)))), 0, 2))
 	syncing = false

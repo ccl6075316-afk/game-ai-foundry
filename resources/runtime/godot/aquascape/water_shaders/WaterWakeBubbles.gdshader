@@ -76,9 +76,9 @@ void vertex() {
 
 			float diam = max(base_diam * (0.78 + 0.42 * life), dist * 0.0028);
 			float fade = smoothstep(0.0, 0.08, life) * (1.0 - smoothstep(0.72, 1.0, life)) * surf_fade * smoothstep(0.20, 0.65, dist);
-			vec3 ambient_col = light_tint * clamp(0.18 + light_gain * 0.36, 0.06, 0.70);
+			vec3 ambient_col = light_tint * clamp(light_gain * 0.46, 0.0, 0.70);
 
-			v_alpha = clamp(fade * wake_alpha * clamp(0.35 + light_gain * 0.72, 0.16, 1.2), 0.0, 0.92);
+			v_alpha = clamp(fade * wake_alpha * clamp(light_gain * 1.08, 0.0, 1.2), 0.0, 0.92);
 			v_tint = vec3(0.86, 0.97, 1.0) * (ambient_col + direct_rgb * 0.55);
 			v_direct_light = direct_rgb;
 			v_view_depth = dist;

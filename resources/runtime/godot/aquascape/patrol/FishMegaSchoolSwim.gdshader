@@ -30,6 +30,8 @@ uniform vec3 top_water_light : source_color = vec3(0.70, 0.90, 0.98);
 uniform vec3 side_water_ambient : source_color = vec3(0.08, 0.28, 0.50);
 uniform vec3 caustic_color : source_color = vec3(0.76, 0.94, 1.0);
 uniform float caustic_strength = 0.62;
+uniform float light_gain = 1.0;
+uniform float ambient_base_gain = 1.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -88,23 +90,31 @@ void fragment() {
 		NORMAL_MAP_DEPTH = normal_depth;
 	}
 
+	vec3 n_w = normalize(v_world_normal);
+	if (!FRONT_FACING) {
+		n_w = -n_w;
+	}
 	float depth_m = max(0.0, waterline - v_world_pos.y);
 	float col_h = max(1.0, waterline - sand_y);
 	float depth_t = clamp(depth_m / col_h, 0.0, 1.0);
-	float top_facing = clamp(v_world_normal.y * 0.5 + 0.5, 0.0, 1.0);
+	float top_facing = clamp(n_w.y * 0.5 + 0.5, 0.0, 1.0);
 
 	// Overhead caustic shimmer + silver lateral glint when fish bank in sunbeams
-	float caust = fast_caustic(v_world_pos.xz, clock) * caustic_strength * (1.0 - depth_t * 0.62) * smoothstep(0.25, 0.95, top_facing);
+	float caust = fast_caustic(v_world_pos.xz, clock) * caustic_strength * (1.0 - depth_t * 0.62) * smoothstep(0.20, 0.92, top_facing);
 	vec3 view_w = normalize(CAMERA_POSITION_WORLD - v_world_pos);
-	float ndv = clamp(abs(dot(normalize(v_world_normal), view_w)), 0.0, 1.0);
-	float flank_flash = pow(1.0 - ndv, 2.4) * (0.45 + 0.55 * top_facing) * silver_flash_gain * (1.0 + v_shimmer * 0.85);
+	float ndv = clamp(abs(dot(n_w, view_w)), 0.0, 1.0);
+	float flank_flash = pow(1.0 - ndv, 2.3) * (0.45 + 0.55 * top_facing) * silver_flash_gain * (0.60 + v_shimmer * 0.65);
 
+	// True PBR fish skin without duplicate water absorption (exact camera-distance Beer-Lambert runs in the water volume pass!)
 	ALBEDO = base_col;
-	ROUGHNESS = clamp(rough, 0.18, 0.92);
-	METALLIC = clamp(metal, 0.0, 0.65);
+	ROUGHNESS = clamp(rough, 0.22, 0.92);
+	METALLIC = clamp(metal, 0.0, 0.55);
 	SPECULAR = wet_specular;
-	AO = ao;
+	AO = ao * clamp(ambient_base_gain, 0.0, 1.0);
+	AO_LIGHT_AFFECT = 0.0;
 
-	vec3 hemi_fill = mix(side_water_ambient, top_water_light, top_facing * 0.68) * (0.28 + 0.20 * (1.0 - depth_t));
-	EMISSION = base_col * hemi_fill + caustic_color * (caust * 0.36 + flank_flash * 0.42);
+	// Neutral aquatic bounce + metallic flank flash (strictly 0 when tank lights are off; zero artificial blue stain near glass!)
+	vec3 neutral_fill = mix(vec3(0.28, 0.32, 0.36), vec3(0.56, 0.60, 0.62), top_facing * 0.72) * (0.42 + 0.34 * (1.0 - depth_t)) * mix(0.72, 1.0, clamp(ambient_base_gain, 0.0, 1.0));
+	vec3 top_rim = mix(vec3(0.80), top_water_light, 0.30) * (0.16 + 0.22 * (1.0 - depth_t)) * (0.38 + 0.62 * top_facing);
+	EMISSION = (base_col * (neutral_fill + top_rim) + mix(vec3(0.95), caustic_color, 0.35) * (caust * 0.30 + flank_flash * 0.58)) * clamp(light_gain, 0.0, 1.8);
 }

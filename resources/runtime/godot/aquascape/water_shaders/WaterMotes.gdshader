@@ -54,7 +54,10 @@ void fragment() {
 	if (r >= 1.0) {
 		discard;
 	}
-	float soft = pow(clamp(1.0 - r, 0.0, 1.0), 2.1);
+	// Crisp illuminated pinpoint plankton/dust core with delicate halo (no puffy haze blobs)
+	float halo = pow(clamp(1.0 - r, 0.0, 1.0), 3.0);
+	float core = smoothstep(0.42, 0.0, r) * 0.65;
+	float soft = clamp(halo + core, 0.0, 1.25);
 	ALBEDO = mote_color * soft * v_alpha;
-	ALPHA = soft * v_alpha;
+	ALPHA = clamp(soft * v_alpha, 0.0, 1.0);
 }

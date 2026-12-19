@@ -101,7 +101,8 @@ static func sync_tank_water(
 	tank_origin_world: Vector3 = Vector3.ZERO,
 	tank_half_xz: Vector2 = Vector2(3.0, 1.5),
 	sand_bounce_color: Color = Color("d8d0b8"),
-	light_gain: float = 1.0
+	light_gain: float = 1.0,
+	base_light_on: bool = true
 ) -> void:
 	if records.is_empty():
 		return
@@ -111,7 +112,7 @@ static func sync_tank_water(
 		apply_records(records, false)
 		return
 	var trans_on := bool(cfg.get("fish_translucency", true))
-	var lg := clampf(0.03 + maxf(light_gain, 0.0) * 0.97, 0.03, 2.2)
+	var lg := clampf(0.03 + maxf(light_gain, 0.0) * 0.97, 0.03, 2.2) if base_light_on else clampf(maxf(light_gain, 0.0), 0.0, 2.2)
 	var tint := WaterProfile.as_color(cfg.get("tint", WaterProfile.DEFAULT.tint), Color("2f829c"))
 	var deep := WaterProfile.as_color(cfg.get("deep_scatter", WaterProfile.DEFAULT.deep_scatter), Color("0b2a42"))
 	var shaft := WaterProfile.as_color(cfg.get("shaft_color", WaterProfile.DEFAULT.shaft_color), Color("c4e4ea"))
@@ -123,7 +124,7 @@ static func sync_tank_water(
 	var side_amb := deep.lerp(tint, lerpf(0.35, 0.72, clarity)) * lerpf(0.55, 1.0, clampf(strength + 0.25, 0.0, 1.0)) * lg
 	var caustics_total := clampf(float(cfg.get("caustics", 0.44)) * float(cfg.get("fish_caustics_gain", 1.0)) * clampf(light_gain, 0.0, 2.0), 0.0, 2.0)
 	var fill_gain := clampf(float(cfg.get("fish_fill_gain", 1.0)), 0.5, 1.8)
-	var refl := clampf((0.72 + float(cfg.get("reflection", 0.12)) * 1.1) * fill_gain * lg, 0.06, 2.4)
+	var refl := clampf((0.72 + float(cfg.get("reflection", 0.12)) * 1.1) * fill_gain * lg, 0.06 if base_light_on else 0.0, 2.4)
 	var tilt := Vector3(float(cfg.get("light_tilt_x", 0.24)), 1.0, float(cfg.get("light_tilt_z", 0.14)))
 	var ext_vec := WaterProfile.extinction_vector(
 		float(cfg.get("red_absorption", WaterProfile.DEFAULT.red_absorption)),
@@ -132,7 +133,7 @@ static func sync_tank_water(
 	)
 	var scatter_fog := clampf(float(cfg.get("scatter_fog", WaterProfile.DEFAULT.scatter_fog)), 0.0, 1.0)
 	var v_decay := clampf(float(cfg.get("vertical_decay", WaterProfile.DEFAULT.vertical_decay)), 0.0, 0.8)
-	var surf_glow := clampf(float(cfg.get("surface_glow", 1.0)) * lg, 0.03, 2.4)
+	var surf_glow := clampf(float(cfg.get("surface_glow", 1.0)) * lg, 0.03 if base_light_on else 0.0, 2.4)
 
 	var params := {
 		"tank_origin_world": tank_origin_world,
@@ -147,6 +148,7 @@ static func sync_tank_water(
 		"caustic_color": caustic_col,
 		"caustic_strength": caustics_total,
 		"reflection_strength": refl,
+		"ambient_base_gain": 1.0 if base_light_on else 0.0,
 		"water_extinction": ext_vec,
 		"water_visibility_m": maxf(vis, 0.5),
 		"water_strength": maxf(strength, 0.0),

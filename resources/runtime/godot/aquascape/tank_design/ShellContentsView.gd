@@ -17,6 +17,7 @@ const PropOptics = preload("ShellPropOptics.gd")
 const WaterProfile = preload("../TankWaterProfile.gd")
 const WaterParticles = preload("../TankWaterParticles.gd")
 const LINING_SHADER = preload("../TankLiningBackdrop.gdshader")
+const LightingRig = preload("ShellLightingRig.gd")
 const LightingViewScript = preload("ShellLightingView.gd")
 const BubbleViewScript = preload("ShellBubbleView.gd")
 const BubbleRig = preload("ShellBubbleRig.gd")
@@ -80,6 +81,9 @@ func _ready() -> void:
 		if not occupied & (1 << bit):
 			light_layer = 1 << bit
 			break
+	if light_layer == 0:
+		var fallback_bit := 1 + (get_tree().get_nodes_in_group("shell_lamp_receivers").size() % 19)
+		light_layer = 1 << fallback_bit
 	add_to_group("shell_lamp_receivers")
 	var parent_mesh := get_parent() as MeshInstance3D
 	parent_mesh.layers = light_layer | 1
@@ -108,7 +112,7 @@ func set_selected_bubble(index: int, show_gizmos: bool = true) -> void:
 		bubble_view.editing = editing
 		bubble_view.set_selected_bubble(index, show_gizmos)
 
-func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: float, wl: float, illum: Dictionary, packed_lights: Dictionary = {}) -> void:
+func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: float, wl: float, illum: Dictionary, packed_lights: Dictionary = {}, base_light_on: bool = true) -> void:
 	var route_dict: Dictionary = bed.get("passage", {})
 	var want: bool = bool(water_config.get("enabled", true)) and bool(water_config.get("back_lining", false)) and str(data.design.get("kind", "")) == "rect" and route_dict.is_empty()
 	if not want:
@@ -174,10 +178,11 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 		lining_key = geom_key
 
 	lining_root.visible = true
-	var glow := clampf(float(water_config.get("surface_glow", 1.0)), 0.4, 1.8)
-	var g_t := clampf((glow - 0.4) / 1.4, 0.0, 1.0)
+	var glow := clampf(float(water_config.get("surface_glow", 1.0)), 0.0, 2.0)
+	var g_t := clampf(glow / 2.0, 0.0, 1.0)
 	var eff_gain := float(illum.gain)
-	var l_bright := clampf(float(water_config.get("lining_brightness", 1.0)) * clampf(0.015 + eff_gain * 0.985, 0.015, 2.8), 0.01, 3.2)
+	var l_gain := clampf(0.015 + eff_gain * 0.985, 0.015, 2.8) if base_light_on else clampf(eff_gain, 0.0, 2.8)
+	var l_bright := clampf(float(water_config.get("lining_brightness", 1.0)) * l_gain, 0.01 if base_light_on else 0.0, 3.2)
 	var l_vig := clampf(float(water_config.get("lining_vignette", 0.35)), 0.0, 1.0)
 	var upper: Color
 	var mid: Color
@@ -216,14 +221,16 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 		lining_mat.set_shader_parameter("custom_light_col", packed_lights.col)
 		lining_mat.set_shader_parameter("custom_light_cone", packed_lights.cone)
 
-func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float, bed_y: float, has_custom_lights: bool = false) -> void:
+func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float, bed_y: float, has_custom_lights: bool = false, base_light_on: bool = true) -> void:
 	_water_surface_mats.clear()
 	_glass_mats.clear()
 	var parent_mesh := get_parent() as MeshInstance3D
 	if parent_mesh == null or parent_mesh.mesh == null:
 		return
-	var gain_mul := lerpf(0.06, 0.56, clampf(eff_gain * 0.45, 0.0, 1.0)) if has_custom_lights else clampf(0.03 + eff_gain * 0.97, 0.03, 2.2)
-	var ceil_bright := clampf(surf_glow * gain_mul, 0.03, 2.2)
+	var floor_c := 0.06 if base_light_on else 0.0
+	var floor_l := 0.03 if base_light_on else 0.0
+	var gain_mul := lerpf(floor_c, 0.56, clampf(eff_gain * 0.45, 0.0, 1.0)) if has_custom_lights else clampf(floor_l + eff_gain * (1.0 - floor_l), floor_l, 2.2)
+	var ceil_bright := clampf(surf_glow * gain_mul, 0.03 if base_light_on else 0.0, 2.2)
 	var finished_cls := preload("FinishedShell.gd")
 	for s in parent_mesh.mesh.get_surface_count():
 		var sm := parent_mesh.mesh.surface_get_material(s) as ShaderMaterial
@@ -237,7 +244,7 @@ func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float,
 			else:
 				_glass_mats.append(sm)
 		elif sm.shader == finished_cls.SUBSTRATE_WET_SHADER:
-			finished_cls.apply_substrate_water_params(sm, water_config, wl)
+			finished_cls.apply_substrate_water_params(sm, water_config, wl, eff_gain, 1.0 if base_light_on else 0.0)
 
 func _update_surface_ripples() -> void:
 	if is_instance_valid(bubble_view):
@@ -273,9 +280,11 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 	water_config = WaterProfile.from_shell_interior(bed)
 	water_speed = clampf(float(water_config.get("current_speed", 1.0)), 0.2, 2.5)
 	tank_wave_amp_cache = WaterProfile.wave_amp_meters(water_config, wl, height)
-	var surf_glow := clampf(float(water_config.get("surface_glow", 1.0)), 0.4, 1.8)
+	var surf_glow := clampf(float(water_config.get("surface_glow", 1.0)), 0.0, 2.0)
 
 	# 1. Lighting sub-view (default skylight or 0..6 custom lamps + spill)
+	var base_light_on := LightingRig.base_light_enabled(bed)
+	var amb_gain := 1.0 if base_light_on else 0.0
 	var illum: Dictionary = lighting_view.sync(bed, water_config, box, height, editing)
 	var eff_gain := float(illum.gain)
 
@@ -284,17 +293,19 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 	reconcile(swimmers, bed.get("fish", []), true)
 	for entry in props:
 		entry.root.transform = Interior.prop_pose(entry.item, box, path, bed, height, entry.bounds)
-		if entry.get("rooted", false):
+		if entry.get("rooted", false) or bool(entry.item.get("algae", false)):
 			for mesh: MeshInstance3D in entry.root.find_children("*", "MeshInstance3D", true, false):
-				mesh.set_instance_shader_parameter("current_speed", water_speed)
+				if entry.get("rooted", false):
+					mesh.set_instance_shader_parameter("current_speed", water_speed)
+				mesh.set_instance_shader_parameter("ambient_base_gain", amb_gain)
 		if entry.has("optics"):
-			PropOptics.sync_tank_water(entry.optics, water_config, wl, sand_y, tank_wave_amp_cache, water_clock, global_position if is_inside_tree() else Vector3.ZERO, eff_gain)
+			PropOptics.sync_tank_water(entry.optics, water_config, wl, sand_y, tank_wave_amp_cache, water_clock, global_position if is_inside_tree() else Vector3.ZERO, eff_gain, base_light_on)
 	_rebuild_prop_occluders()
 
 	# 3. Ocean back-lining & shell water ceiling / optical glass / wettable substrate materials
 	var packed_lights: Dictionary = lighting_view.pack_shader_lights(bed, box, height, eff_gain)
-	_sync_back_lining(data, bed, box, height, wl, illum, packed_lights)
-	_sync_water_surface_materials(surf_glow, eff_gain, wl, sand_y, bool(illum.has_custom))
+	_sync_back_lining(data, bed, box, height, wl, illum, packed_lights, base_light_on)
+	_sync_water_surface_materials(surf_glow, eff_gain, wl, sand_y, bool(illum.has_custom), base_light_on)
 
 	# 4. GPU water particles & Mie-lit bubbles + physical bubble hardware & surface ripples
 	var raw_bubbles: Array = bed.get("bubbles", [])
@@ -324,11 +335,12 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 		entry.center = Vector3(p.x, clampf(spawn_y, minf(safe_min_y, safe_max_y), maxf(safe_min_y, safe_max_y)), p.y)
 		entry.radius = minf(Interior.clearance(p, path) - entry.length * .61, entry.length * 1.4)
 		if entry.has("optics"):
-			FishOptics.sync_tank_water(entry.optics, water_config, wl, sand_y, water_clock, global_position, half_xz, Color("d8d0b8"), eff_gain)
+			FishOptics.sync_tank_water(entry.optics, water_config, wl, sand_y, water_clock, global_position, half_xz, Color("d8d0b8"), eff_gain, base_light_on)
 
 	var patrol_wl := maxf(sand_y + 0.15, wl - tank_wave_amp_cache * 0.65)
 	_sync_patrol(path, box, bed, route, patrol_wl, full_wl, sand_y)
-	_sync_mega_schools(path, box, bed, patrol_wl, sand_y)
+	_sync_mega_schools(path, box, bed, patrol_wl, sand_y, eff_gain, base_light_on)
+	_sync_mesh_layers(base_light_on)
 
 	var has_mega: bool = mega_solver != null and int(mega_solver.GetTotalFishCount()) > 0
 	var active: bool = bool(water_config.get("enabled", true)) or (not swimmers.is_empty()) or has_mega or (is_instance_valid(water_particles) and water_particles.visible) or bool(lighting_view.has_active_spill()) or (is_instance_valid(lining_root) and lining_root.visible)
@@ -416,7 +428,31 @@ func _sync_patrol(path: PackedVector2Array, box: Rect2, bed: Dictionary, route: 
 		var sp_bl := float(meta.get("speed_bl_s", {}).get("cruise", 0.85))
 		entry.cruise_speed = clampf(sp_bl * float(entry.length), 0.12, 2.2)
 
-func _sync_mega_schools(path: PackedVector2Array, box: Rect2, bed: Dictionary, wl: float, sand_y: float) -> void:
+func _sync_mesh_layers(base_light_on: bool) -> void:
+	var target_mask := (light_layer | 1) if base_light_on else light_layer
+	var parent_mesh := get_parent() as MeshInstance3D
+	if parent_mesh != null:
+		parent_mesh.layers = target_mask
+	if is_instance_valid(lining_root):
+		for mi: MeshInstance3D in lining_root.find_children("*", "MeshInstance3D", true, false):
+			mi.layers = target_mask
+	if is_instance_valid(passage):
+		# Dry visitor tunnel walkway always receives hall lighting (layer 1) in addition to tank light_layer
+		for mi: MeshInstance3D in passage.find_children("*", "MeshInstance3D", true, false):
+			mi.layers = light_layer | 1
+	for entry in props:
+		if is_instance_valid(entry.root):
+			for mi: MeshInstance3D in entry.root.find_children("*", "MeshInstance3D", true, false):
+				mi.layers = target_mask
+	for entry in swimmers:
+		if is_instance_valid(entry.root):
+			for mi: MeshInstance3D in entry.root.find_children("*", "MeshInstance3D", true, false):
+				mi.layers = target_mask
+	if is_instance_valid(mega_school_root):
+		for mmi: MultiMeshInstance3D in mega_school_root.find_children("*", "MultiMeshInstance3D", true, false):
+			mmi.layers = target_mask
+
+func _sync_mega_schools(path: PackedVector2Array, box: Rect2, bed: Dictionary, wl: float, sand_y: float, eff_gain: float = 1.0, base_light_on: bool = true) -> void:
 	var specs: Array = bed.get("mega_schools", [])
 	if specs.is_empty():
 		if is_instance_valid(mega_school_root):
@@ -438,6 +474,15 @@ func _sync_mega_schools(path: PackedVector2Array, box: Rect2, bed: Dictionary, w
 	if mega_solver == null:
 		mega_solver = MegaSchoolSolver.new()
 	mega_solver.ConfigureTank(box, wl, sand_y, path)
+	var prop_obs: Array = []
+	for p_entry in props:
+		prop_obs.append({
+			"transform": p_entry.root.transform,
+			"bounds": p_entry.bounds,
+			"soft": bool(p_entry.get("rooted", false)),
+			"id": str(p_entry.item.get("id", "")),
+		})
+	mega_solver.SetProps(prop_obs)
 	var sig := [box.position, box.size, snappedf(wl, 0.02), snappedf(sand_y, 0.02), JSON.stringify(specs)]
 	if sig != _mega_school_sig:
 		_mega_school_sig = sig
@@ -460,6 +505,8 @@ func _sync_mega_schools(path: PackedVector2Array, box: Rect2, bed: Dictionary, w
 			sm.set_shader_parameter("side_water_ambient", Vector3(deep_col.r, deep_col.g, deep_col.b))
 			sm.set_shader_parameter("caustic_color", Vector3(c_col.r, c_col.g, c_col.b))
 			sm.set_shader_parameter("caustic_strength", c_str)
+			sm.set_shader_parameter("light_gain", clampf(eff_gain, 0.0, 2.2) if not base_light_on else clampf(0.05 + eff_gain * 0.95, 0.05, 2.2))
+			sm.set_shader_parameter("ambient_base_gain", 1.0 if base_light_on else 0.0)
 
 func _add_mega_school(spec: Dictionary, box: Rect2, wl: float, sand_y: float) -> void:
 	var species := str(spec.get("id", "sardine"))
@@ -642,15 +689,16 @@ func _rebuild_prop_occluders() -> void:
 		_prop_occluders.append(cands[i])
 
 func get_water_occluders() -> Dictionary:
-	# Combines top 14 solid props + top 10 largest live swimming fish into 24 tank-local oriented ellipsoids
-	# for real-time caustic & 16-step volumetric god-ray shadow occlusion in TankWaterVolumeBox.gdshader!
+	# Combines top 12 solid props (hs.w > 0 -> overhang shadow + radial ground contact AO)
+	# and up to 20 live swimming fish (hs.w < 0 -> PCSS distance-softened fish shadows) into 32 tank-local
+	# oriented ellipsoids used by unified TankWaterVolumeBox.
 	var cy_arr := PackedVector4Array()
 	var hs_arr := PackedVector4Array()
-	cy_arr.resize(24)
-	hs_arr.resize(24)
+	cy_arr.resize(32)
+	hs_arr.resize(32)
 	var n := 0
 	for p_occ in _prop_occluders:
-		if n >= 14:
+		if n >= 12:
 			break
 		cy_arr[n] = p_occ.cy
 		hs_arr[n] = p_occ.hs
@@ -662,21 +710,21 @@ func get_water_occluders() -> Dictionary:
 		if not is_instance_valid(root_node):
 			continue
 		var length_m := float(entry.get("length", 0.4))
-		if length_m < 0.28:
+		if length_m < 0.06:
 			continue
 		var pos := root_node.position
 		var yaw := root_node.basis.orthonormalized().get_euler().y
 		var axial_len := float(entry.get("nose_m", length_m * 0.12)) + float(entry.get("tail_m", length_m * 0.88))
-		var hx := clampf(maxf(length_m, axial_len) * 0.46, 0.14, 13.5)
-		var hy := clampf((float(entry.get("dorsal_m", length_m * 0.14)) + float(entry.get("ventral_m", length_m * 0.11))) * 0.48, 0.05, 2.8)
-		var hz := clampf(float(entry.get("half_width_m", length_m * 0.14)) * 0.94, 0.06, 5.5)
+		var hx := clampf(maxf(length_m, axial_len) * 0.46, 0.04, 13.5)
+		var hy := clampf((float(entry.get("dorsal_m", length_m * 0.14)) + float(entry.get("ventral_m", length_m * 0.11))) * 0.48, 0.025, 2.8)
+		var hz := clampf(float(entry.get("half_width_m", length_m * 0.14)) * 0.94, 0.025, 5.5)
 		fish_cands.append({
 			"len": length_m,
 			"cy": Vector4(pos.x, pos.y, pos.z, yaw),
-			"hs": Vector4(hx, hy, hz, 0.26),
+			"hs": Vector4(hx, hy, hz, -0.26),
 		})
 	fish_cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.len) > float(b.len))
-	for i in mini(fish_cands.size(), 24 - n):
+	for i in mini(fish_cands.size(), 32 - n):
 		cy_arr[n] = fish_cands[i].cy
 		hs_arr[n] = fish_cands[i].hs
 		n += 1

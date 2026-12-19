@@ -1,8 +1,8 @@
 extends Node3D
 ## Dedicated per-tank lighting controller child of ShellContentsView.
-## Owns: default skylight array (modes 0/1/2), customizable 0..6 Unity-style lamps,
+## Owns: unified 0..6 independent lamps (Spot / Point / Area / Directional),
 ## edit-mode 3D lamp gizmos & 360-degree aim-line handles, gallery spill light,
-## and 6-light shader rig packing for underwater Mie bubble scattering.
+## and 6-light shader rig packing for water volume, backdrop, and Mie bubble scattering.
 
 const WaterProfile := preload("../TankWaterProfile.gd")
 const LightingRig := preload("ShellLightingRig.gd")
@@ -12,10 +12,6 @@ var editing := false
 var selected_light_index := -1
 var show_light_gizmos := false
 
-var lamp := OmniLight3D.new()
-var sun_spot := SpotLight3D.new()
-var sun_spot_left := SpotLight3D.new()
-var sun_spot_right := SpotLight3D.new()
 var spill_light := OmniLight3D.new()
 var spill_base_energy := 0.0
 
@@ -25,34 +21,6 @@ var custom_light_entries: Array[Dictionary] = []
 func setup(layer_mask: int) -> void:
 	name = "ShellLightingView"
 	light_layer = layer_mask
-
-	lamp.light_cull_mask = light_layer
-	add_child(lamp)
-
-	sun_spot.name = "AquariumSkylight"
-	sun_spot.light_cull_mask = light_layer
-	sun_spot.spot_angle = 68.0
-	sun_spot.spot_angle_attenuation = 0.58
-	sun_spot.spot_attenuation = 0.65
-	sun_spot.shadow_enabled = true
-	sun_spot.shadow_blur = 3.4
-	sun_spot.shadow_bias = 0.08
-	sun_spot.shadow_normal_bias = 1.2
-	sun_spot.shadow_opacity = 0.64
-	sun_spot.rotation_degrees = Vector3(-82.0, -14.0, 0.0)
-	add_child(sun_spot)
-
-	for wing_pair in [[sun_spot_left, "AquariumSkylightLeft"], [sun_spot_right, "AquariumSkylightRight"]]:
-		var wing: SpotLight3D = wing_pair[0]
-		wing.name = wing_pair[1]
-		wing.light_cull_mask = light_layer
-		wing.spot_angle = 72.0
-		wing.spot_angle_attenuation = 0.45
-		wing.spot_attenuation = 0.52
-		wing.shadow_enabled = false
-		wing.rotation_degrees = Vector3(-86.0, 0.0, 0.0)
-		wing.visible = false
-		add_child(wing)
 
 	spill_light.name = "ShellGallerySpill"
 	spill_light.light_cull_mask = 1
@@ -258,11 +226,12 @@ func _sync_custom_lights(raw_lights: Array, box: Rect2, height: float, base_brig
 	var span_xz := maxf(box.size.x, box.size.y)
 	var shadow_used := 0
 	var is_hdr := RenderingServer.get_current_rendering_method() != "gl_compatibility"
-	var dist_scale := clampf(pow(maxf(height, 1.5) / 2.2, 0.85), 0.85, 4.5)
+	# Calibrated for physical 0m-clear Beer-Lambert water + ACES tonemapping:
+	# gentle height compensation (matches spot_attenuation 0.30..0.55) prevents mega-tanks from blowing out into chalky white!
+	var dist_scale := clampf(pow(maxf(height, 1.5) / 2.5, 0.34), 0.88, 1.80)
 	var base_curve := pow(clampf(base_bright / 1.5, 0.0, 2.0), 1.15) * 1.15
-	# Physically additive per-lamp gains (no 1/sqrt(n) dimming, and enough HDR headroom to truly overexpose/whiteout at 85..100% under ACES!)
-	var local_gain := base_curve * lerpf(0.90, 1.15, glow_t) * dist_scale * (34.0 if is_hdr else 22.0)
-	var dir_gain := base_curve * lerpf(0.90, 1.15, glow_t) * (5.2 if is_hdr else 3.2)
+	var local_gain := base_curve * lerpf(0.90, 1.15, glow_t) * dist_scale * (16.0 if is_hdr else 14.0)
+	var dir_gain := base_curve * lerpf(0.90, 1.15, glow_t) * (2.6 if is_hdr else 2.2)
 
 	for i in lights.size():
 		var item: Dictionary = lights[i]
@@ -312,6 +281,11 @@ func _sync_custom_lights(raw_lights: Array, box: Rect2, height: float, base_brig
 				sl.shadow_opacity = 0.72
 			var want_shadow := on and bool(item.shadow) and sin(deg_to_rad(float(item.pitch))) < 0.15 and shadow_used < LightingRig.MAX_SHADOW_LIGHTS
 			sl.shadow_enabled = want_shadow
+			# Never fade out actual tank illumination in wide hall/orthographic views (only fade far shadow maps!)
+			sl.distance_fade_enabled = want_shadow
+			sl.distance_fade_begin = 400.0
+			sl.distance_fade_shadow = maxf(span_xz * 2.4, 64.0)
+			sl.distance_fade_length = 20.0
 			if want_shadow:
 				shadow_used += 1
 		elif l_node is OmniLight3D:
@@ -336,108 +310,19 @@ func _sync_custom_lights(raw_lights: Array, box: Rect2, height: float, base_brig
 
 func sync(bed: Dictionary, water_config: Dictionary, box: Rect2, height: float, is_editing: bool) -> Dictionary:
 	editing = is_editing
-	var surf_glow := clampf(float(water_config.get("surface_glow", 1.0)), 0.4, 1.8)
-	var glow_t := clampf((surf_glow - 0.4) / 1.4, 0.0, 1.0)
-	var light_mode := clampi(int(round(float(water_config.get("lighting_mode", 0)))), 0, 2)
+	var surf_glow := clampf(float(water_config.get("surface_glow", 1.0)), 0.0, 2.0)
+	var glow_t := clampf(surf_glow / 2.0, 0.0, 1.0)
 	var base_bright := float(bed.get("brightness", 1.0))
-	var lamp_tint: Color = {"neutral": Color("#f3faff"), "warm": Color("#ffc27c"), "cool": Color("#8fdcff")}[bed.get("tint", "neutral")]
-	var shaft_c := WaterProfile.as_color(water_config.get("shaft_color", WaterProfile.DEFAULT.shaft_color), Color("c4e4ea"))
-	var sky_color := lamp_tint.lerp(shaft_c, 0.32)
-
-	var span_xz := maxf(box.size.x, box.size.y)
-	var lift_y := maxf(3.8, span_xz * 0.46)
-	var fill_y := height + maxf(2.4, span_xz * 0.24)
 	var cx := box.get_center().x
-	var cz := box.get_center().y
-	var lights_on := base_bright > 0.01
 
 	var illum := LightingRig.effective_illumination(bed)
-	var eff_gain := float(illum.gain)
 	var is_hdr := RenderingServer.get_current_rendering_method() != "gl_compatibility"
-	var hdr_def := 0.48 if is_hdr else 1.0
-	var has_custom := _sync_custom_lights(bed.get("lights", []), box, height, base_bright, glow_t)
-
-	if has_custom:
-		sun_spot.visible = false
-		sun_spot_left.visible = false
-		sun_spot_right.visible = false
-		# Disable hidden overhead OmniLight3D when user places custom lights so downward spotlights never artificially light the top!
-		lamp.visible = false
-		lamp.light_energy = 0.0
-	elif light_mode == 0:
-		lamp.visible = lights_on
-		lamp.position = Vector3(cx, fill_y, cz)
-		lamp.omni_range = maxf(box.size.length() * 1.35, fill_y * 1.80)
-		lamp.omni_attenuation = .60
-		lamp.light_energy = base_bright * 0.96 * lerpf(0.80, 1.45, glow_t) * hdr_def
-		lamp.light_color = lamp_tint.lerp(shaft_c, 0.20)
-
-		sun_spot.position = Vector3(cx, height + lift_y, cz)
-		sun_spot.rotation_degrees = Vector3(-86.0, -8.0, 0.0)
-		sun_spot.spot_range = height + lift_y + span_xz * 0.92 + 5.0
-		sun_spot.spot_angle = clampf(rad_to_deg(atan2(span_xz * 0.78, height * 0.55 + lift_y)) + 16.0, 62.0, 82.0)
-		sun_spot.spot_angle_attenuation = 0.36
-		sun_spot.spot_attenuation = 0.46
-		sun_spot.shadow_opacity = 0.56
-		sun_spot.light_color = sky_color
-		sun_spot.light_energy = base_bright * 2.30 * lerpf(0.78, 1.55, glow_t) * hdr_def
-		sun_spot.visible = lights_on
-
-		var use_wings := lights_on and box.size.x >= 6.0
-		var wing_dx := box.size.x * 0.33
-		for pair in [[sun_spot_left, -wing_dx], [sun_spot_right, wing_dx]]:
-			var w_light: SpotLight3D = pair[0]
-			w_light.visible = use_wings
-			if use_wings:
-				w_light.position = Vector3(cx + float(pair[1]), height + lift_y * 0.94, cz)
-				w_light.spot_range = height + lift_y + span_xz * 0.72 + 4.0
-				w_light.spot_angle = 72.0
-				w_light.light_color = sky_color
-				w_light.light_energy = base_bright * 1.78 * lerpf(0.78, 1.48, glow_t) * hdr_def
-	elif light_mode == 1:
-		lamp.visible = lights_on
-		lamp.position = Vector3(cx, fill_y, cz)
-		lamp.omni_range = maxf(box.size.length() * 1.05, fill_y * 1.45)
-		lamp.omni_attenuation = .86
-		lamp.light_energy = base_bright * 0.52 * lerpf(0.70, 1.22, glow_t) * hdr_def
-		lamp.light_color = lamp_tint
-
-		sun_spot.position = Vector3(cx + span_xz * 0.04, height + lift_y, cz - span_xz * 0.03)
-		sun_spot.rotation_degrees = Vector3(-81.0, -14.0, 0.0)
-		sun_spot.spot_range = height + lift_y + span_xz * 0.75 + 4.0
-		sun_spot.spot_angle = clampf(rad_to_deg(atan2(span_xz * 0.44, height * 0.65 + lift_y)) + 12.0, 42.0, 58.0)
-		sun_spot.spot_angle_attenuation = 1.25
-		sun_spot.spot_attenuation = 0.68
-		sun_spot.shadow_opacity = 0.68
-		sun_spot.light_color = sky_color
-		sun_spot.light_energy = base_bright * 2.30 * lerpf(0.74, 1.44, glow_t) * hdr_def
-		sun_spot.visible = lights_on
-		sun_spot_left.visible = false
-		sun_spot_right.visible = false
-	else:
-		lamp.visible = lights_on
-		lamp.position = Vector3(cx, fill_y, cz)
-		lamp.omni_range = maxf(box.size.length() * 1.30, fill_y * 1.65)
-		lamp.omni_attenuation = .58
-		lamp.light_energy = base_bright * 1.10 * lerpf(0.78, 1.32, glow_t) * hdr_def
-		lamp.light_color = lamp_tint
-
-		sun_spot.position = Vector3(cx, height + lift_y * 1.08, cz)
-		sun_spot.rotation_degrees = Vector3(-88.0, 0.0, 0.0)
-		sun_spot.spot_range = height + lift_y + span_xz * 0.85 + 4.0
-		sun_spot.spot_angle = 78.0
-		sun_spot.spot_angle_attenuation = 0.42
-		sun_spot.spot_attenuation = 0.54
-		sun_spot.shadow_opacity = 0.38
-		sun_spot.light_color = lamp_tint
-		sun_spot.light_energy = base_bright * 1.35 * lerpf(0.75, 1.25, glow_t) * hdr_def
-		sun_spot.visible = lights_on
-		sun_spot_left.visible = false
-		sun_spot_right.visible = false
+	_sync_custom_lights(LightingRig.resolved_lights(bed), box, height, base_bright, glow_t)
 
 	var spill_amt := clampf(float(water_config.get("gallery_spill", 0.0)), 0.0, 1.0)
 	var water_on := bool(water_config.get("enabled", true))
-	spill_base_energy = spill_amt * (3.6 if light_mode == 0 else 2.8) * (0.55 if is_hdr else 1.0) if water_on else 0.0
+	var eff_gain := float(illum.gain)
+	spill_base_energy = spill_amt * 3.4 * clampf(eff_gain, 0.0, 1.6) * (0.55 if is_hdr else 1.0) if water_on else 0.0
 	spill_light.visible = spill_base_energy > 0.01
 	if spill_light.visible:
 		spill_light.position = Vector3(cx, minf(height * 0.46, 2.3), box.end.y + 1.25)
@@ -447,33 +332,9 @@ func sync(bed: Dictionary, water_config: Dictionary, box: Rect2, height: float, 
 
 	return illum
 
-func pack_shader_lights(bed: Dictionary, box: Rect2, height: float, eff_gain: float) -> Dictionary:
+func pack_shader_lights(bed: Dictionary, box: Rect2, height: float, _eff_gain: float = 1.0) -> Dictionary:
 	var is_hdr := RenderingServer.get_current_rendering_method() != "gl_compatibility"
-	var raw_lights := LightingRig.normalized_list(bed.get("lights", []))
-	if not raw_lights.is_empty():
-		return LightingRig.pack_custom_lights(bed, box, height, is_hdr)
-	var l_pos := PackedVector4Array()
-	var l_dir := PackedVector4Array()
-	var l_col := PackedVector4Array()
-	var l_cone := PackedVector4Array()
-	var count := 0
-	var hdr_e := 0.68 if is_hdr else 1.0
-	for sp_node: SpotLight3D in [sun_spot, sun_spot_left, sun_spot_right]:
-		if sp_node != null and sp_node.visible and count < 6:
-			var fwd: Vector3 = (-sp_node.basis.z).normalized()
-			var ang: float = clampf(sp_node.spot_angle, 24.0, 84.0)
-			var c: Color = sp_node.light_color.srgb_to_linear() if is_hdr else sp_node.light_color
-			l_pos.append(Vector4(sp_node.position.x, sp_node.position.y, sp_node.position.z, 0.0))
-			l_dir.append(Vector4(fwd.x, fwd.y, fwd.z, maxf(sp_node.spot_range, 6.0)))
-			l_col.append(Vector4(c.r, c.g, c.b, clampf(eff_gain * 1.15 * hdr_e, 0.0, 2.2)))
-			l_cone.append(Vector4(cos(deg_to_rad(ang)), cos(deg_to_rad(ang * 0.55)), 0.45, 0.0))
-			count += 1
-	while l_pos.size() < 6:
-		l_pos.append(Vector4.ZERO)
-		l_dir.append(Vector4(0.0, -1.0, 0.0, 10.0))
-		l_col.append(Vector4.ZERO)
-		l_cone.append(Vector4(0.5, 0.85, 0.5, 0.0))
-	return {"count": count, "pos": l_pos, "dir": l_dir, "col": l_col, "cone": l_cone}
+	return LightingRig.pack_custom_lights(bed, box, height, is_hdr)
 
 func advance_spill(water_clock: float) -> void:
 	if spill_light.visible:

@@ -541,6 +541,16 @@ void fragment() {
         base_col += vec3(0.92, 0.97, 1.0) * outer_spec;
         base_alpha += outer_spec * 0.18;
 
+        // Ultra-subtle lower-edge glass condensation micro-mist & hairline specular (keeps center glass 100% crystal clear)
+        if (water_enabled && style_vis > 0.4) {
+            float low_mist_band = smoothstep(0.36, 0.0, h_frac) * wet_mask * face_vis;
+            float m_n = fract(sin(dot(floor(world_position.xy * 18.0 + world_position.z * 7.0), vec2(127.1, 311.7))) * 43758.5453);
+            float m_smooth = 0.5 + 0.5 * sin(world_position.x * 3.7 + world_position.y * 5.1) * cos(world_position.z * 4.3 - world_position.y * 2.9);
+            float micro_mist = low_mist_band * m_smooth * (0.012 + 0.006 * m_n) * clamp(edge_amt, 0.2, 1.0);
+            base_col = mix(base_col, mix(shallow_tint, vec3(0.75, 0.86, 0.90), 0.65) * clamp(surface_brightness, 0.25, 1.4), micro_mist * 2.0);
+            base_alpha += micro_mist;
+        }
+
         // 3) 360-deg Two-Tone Physical Capillary Meniscus (bright silver-aqua crest over dark refractive trough)
         if (water_enabled && meniscus_strength > 0.005) {
             float men_s = clamp(meniscus_strength, 0.0, 1.0);

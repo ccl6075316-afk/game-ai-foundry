@@ -18,7 +18,7 @@ static func assets() -> Dictionary:
             "res://assets/aquascape-v5/catalog.json",
             "res://assets/aquascape-decor-v1/catalog.json",
         ]
-        for optional in ["aquascape-reef-foundation-v1", "aquascape-expansion-v1", "aquascape-expansion-v2"]:
+        for optional in ["aquascape-reef-foundation-v1", "aquascape-expansion-v1", "aquascape-expansion-v2", "aquascape-pbr-v3"]:
             var path := "res://assets/%s/catalog.json" % optional
             if FileAccess.file_exists(path):
                 catalogs.append(path)
@@ -47,6 +47,7 @@ static func valid(bed: Dictionary) -> bool:
     if not Design.number(intensity) or intensity<0 or intensity>3 or bed.get("tint","neutral") not in ["neutral","warm","cool"]:return false
     if bed.has("water") and not WaterProfile.valid(bed.water):return false
     if bed.has("lights") and not LightingRig.valid_list(bed.lights):return false
+    if bed.has("base_light") and not (bed.base_light is bool):return false
     if bed.has("bubbles") and not BubbleRig.valid_list(bed.bubbles):return false
     if bed.has("bubble_fx") and not BubbleRig.valid_fx(bed.bubble_fx):return false
     if bed.has("mega_schools"):

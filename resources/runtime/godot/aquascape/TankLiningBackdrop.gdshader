@@ -107,27 +107,30 @@ void fragment() {
 	float top_band = smoothstep(0.58, 0.88, h) * (1.0 - smoothstep(0.88, 0.94, h));
 	float shimmer = 0.5 + 0.5 * sin(tank_local.x * 1.15 + tank_local.z * 0.9 + clock * 0.48);
 	grad += upper_color * top_band * shimmer * 0.14 * side_fade;
+	// Subtle upward sand-bounce scatter glow right above the bright bed (anchors water depth without washing dark backplates)
+	float bed_bounce = exp(-max(h - 0.04, 0.0) / 0.13) * smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(0.18, 0.85, rx));
+	grad += mix(mid_color, upper_color, 0.45) * bed_bounce * 0.16;
 
-	float eff_bright = clamp(lining_brightness, 0.02, 3.2);
+	float eff_bright = clamp(lining_brightness, 0.0, 3.2);
 	#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-		// Calibrate linear HDR ocean lining brightness so high-glow presets stay rich sapphire/turquoise (never neon cyan)
-		eff_bright = pow(eff_bright, 1.55) * (full_height_backing ? 0.86 : 0.56);
+		// Calibrate linear HDR ocean lining brightness so luminous ocean backdrops match real pelagic water curtains
+		eff_bright = pow(eff_bright, 1.35) * (full_height_backing ? 0.92 : 0.68);
 	#endif
 	vec3 lit;
 	if (custom_light_count > 0) {
-		// Real per-light illumination on the back wall: unlit regions stay deep ocean dark,
-		// while spotlights/point/area/directional lights illuminate only where their 3D beam actually hits!
-		vec3 base_ambient = grad * corner_soft * eff_bright * 0.22;
+		// Real per-light illumination + underwater multiple-scattering bounce on the back wall:
+		// studio_black stays true matte black (grad ~ 0), frosted_white glows bright crisp white,
+		// and ocean backdrops receive realistic diffused water light strictly proportional to active tank lights.
+		vec3 base_ambient = grad * corner_soft * eff_bright * 0.58;
 		vec3 direct_lit = eval_lining_custom_lights(lining_local, normalize(lining_normal));
-		vec3 wall_albedo = mix(grad, vec3(0.35, 0.55, 0.70), 0.28);
-		lit = base_ambient + wall_albedo * direct_lit * 0.72 + direct_lit * 0.08;
+		lit = base_ambient + grad * direct_lit * 0.72;
 	} else {
 		lit = grad * corner_soft * eff_bright;
 	}
 	if (full_height_backing) {
 		// Physical pasted backing film (ADA frosted white / studio black) continues above waterline with subtle dry-air lift
 		float above_w = smoothstep(wl_dyn - 0.012, wl_dyn + 0.020, tank_local.y);
-		lit = mix(lit, lit * 1.08 + vec3(0.004), above_w);
+		lit = mix(lit, lit * 1.08, above_w);
 	}
 	ALBEDO = lit;
 }

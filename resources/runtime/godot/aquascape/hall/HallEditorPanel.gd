@@ -61,7 +61,6 @@ var atmosphere_glow_slider: HSlider
 var atmosphere_glow_label: Label
 var atmosphere_dragging := false
 var atmosphere_remembered := false
-var water_panel
 var side: PanelContainer
 var status: Label
 var status_pod: PanelContainer
@@ -69,7 +68,6 @@ var mode_button: Button
 var mode_pill_label: Label
 var mode_pill: PanelContainer
 var size_spin: SpinBox
-var fish_spin: SpinBox
 var visitor_spin: SpinBox
 var parcel_label: Label
 var floor_panel: HBoxContainer
@@ -83,12 +81,23 @@ var bottom_dock: PanelContainer
 var dock_buttons: Dictionary = {}
 var eyedrop_button: Button
 var fish_roster_button: Button
+var tank_list_button: Button
+var tank_list_panel: PanelContainer
+var tank_list_rows: VBoxContainer
+var _tank_list_digest := ""
+var _inspect_title_lbl: Label
+var _inspect_base_light_btn: Button
+var _inspect_lights_btn: Button
+var observe_light_panel: PanelContainer
+var observe_light_editor: VBoxContainer
+var observe_water_editor: PanelContainer
+var _observe_sub_mode := "lights"
+var _observe_light_tank_id := ""
 var dirty_badge: PanelContainer
 var settings: PanelContainer
 var inspection_tools: PanelContainer
 var walk_observe_pod: PanelContainer
 var walk_observe: Button
-var tank_tools: VBoxContainer
 var size_row: HBoxContainer
 var size_caption: Label
 var feedback: Label
@@ -114,7 +123,6 @@ var _swatch_cards: Array[Dictionary] = []
 const DOCK_SPECS := [
     ["全部", "全部", "all"],
     ["展缸", "展缸", "tank"],
-    ["模块展缸", "模块缸", "prefab_tank"],
     ["墙和柱", "墙柱", "wall"],
     ["地面", "地面", "floor"],
     ["楼梯楼板", "楼层", "stairs"],
@@ -449,7 +457,14 @@ func build(host: Control) -> void:
     venue_settings_btn.tooltip_text = "切换 10 套建筑墙面、一键主题、全馆地面、剧场光影与游客"
     fish_roster_button = _make_capsule_btn(left_row, "鱼类清单", "fish", Style.CORAL, false, func():
         host.open_fish_management(""))
-    fish_roster_button.tooltip_text = "管理全馆展缸与暂养区鱼只、编群与移缸"
+    fish_roster_button.tooltip_text = "管理全馆展缸与暂养区鱼只、编群与移缸（含每个缸的观察入口）"
+    tank_list_button = _make_capsule_btn(left_row, "展缸清单", "eye", Style.OCEAN_BLUE, true, func():
+        if is_instance_valid(tank_list_panel):
+            tank_list_panel.visible = not tank_list_panel.visible
+            if tank_list_panel.visible:
+                _refresh_tank_list(host)
+            tank_list_button.set_pressed_no_signal(tank_list_panel.visible))
+    tank_list_button.tooltip_text = "打开全馆展缸清单，一键近景观察任意展缸"
     quick_tool_buttons["finish_brush"] = _make_capsule_btn(left_row, "涂刷地板", "floor", Color("#d68432"), true, func():
         settings.hide(); catalog_open = false
         var already: bool = host.editor.pending_kind in ["finish", "finish_brush", "finish_brush_erase", "finish_erase"]
@@ -537,7 +552,13 @@ func build(host: Control) -> void:
     walk_observe.text = "观察选中缸"
     walk_observe.icon = Icons.get_icon("eye", 1)
     walk_observe.focus_mode = Control.FOCUS_NONE
-    walk_observe.pressed.connect(host.tank_session._start_inspection)
+    walk_observe.pressed.connect(func():
+        if host.tank_session.can_inspect_selected():
+            host.tank_session._start_inspection()
+        elif is_instance_valid(tank_list_panel):
+            tank_list_panel.visible = not tank_list_panel.visible
+            if tank_list_panel.visible:
+                _refresh_tank_list(host))
     Style.cta_gold(walk_observe)
     walk_observe_pod.add_child(walk_observe)
 
@@ -559,35 +580,273 @@ func build(host: Control) -> void:
     inspection_tools.hide()
     add_child(inspection_tools)
     var irow := HBoxContainer.new()
-    irow.add_theme_constant_override("separation", 8)
+    irow.add_theme_constant_override("separation", 6)
     inspection_tools.add_child(irow)
+    _make_capsule_btn(irow, "◀ 上一缸", "eye", Style.OCEAN_BLUE, false, func(): host.tank_session.step_tank(-1))
+    _make_capsule_btn(irow, "展缸清单", "tank", Style.TEAL, false, func():
+        if is_instance_valid(tank_list_panel):
+            tank_list_panel.visible = not tank_list_panel.visible
+            if tank_list_panel.visible:
+                _refresh_tank_list(host))
+    _make_capsule_btn(irow, "下一缸 ▶", "eye", Style.OCEAN_BLUE, false, func(): host.tank_session.step_tank(1))
+    _inspect_title_lbl = label(irow, "", 12)
+    _inspect_title_lbl.add_theme_color_override("font_color", Style.INK)
+    _inspect_title_lbl.custom_minimum_size.x = 110
+    _inspect_base_light_btn = _make_capsule_btn(irow, "底光: 关", "atmosphere", Style.GOLD, true, func():
+        host.tank_session.toggle_current_base_light())
+    _inspect_lights_btn = _make_capsule_btn(irow, "灯光 / 水质", "atmosphere", Style.TEAL, true, func():
+        if is_instance_valid(observe_light_panel):
+            observe_light_panel.visible = not observe_light_panel.visible
+            _sync_observe_light_panel(host))
     _make_capsule_btn(irow, "巨幕全景", "camera_iso", Style.OCEAN_BLUE, false, func(): host.tank_session.set_inspection_mode("gallery"))
     _make_capsule_btn(irow, "水下仰视", "eye", Style.TEAL, false, func(): host.tank_session.set_inspection_mode("underwater"))
     _make_capsule_btn(irow, "下一条鱼", "fish", Style.CORAL, false, host.tank_session.next_fish)
     var stop_btn := Button.new()
     _stop_inspect_btn = stop_btn
-    stop_btn.text = "返回大厅视角 (Esc)"
+    stop_btn.text = "返回大厅 (Esc)"
     stop_btn.focus_mode = Control.FOCUS_NONE
     stop_btn.pressed.connect(host.tank_session._stop_inspection)
     Style.cta_gold(stop_btn)
     irow.add_child(stop_btn)
 
-    water_panel = preload("../TankWaterPanel.gd").new()
-    add_child(water_panel)
-    water_panel.hide()
-    water_panel.anchor_left = 1.0
-    water_panel.anchor_right = 1.0
-    water_panel.anchor_top = 0.0
-    water_panel.anchor_bottom = 0.0
-    water_panel.offset_left = -414
-    water_panel.offset_right = -18
-    water_panel.offset_top = 82
-    water_panel.offset_bottom = 730
-    water_panel.add_theme_stylebox_override("panel", theme.get_stylebox("panel", "PanelContainer"))
-    water_panel.changed.connect(host.tank_session._water_changed)
-    water_panel.preset_selected.connect(host.tank_session._water_preset)
-    water_panel.interaction_started.connect(func(): if not host.tank_session.water_drag: host._remember(); host.tank_session.water_drag = true)
-    water_panel.interaction_ended.connect(func(): host.tank_session.water_drag = false)
+    _build_tank_list_panel(host)
+    _build_observe_light_panel(host)
+
+func _build_tank_list_panel(host: Control) -> void:
+    tank_list_panel = PanelContainer.new()
+    tank_list_panel.anchor_left = 0.0
+    tank_list_panel.anchor_right = 0.0
+    tank_list_panel.anchor_top = 0.0
+    tank_list_panel.anchor_bottom = 1.0
+    tank_list_panel.offset_left = 14
+    tank_list_panel.offset_right = 382
+    tank_list_panel.offset_top = 86
+    tank_list_panel.offset_bottom = -96
+    tank_list_panel.add_theme_stylebox_override("panel", Style.dark_pod(14, 12, 12))
+    tank_list_panel.hide()
+    add_child(tank_list_panel)
+
+    var col := VBoxContainer.new()
+    col.add_theme_constant_override("separation", 8)
+    tank_list_panel.add_child(col)
+
+    var hdr := HBoxContainer.new()
+    hdr.add_theme_constant_override("separation", 8)
+    col.add_child(hdr)
+    var title_lbl := label(hdr, "全馆展缸清单 · 快速观察", 15)
+    title_lbl.add_theme_color_override("font_color", Color("#eaf6ff"))
+    title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var close_btn := Button.new()
+    close_btn.text = "收起"
+    close_btn.focus_mode = Control.FOCUS_NONE
+    close_btn.add_theme_font_size_override("font_size", 12)
+    Style.style_dark_button(close_btn, Style.TEAL, 8, 8, 4)
+    close_btn.pressed.connect(func():
+        tank_list_panel.hide()
+        if is_instance_valid(tank_list_button):
+            tank_list_button.set_pressed_no_signal(false))
+    hdr.add_child(close_btn)
+
+    var hint_lbl := label(col, "点任意展缸右侧「观察」立即切近景；观察中可用 [ / ] 快速切缸", 11)
+    hint_lbl.add_theme_color_override("font_color", Color("#9ec4da"))
+    hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+    var scroll := ScrollContainer.new()
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    col.add_child(scroll)
+
+    tank_list_rows = VBoxContainer.new()
+    tank_list_rows.add_theme_constant_override("separation", 6)
+    tank_list_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    scroll.add_child(tank_list_rows)
+
+func _refresh_tank_list(host: Control) -> void:
+    if not is_instance_valid(tank_list_rows):
+        return
+    var shells: Array[Dictionary] = host.tank_session.shell_rows()
+    var cur_id: String = str(host.tank_session.inspection_tank_id) if host.tank_session.inspecting else ""
+    var sig := cur_id + "|" + str(shells.size())
+    for item in shells:
+        var idata: Dictionary = item.row.data
+        var iint: Dictionary = idata.get("interior", {})
+        sig += "|%s:%s:%d:%d" % [
+            str(idata.id),
+            str(idata.get("name", "")),
+            (iint.get("fish", []) as Array).size(),
+            (iint.get("lights", []) as Array).size()
+        ]
+    if sig == _tank_list_digest and tank_list_rows.get_child_count() > 0:
+        return
+    _tank_list_digest = sig
+    for ch in tank_list_rows.get_children():
+        tank_list_rows.remove_child(ch)
+        ch.queue_free()
+    for si in shells.size():
+        var data: Dictionary = shells[si].row.data
+        var tid: String = str(data.id)
+        var lvl := int(data.get("level", 0)) + 1
+        var d: Dictionary = data.get("design", {})
+        var w := float(d.get("width", 0.0))
+        var dep := float(d.get("depth", 0.0))
+        var h := float(d.get("height", 0.0))
+        var fish_cnt: int = (data.get("interior", {}).get("fish", []) as Array).size()
+        var light_cnt: int = (data.get("interior", {}).get("lights", []) as Array).size()
+        var is_cur := (tid == cur_id)
+
+        var card := PanelContainer.new()
+        var bg := Color("#164b64") if is_cur else Color("#0e2534")
+        var rim := Color("#4fd8f2") if is_cur else Color("#254a60")
+        card.add_theme_stylebox_override("panel", Style.tactile_box(bg, rim, rim, 9, 8, 6, 1))
+        tank_list_rows.add_child(card)
+
+        var r := HBoxContainer.new()
+        r.add_theme_constant_override("separation", 8)
+        card.add_child(r)
+
+        var info := VBoxContainer.new()
+        info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        info.add_theme_constant_override("separation", 2)
+        r.add_child(info)
+
+        var nm := Label.new()
+        nm.text = "%02d. %s" % [si + 1, str(data.get("name", tid))]
+        nm.clip_text = true
+        nm.add_theme_font_size_override("font_size", 12)
+        nm.add_theme_color_override("font_color", Color.WHITE if is_cur else Color("#e2f1fa"))
+        info.add_child(nm)
+
+        var meta := Label.new()
+        meta.text = "%dF · %.1f×%.1f×%.1fm · %d 尾鱼 · %d 盏灯" % [lvl, w, dep, h, fish_cnt, light_cnt]
+        meta.add_theme_font_size_override("font_size", 11)
+        meta.add_theme_color_override("font_color", Color("#93d8ea") if is_cur else Color("#89aebf"))
+        info.add_child(meta)
+
+        var obs := Button.new()
+        obs.text = "当前" if is_cur else "观察"
+        obs.focus_mode = Control.FOCUS_NONE
+        obs.add_theme_font_size_override("font_size", 12)
+        if is_cur:
+            Style.style_dark_button(obs, Style.TEAL, 8, 10, 5)
+        else:
+            Style.cta_gold(obs)
+        obs.pressed.connect(func():
+            host.tank_session.inspect_tank_by_id(tid)
+            _refresh_tank_list(host))
+        r.add_child(obs)
+
+func _build_observe_light_panel(host: Control) -> void:
+    observe_light_panel = PanelContainer.new()
+    observe_light_panel.anchor_left = 1.0
+    observe_light_panel.anchor_right = 1.0
+    observe_light_panel.anchor_top = 0.0
+    observe_light_panel.anchor_bottom = 1.0
+    observe_light_panel.offset_left = -356
+    observe_light_panel.offset_right = -14
+    observe_light_panel.offset_top = 86
+    observe_light_panel.offset_bottom = -96
+    observe_light_panel.add_theme_stylebox_override("panel", Style.museum_card(14, 12, 12))
+    observe_light_panel.hide()
+    add_child(observe_light_panel)
+
+    var col := VBoxContainer.new()
+    col.add_theme_constant_override("separation", 8)
+    observe_light_panel.add_child(col)
+
+    var hdr := HBoxContainer.new()
+    hdr.add_theme_constant_override("separation", 8)
+    col.add_child(hdr)
+    var title_lbl := label(hdr, "缸内灯光与真实水质", 14)
+    title_lbl.add_theme_color_override("font_color", Style.INK)
+    title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var close_btn := Button.new()
+    close_btn.text = "收起"
+    close_btn.focus_mode = Control.FOCUS_NONE
+    close_btn.add_theme_font_size_override("font_size", 12)
+    Style.primary(close_btn)
+    close_btn.pressed.connect(func():
+        observe_light_panel.hide()
+        if is_instance_valid(_inspect_lights_btn):
+            _inspect_lights_btn.set_pressed_no_signal(false))
+    hdr.add_child(close_btn)
+
+    var sub_row := HBoxContainer.new()
+    sub_row.add_theme_constant_override("separation", 6)
+    col.add_child(sub_row)
+    var sub_grp := ButtonGroup.new()
+    for spec in [["独立灯光", "lights"], ["真实水质 · 背板", "water"]]:
+        var sb := Button.new()
+        sb.text = spec[0]
+        sb.toggle_mode = true
+        sb.button_group = sub_grp
+        sb.focus_mode = Control.FOCUS_NONE
+        sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        sb.add_theme_font_size_override("font_size", 12)
+        var smode: String = spec[1]
+        sb.button_pressed = (smode == _observe_sub_mode)
+        sb.pressed.connect(func():
+            _observe_sub_mode = smode
+            _sync_observe_light_panel(host))
+        sub_row.add_child(sb)
+
+    var scroll := ScrollContainer.new()
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    col.add_child(scroll)
+
+    var content_box := VBoxContainer.new()
+    content_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    scroll.add_child(content_box)
+
+    observe_light_editor = preload("../tank_design/ShellLightPanel.gd").new()
+    observe_light_editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    observe_light_editor.setup(host.tank_session.light_proxy, null)
+    content_box.add_child(observe_light_editor)
+
+    var water_profile_cls := preload("../TankWaterProfile.gd")
+    observe_water_editor = preload("../TankWaterPanel.gd").new()
+    observe_water_editor.embedded = true
+    observe_water_editor.visible = false
+    observe_water_editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    observe_water_editor.changed.connect(func(key: String, val: Variant):
+        var row: Dictionary = host.tank_session.current_tank_row()
+        if row.is_empty(): return
+        var cfg: Dictionary = water_profile_cls.from_shell_interior(row.data.get("interior", {}))
+        cfg[key] = val
+        host.tank_session.update_current_tank_bed({"water": cfg}, true))
+    observe_water_editor.preset_selected.connect(func(idx: int):
+        var row: Dictionary = host.tank_session.current_tank_row()
+        if row.is_empty(): return
+        var cur: Dictionary = water_profile_cls.from_shell_interior(row.data.get("interior", {}))
+        var cfg: Dictionary = water_profile_cls.apply_preset_to(cur, idx)
+        host.tank_session.update_current_tank_bed({"water": cfg}, true))
+    content_box.add_child(observe_water_editor)
+
+func _sync_observe_light_panel(host: Control) -> void:
+    if not is_instance_valid(observe_light_panel) or not is_instance_valid(observe_light_editor):
+        return
+    if not host.tank_session.inspecting:
+        observe_light_panel.hide()
+        if is_instance_valid(_inspect_lights_btn):
+            _inspect_lights_btn.set_pressed_no_signal(false)
+        return
+    if is_instance_valid(_inspect_lights_btn):
+        _inspect_lights_btn.set_pressed_no_signal(observe_light_panel.visible)
+    if observe_light_panel.visible:
+        observe_light_editor.visible = (_observe_sub_mode == "lights")
+        if is_instance_valid(observe_water_editor):
+            observe_water_editor.visible = (_observe_sub_mode == "water")
+        var row: Dictionary = host.tank_session.current_tank_row()
+        if not row.is_empty():
+            var tid := str(row.data.id)
+            if tid != _observe_light_tank_id:
+                _observe_light_tank_id = tid
+                observe_light_editor.selected_index = -1
+            var bed: Dictionary = row.data.get("interior", {})
+            observe_light_editor.sync(bed)
+            if is_instance_valid(observe_water_editor) and observe_water_editor.visible:
+                var water_profile_cls := preload("../TankWaterProfile.gd")
+                observe_water_editor.bind(water_profile_cls.from_shell_interior(bed), "")
 
 func _make_capsule_btn(parent: Control, caption: String, icon_id: String, accent: Color, is_toggle: bool, action: Callable) -> Button:
     var b := Button.new()
@@ -652,9 +911,6 @@ func apply_theme_style() -> void:
     if is_instance_valid(settings):
         settings.theme = theme
         settings.add_theme_stylebox_override("panel", theme.get_stylebox("panel", "PanelContainer"))
-    if is_instance_valid(water_panel):
-        water_panel.theme = theme
-        water_panel.add_theme_stylebox_override("panel", theme.get_stylebox("panel", "PanelContainer"))
     if architecture_ui != null:
         if is_instance_valid(architecture_ui.region_panel):
             architecture_ui.region_panel.theme = theme
@@ -1119,22 +1375,6 @@ func _build_object_actions(host: Control) -> void:
     size_spin = SpinBox.new()
     size_row.add_child(size_spin)
     size_spin.value_changed.connect(func(v): if not panel_sync: host.editor._resize_selected(v))
-    tank_tools = VBoxContainer.new()
-    body.add_child(tank_tools)
-    var stock := HBoxContainer.new()
-    tank_tools.add_child(stock)
-    label(stock, "展示鱼数").size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    fish_spin = SpinBox.new()
-    fish_spin.max_value = 15
-    stock.add_child(fish_spin)
-    fish_spin.value_changed.connect(func(v): if not panel_sync: host.editor._fish_count_changed(v))
-    var tank_actions := HBoxContainer.new()
-    tank_tools.add_child(tank_actions)
-    button(tank_actions, "编辑造景", host.tank_session._open_content_editor)
-    button(tank_actions, "水体", host.tank_session._open_water_panel)
-    var obs := button(tank_actions, "观察", host.tank_session._start_inspection)
-    obs.icon = Icons.get_icon("eye", 1)
-    Style.primary(obs)
 
 func sync_camera_projection(is_persp: bool) -> void:
     if is_instance_valid(projection_button):
@@ -1223,14 +1463,22 @@ func sync(host: Control) -> void:
     var tank_n := 0
     var fish_n := 0
     for row in host.objects:
-        if row.data.kind in ["shell", "tank"]:
+        if row.data.kind == "shell":
             tank_n += 1
-            if row.data.kind == "shell":
-                fish_n += row.data.get("interior", {}).get("fish", []).size()
-            else:
-                fish_n += int(row.data.get("fish_count", 0))
+            fish_n += row.data.get("interior", {}).get("fish", []).size()
     if is_instance_valid(shield_count_label):
         shield_count_label.text = "%d 展缸" % tank_n
+    if is_instance_valid(_inspect_title_lbl):
+        _inspect_title_lbl.text = host.tank_session.current_tank_label() if host.tank_session.inspecting else ""
+    if is_instance_valid(_inspect_base_light_btn) and host.tank_session.inspecting:
+        var bl_on: bool = host.tank_session.current_base_light()
+        _inspect_base_light_btn.text = "底光: 开" if bl_on else "底光: 关"
+        _inspect_base_light_btn.set_pressed_no_signal(bl_on)
+    _sync_observe_light_panel(host)
+    if is_instance_valid(tank_list_panel) and tank_list_panel.visible:
+        _refresh_tank_list(host)
+    if is_instance_valid(tank_list_button) and is_instance_valid(tank_list_panel):
+        tank_list_button.set_pressed_no_signal(tank_list_panel.visible)
     parcel_label.text = "%s m²  ·  %d 条鱼" % [host.parcels.size() * 42, fish_n]
     mode_pill_label.text = "布展中" if host.editing else "逛馆中"
     mode_pill.add_theme_stylebox_override("panel", Style.pill(Color("#1aa4c2") if host.editing else Style.GOLD, Color("#56d6ee") if host.editing else Color("#ffdf85"), 9, 1))
@@ -1248,21 +1496,22 @@ func sync(host: Control) -> void:
     camera_pod.visible = building
     floor_panel.visible = building
     bottom_dock.visible = building
+    if is_instance_valid(inspection_tools):
+        inspection_tools.visible = host.tank_session.inspecting
     floor_label.text = " %d 层 " % (host.active_level + 1)
     floor_up.disabled = host.active_level >= host.highest_level
     floor_down.disabled = host.active_level == 0
     lower_life_tools.visible = host.active_level > 0
-    var show_walk_obs: bool = not host.editing and not host.tank_session.inspecting and host.tank_session.can_inspect_selected()
+    var show_walk_obs: bool = not host.editing and not host.tank_session.inspecting
     walk_observe_pod.visible = show_walk_obs
     walk_observe.visible = show_walk_obs
+    walk_observe.text = "观察选中缸" if host.tank_session.can_inspect_selected() else "展缸清单 · 观察"
     undo.disabled = host.history.is_empty()
     redo.disabled = host.future.is_empty()
     eyedrop_button.visible = building
     eyedrop_button.set_pressed_no_signal(host.editor.pending_kind == "eyedropper")
     _sync_dock_highlight(host)
 
-    if not host.editing:
-        water_panel.hide()
     if host.selected >= 0 and host.selected < host.objects.size():
         var data: Dictionary = host.objects[host.selected].data
         size_row.visible = data.kind != "stair"
@@ -1271,12 +1520,6 @@ func sync(host: Control) -> void:
         size_spin.max_value = 18 if data.kind == "wall" else 1.3
         size_spin.step = .5 if data.kind == "wall" else .05
         size_spin.set_value_no_signal(float(data.length) if data.kind == "wall" else float(data.scale))
-        tank_tools.visible = data.kind == "tank"
-        fish_spin.set_value_no_signal(float(data.get("fish_count", 0)))
-        if data.kind == "tank": water_panel.bind(data.water, data.name)
-        else: water_panel.hide()
-    else:
-        water_panel.hide()
     panel_sync = false
     architecture_ui.sync()
 
@@ -1286,9 +1529,6 @@ func tick(delta: float, notice: String) -> void:
         statistics_clock = 0
         status.text = notice
         status_pod.visible = true
-
-func choose_tank_size(host: Control, index: int) -> void:
-    host.editor.set_tank_size(index)
 
 func set_tool_feedback(_kind: String, allowed: bool) -> void:
     feedback.text = "可放置" if allowed else "不可放置"

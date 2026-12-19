@@ -13,7 +13,7 @@ const WaterProfile = preload("../TankWaterProfile.gd")
 const FFT_NORMAL_TEX := preload("res://scripts/aquarium/water_textures/water_fft_normal.png")
 const GLASS_SHADER := preload("ShellGlass.gdshader")
 const SUBSTRATE_WET_SHADER := preload("res://scripts/aquarium/water_shaders/ShellSubstrateWet.gdshader")
-const DEFAULT_BED = {"substrate": "fine_sand", "depth_cm": 5}
+const DEFAULT_BED = {"substrate": "fine_sand", "depth_cm": 5, "base_light": false}
 static var finishes := {}
 static var _water_grid_path := PackedVector2Array()
 static var _water_grid_verts := PackedVector2Array()
@@ -21,7 +21,7 @@ static var _water_grid_verts := PackedVector2Array()
 static func valid_interior(value: Variant) -> bool:
 	return value is Dictionary and value.get("substrate") is String and BEDS.has(value.substrate) and Design.number(value.get("depth_cm")) and value.depth_cm >= 0 and value.depth_cm <= 20 and (value.substrate != "bare" or (value.depth_cm == 0 and value.get("heights", []).is_empty())) and Interior.valid(value)
 
-static func apply_substrate_water_params(mat: ShaderMaterial, water_cfg: Dictionary, waterline_y: float) -> void:
+static func apply_substrate_water_params(mat: ShaderMaterial, water_cfg: Dictionary, waterline_y: float, fill_gain: float = 1.0, ambient_base_gain: float = 1.0) -> void:
 	if mat == null or mat.shader != SUBSTRATE_WET_SHADER:
 		return
 	mat.set_shader_parameter("water_enabled", bool(water_cfg.get("enabled", true)))
@@ -36,6 +36,8 @@ static func apply_substrate_water_params(mat: ShaderMaterial, water_cfg: Diction
 	var raw_turb := fog_v * (6.0 / vis_v)
 	var turb := clampf((raw_turb - 0.24) / 0.76, 0.0, 1.0)
 	mat.set_shader_parameter("water_turbidity", turb)
+	mat.set_shader_parameter("fill_gain", clampf(fill_gain, 0.0, 2.0))
+	mat.set_shader_parameter("ambient_base_gain", clampf(ambient_base_gain, 0.0, 1.0))
 
 static func apply_glass_water_params(mat: ShaderMaterial, water_cfg: Dictionary, waterline_y: float, bed_y: float, surf_bright: float = -1.0, tank_height: float = -1.0) -> void:
 	if mat == null or mat.shader != GLASS_SHADER:

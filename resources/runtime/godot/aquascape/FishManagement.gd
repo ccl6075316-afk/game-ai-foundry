@@ -2,6 +2,7 @@ extends PanelContainer
 
 signal back_requested
 signal locate_requested(tank: String)
+signal observe_requested(tank: String)
 const Register = preload("FishRegister.gd")
 const Style = preload("hall/HallInterfaceStyle.gd")
 const Icons = preload("hall/HallPixelIcons.gd")
@@ -185,24 +186,48 @@ func refresh() -> void:
         if book.stock[uid].health < 100: problems += 1
     totals.text = "%s%d 条鱼    /    %d 种    /    %d 个展缸" % ["试玩样本     ·     " if is_demo else "",book.stock.size(),species.size(),book.tanks.size()]
     clear_box(nav)
-    label(nav,"位置",26,GOLD)
-    nav_button("全馆","*",book.stock.size())
-    for place in book.tanks: nav_button(book.location_name(place),place,counts.get(place,0))
-    nav_button("暂养区","","%d / %d"%[counts.get("",0),book.capacity])
+    label(nav,"位置与展缸",26,GOLD)
+    var nav_scroll := ScrollContainer.new()
+    nav_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    nav_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    nav.add_child(nav_scroll)
+    var nav_list := VBoxContainer.new()
+    nav_list.add_theme_constant_override("separation", 8)
+    nav_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    nav_scroll.add_child(nav_list)
+    nav_button(nav_list, "全馆", "*", book.stock.size(), false)
+    for place in book.tanks:
+        nav_button(nav_list, book.location_name(place), place, counts.get(place,0), in_hall)
+    nav_button(nav_list, "暂养区", "", "%d / %d"%[counts.get("",0),book.capacity], false)
     for place in counts:
-        if place != "" and not book.tanks.has(place): nav_button(place,place,counts[place])
-    var spacer := Control.new()
-    spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    nav.add_child(spacer)
+        if place != "" and not book.tanks.has(place):
+            nav_button(nav_list, place, place, counts[place], false)
     button(nav,("✓  " if attention else "")+"健康未满     %d"%problems,func(): attention = not attention; chosen.clear(); refresh())
     if not is_demo and not in_hall: button(nav,"前往水族馆",func(): locate_requested.emit(""),true)
     var close_label := back_caption if not back_caption.is_empty() else ("关闭试玩" if is_demo else "返回海岸")
     button(nav,close_label,func(): back_requested.emit(),true)
     fill_tree()
 
-func nav_button(title: String, key: String, count) -> void:
-    var b := button(nav,"%s    %s"%[title,count],func(): filter=key; chosen.clear(); refresh(),filter!=key)
+func nav_button(parent: Control, title: String, key: String, count, allow_observe := false) -> void:
+    if not allow_observe:
+        var b := button(parent,"%s    %s"%[title,count],func(): filter=key; chosen.clear(); refresh(),filter!=key)
+        b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+        b.clip_text = true
+        return
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 6)
+    parent.add_child(row)
+    var b := button(row,"%s  (%s)"%[title,count],func(): filter=key; chosen.clear(); refresh(),filter!=key)
     b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    b.clip_text = true
+    b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var obs := Button.new()
+    obs.text = "观察"
+    obs.focus_mode = Control.FOCUS_NONE
+    obs.add_theme_font_size_override("font_size", 16)
+    Style.cta_gold(obs)
+    obs.pressed.connect(func(): observe_requested.emit(key))
+    row.add_child(obs)
 
 func fill_tree() -> void:
     refreshing = true

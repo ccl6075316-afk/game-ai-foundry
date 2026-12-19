@@ -7,6 +7,8 @@ shader_type spatial;
 // - Embeds analytical two-leg Beer-Lambert absorption + scatter fog at the fin's true 3D position!
 render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;
 
+#include "res://scripts/aquarium/water_shaders/WaterOpticsCommon.gdshaderinc"
+
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform bool has_albedo_tex = true;
 uniform vec4 albedo_tint : source_color = vec4(1.0);
@@ -42,8 +44,9 @@ uniform vec3 sand_bounce_color : source_color = vec3(0.76, 0.78, 0.70);
 uniform vec3 caustic_color : source_color = vec3(0.88, 0.96, 0.94);
 uniform float caustic_strength = 0.48;
 uniform float reflection_strength = 1.0;
+uniform float ambient_base_gain = 1.0;
 
-// Embedded forward underwater transmission & scatter (matches TankWaterVolumeBoxMul/Add without depth-buffer error!)
+// Embedded forward underwater transmission & scatter (matches TankWaterVolumeBox via shared WaterOpticsCommon!)
 uniform vec3 water_extinction = vec3(2.45, 0.95, 0.62);
 uniform float water_visibility_m = 8.0;
 uniform float water_strength = 0.0;
@@ -70,12 +73,6 @@ float fast_fin_shimmer(vec2 xz, float t) {
 	float w1 = sin(xz.x * 4.2 + xz.y * 2.6 + t * 1.45);
 	float w2 = cos(xz.x * 3.1 - xz.y * 5.0 - t * 1.20);
 	return clamp(0.45 + 0.32 * (w1 * w2 + 0.5 * w1), 0.0, 1.0);
-}
-
-float overhead_pools_fast(vec2 xz) {
-	vec2 nxz = xz / max(tank_half_xz, vec2(0.5));
-	float p = exp(-dot(nxz * vec2(1.4, 1.1), nxz * vec2(1.4, 1.1)));
-	return clamp(0.42 + p * 0.80, 0.0, 1.22);
 }
 
 void fragment() {
@@ -128,10 +125,9 @@ void fragment() {
 	float height_above_sand = max(0.0, tank_pos.y - sand_y);
 	vec3 l_dir = normalize(light_tilt);
 
-	float pool = overhead_pools_fast(tank_pos.xz);
 	float c_soft = fast_fin_shimmer(tank_pos.xz, clock);
 	float dorsal_wrap = smoothstep(-0.18, 0.72, dot(n_w, l_dir));
-	float depth_atten = exp(-depth_below * 0.10);
+	float depth_atten = exp(-depth_below * 0.08);
 
 	// Automatic Fin-Ray vs Membrane vs Pigment separation (evaluate perceptual luma/sat in sRGB under Forward+!)
 	#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
@@ -171,7 +167,8 @@ void fragment() {
 
 	ALBEDO = final_albedo;
 	ALPHA = out_alpha;
-	AO = ao_val;
+	AO = ao_val * clamp(ambient_base_gain, 0.0, 1.0);
+	AO_LIGHT_AFFECT = 0.0;
 	ROUGHNESS = rough_val;
 	SPECULAR = mix(0.14, 0.30, fresnel);
 	METALLIC = 0.0;
@@ -180,23 +177,25 @@ void fragment() {
 	float down_factor = smoothstep(0.22, -0.70, n_w.y);
 	float sand_prox = exp(-height_above_sand * 0.50);
 
-	vec3 hemi_ambient = mix(side_water_ambient * 0.85, top_water_light * 0.42, smoothstep(0.35, 0.95, up_factor));
-	vec3 ambient_fill = final_albedo * hemi_ambient * (0.26 + 0.24 * pool) * depth_atten * ao_val;
-	vec3 sand_bounce = final_albedo * sand_bounce_color * down_factor * sand_prox * pool * 0.38 * ao_val;
-	vec3 caustic_lift = final_albedo * caustic_color * c_soft * dorsal_wrap * depth_atten * pool * caustic_strength * 0.26 * ao_val;
+	vec3 neutral_side = mix(vec3(0.34, 0.38, 0.42), side_water_ambient, 0.22);
+	vec3 neutral_top = mix(vec3(0.56, 0.60, 0.62), top_water_light, 0.28);
+	vec3 hemi_ambient = mix(neutral_side * 0.80, neutral_top * 0.42, smoothstep(0.35, 0.95, up_factor));
+	vec3 ambient_fill = final_albedo * hemi_ambient * 0.42 * depth_atten * ao_val * mix(0.45, 1.0, clamp(ambient_base_gain, 0.0, 1.0));
+	vec3 sand_bounce = final_albedo * sand_bounce_color * down_factor * sand_prox * 0.38 * ao_val;
+	vec3 caustic_lift = final_albedo * mix(vec3(0.95), caustic_color, 0.40) * c_soft * dorsal_wrap * depth_atten * caustic_strength * 0.24 * ao_val;
 
 	vec3 fin_sss = vec3(0.0);
 	if (fin_translucency > 0.01) {
 		float backlit = pow(clamp(dot(-v_w, normalize(l_dir + n_w * 0.35)), 0.0, 1.0), 1.4);
 		float overhead_trans = smoothstep(-0.2, 0.85, l_dir.y);
-		vec3 fin_tint = mix(base_albedo * 1.25 + vec3(0.06), top_water_light, 0.38);
+		vec3 fin_tint = mix(base_albedo * 1.25 + vec3(0.06), neutral_top, 0.32);
 		float sss_w = mix(0.45, 1.35, membrane_factor);
-		fin_sss = fin_tint * (0.18 * overhead_trans * pool + 0.40 * backlit * pool + 0.22 * fresnel * pool) * fin_translucency * sss_w * depth_atten;
+		fin_sss = fin_tint * (0.18 * overhead_trans + 0.40 * backlit + 0.22 * fresnel) * fin_translucency * sss_w * depth_atten;
 	}
 
 	vec3 fin_emit = (ambient_fill + sand_bounce + caustic_lift + fin_sss) * reflection_strength;
 
-	// Embedded forward underwater optical integration (exact fin 3D position -> camera entry in tank box)
+	// Embedded forward underwater optical integration using shared WaterOpticsCommon (exact match with unified water pass!)
 	if (water_strength > 0.001 || water_scatter_fog > 0.001) {
 		vec3 cam_local = CAMERA_POSITION_WORLD - tank_origin_world;
 		vec3 ray_vec = tank_pos - cam_local;
@@ -212,34 +211,31 @@ void fragment() {
 		float t_enter = max(0.0, max(tmin.x, max(tmin.y, tmin.z)));
 		float wet_len = max(0.0, ray_dist - t_enter);
 
-		// Exact parity with TankWaterVolumeBoxMul.gdshader (two-leg spectral absorption + particulate turbidity + far compression)
-		float inv_vis = 1.0 / max(water_visibility_m, 0.5);
-		float sigma_s = max(water_scatter_fog, 0.0) * inv_vis;
-		vec3 ext = water_extinction * inv_vis * max(water_strength, 0.0);
-		vec3 ext_total = ext + vec3(sigma_s * 0.85);
-		float eff_depth = (depth_below * 1.28) / (1.0 + depth_below * 0.07);
-		float min_e = min(ext.r, min(ext.g, ext.b));
-		vec3 ext_down = (ext - vec3(min_e)) * 0.96 + vec3(min_e) * 0.84 + vec3(sigma_s * 0.92);
-		float eff_wet = wet_len / (1.0 + wet_len * 0.055);
-		vec3 trans = exp(-ext_down * eff_depth) * exp(-ext_total * eff_wet);
-		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-			trans = pow(max(clamp(trans, vec3(0.0), vec3(1.0)), vec3(1e-5)), vec3(2.2));
-		#endif
-
+		vec3 trans = opt_water_transmittance(wet_len, depth_below, water_extinction, water_visibility_m, water_strength, water_scatter_fog);
 		ALBEDO = final_albedo * trans;
 		fin_emit *= trans;
-		if (water_scatter_fog > 0.001 && wet_len > 0.001) {
+		if (wet_len > 0.001 && water_surface_glow > 0.001) {
+			float inv_vis = 1.0 / max(water_visibility_m, 0.5);
+			vec3 ext = water_extinction * inv_vis * max(water_strength, 0.0);
 			float h_frac = clamp(tank_pos.y / max(waterline, 0.1), 0.0, 1.0);
 			float down_l = exp(-depth_below * water_vertical_decay);
-			vec3 w_col = mix(water_deep_tint, water_shallow_tint, pow(h_frac, 0.70));
-			vec3 fog_a = vec3(1.0) - exp(-ext * wet_len);
-			float scalar_fog = 1.0 - exp(-inv_vis * water_scatter_fog * wet_len * 0.85);
+			vec3 w_col = mix(water_deep_tint, water_shallow_tint, pow(h_frac, 0.62));
 			#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-				float fog_scale = 0.55;
+				float fog_scale = 0.50;
 			#else
 				float fog_scale = 1.0;
 			#endif
-			fin_emit += w_col * down_l * water_surface_glow * max(fog_a * water_scatter_fog, vec3(scalar_fog * 0.55)) * fog_scale;
+			if (water_scatter_fog > 0.001) {
+				vec3 fog_a = vec3(1.0) - exp(-ext * wet_len);
+				float scalar_fog = 1.0 - exp(-inv_vis * water_scatter_fog * wet_len * 0.85);
+				fin_emit += w_col * down_l * water_surface_glow * max(fog_a * water_scatter_fog, vec3(scalar_fog * 0.55)) * fog_scale;
+			}
+			vec3 in_eq = opt_water_inscatter(
+				wet_len, tank_pos.y, waterline, waterline, trans,
+				water_shallow_tint, water_deep_tint, top_water_light,
+				water_vertical_decay, water_strength, water_surface_glow
+			);
+			fin_emit += in_eq * fog_scale;
 		}
 	}
 

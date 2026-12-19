@@ -4,6 +4,7 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D stone_art : source_color, filter_nearest, repeat_disable;
 uniform sampler2D algae_art : source_color, filter_nearest, repeat_enable;
 uniform float tiles_per_model_unit = 1.0;
+instance uniform float ambient_base_gain = 1.0;
 
 varying vec3 surface_position;
 varying vec3 surface_normal;
@@ -34,6 +35,8 @@ void fragment() {
             front.rgb * film_weights.z) / max(coverage, 0.0001);
     float exposed = mix(0.28, 0.78, smoothstep(-0.65, 0.8, direction.y));
     ALBEDO = mix(base, algae, coverage * exposed);
+    AO = clamp(ambient_base_gain, 0.0, 1.0);
+    AO_LIGHT_AFFECT = 0.0;
     METALLIC = 0.0;
     ROUGHNESS = 1.0;
 }

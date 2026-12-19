@@ -224,6 +224,7 @@ func _ready() -> void:
 	fill = DirectionalLight3D.new()
 	# Overhead museum gallery lighting angle (top-down with gentle sculpting slant, never side-window sunbeams)
 	fill.rotation_degrees = Vector3(-74, -22, 0)
+	fill.light_cull_mask = 1
 	fill.shadow_blur = 1.6
 	fill.shadow_bias = 0.04
 	fill.directional_shadow_max_distance = 52.0
@@ -268,6 +269,7 @@ func _build_flagship_rigs() -> void:
 		sp.spot_range = 10.5
 		sp.spot_angle = 46.0
 		sp.spot_attenuation = 1.35
+		sp.light_cull_mask = 1
 		sp.shadow_enabled = false
 		_spot_rig.add_child(sp)
 
@@ -633,9 +635,9 @@ func _apply_flagship_theme(tid: String, env: Environment) -> void:
 	var glow_i := clampf(float(atmosphere.get("glow_intensity", 0.42)), 0.0, 1.0)
 	env.glow_enabled = glow_on and glow_i > 0.01
 	env.glow_intensity = glow_i
-	env.glow_strength = 0.78
-	env.glow_bloom = lerpf(0.04, 0.18, glow_i)
-	env.glow_hdr_threshold = 0.96
+	env.glow_strength = 0.72
+	env.glow_bloom = lerpf(0.03, 0.14, glow_i)
+	env.glow_hdr_threshold = 1.35
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 
 	if is_instance_valid(_spot_rig):
@@ -731,42 +733,6 @@ func _fixture(parent: Node3D, at: Vector3, size: Vector3, color: Color, self_lit
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mesh)
 	return mesh
-
-func attach_tank(tank: Node3D) -> Node3D:
-	var rig := Node3D.new()
-	rig.name = "ExhibitLighting"
-	tank.add_child(rig)
-	for i in profile.tank_positions_x_m.size():
-		var x: float = profile.tank_positions_x_m[i]
-		var z: float = profile.tank_front_z_m
-		_fixture(rig, Vector3(x, 2.79, z), Vector3(2.35, .045, .13), Color("243943"), false)
-		var strip := _fixture(rig, Vector3(x, 2.762, z), Vector3(2.2, .012, .055), Color("a3bdc2"), true)
-		strip.name = "TankStrip%d" % i
-		var light := SpotLight3D.new()
-		light.name = "TankTop%d" % i
-		rig.add_child(light)
-		light.position = Vector3(x, 2.72, z)
-		light.rotation.x = deg_to_rad(float(profile.tank_tilt_degrees))
-		light.light_color = Color(profile.tank_color)
-		light.light_energy = float(profile.tank_energy)
-		light.spot_range = float(profile.tank_range_m)
-		light.spot_angle = float(profile.tank_angle_degrees)
-		light.spot_attenuation = float(profile.tank_attenuation)
-		light.spot_angle_attenuation = float(profile.tank_edge_attenuation)
-		light.shadow_enabled = i < int(profile.tank_shadow_count)
-		light.shadow_bias = .04
-		light.shadow_normal_bias = .5
-	var spill := OmniLight3D.new()
-	spill.name = "BlueSpill"
-	rig.add_child(spill)
-	spill.position = Vector3(0, .45, 1.72)
-	spill.omni_attenuation = 1.6
-	spill.light_specular = 0.04
-	spill.shadow_enabled = false
-	_apply_tank_profile(rig)
-	rig.visible = enabled
-	exhibits.append(weakref(rig))
-	return rig
 
 func add_guide(parent: Node3D, at: Vector3, size: Vector3) -> void:
 	var marker := _fixture(parent, at, size, Color(profile.guide_color), true)

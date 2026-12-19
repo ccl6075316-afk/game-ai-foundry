@@ -65,7 +65,8 @@ static func sync_tank_water(
 	wave_amp_m: float,
 	clock: float,
 	tank_origin_world: Vector3,
-	light_gain: float = 1.0
+	light_gain: float = 1.0,
+	base_light_on: bool = true
 ) -> void:
 	if records.is_empty():
 		return
@@ -74,7 +75,7 @@ static func sync_tank_water(
 	var str_v := clampf(float(water_cfg.get("strength", WaterProfile.DEFAULT.strength)), 0.0, 1.0)
 	var eff_tint := Color(0.86, 0.88, 0.90).lerp(tint, str_v)
 	var deep := WaterProfile.as_color(water_cfg.get("deep_scatter", WaterProfile.DEFAULT.deep_scatter), Color("0b2a42"))
-	var lg := clampf(0.04 + maxf(light_gain, 0.0) * 0.96, 0.04, 2.0)
+	var lg := clampf(0.04 + maxf(light_gain, 0.0) * 0.96, 0.04, 2.0) if base_light_on else clampf(maxf(light_gain, 0.0), 0.0, 2.0)
 	var side_amb := deep.lerp(tint, 0.48) * lg
 	var wetness := clampf(float(water_cfg.get("wetness", WaterProfile.DEFAULT.wetness)), 0.0, 1.0)
 	var ripple := clampf(float(water_cfg.get("ripple", WaterProfile.DEFAULT.ripple)), 0.0, 1.0)
@@ -93,6 +94,7 @@ static func sync_tank_water(
 		sm.set_shader_parameter("wet_tint", eff_tint)
 		sm.set_shader_parameter("side_water_ambient", side_amb)
 		sm.set_shader_parameter("fill_gain", lg)
+		sm.set_shader_parameter("ambient_base_gain", 1.0 if base_light_on else 0.0)
 
 static func set_clock_and_origin(records: Array[Dictionary], clock: float, tank_origin_world: Vector3) -> void:
 	for rec in records:

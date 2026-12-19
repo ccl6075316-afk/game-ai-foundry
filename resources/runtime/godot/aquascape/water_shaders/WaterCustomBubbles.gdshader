@@ -146,8 +146,8 @@ void vertex() {
 
 		vec3 view_dir = normalize((INV_VIEW_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
 		float top_soft = mix(1.0, 0.65, smoothstep(0.68, 0.96, abs(view_dir.y)));
-		vec3 ambient_col = light_tint * clamp(0.14 + light_gain * 0.34, 0.05, 0.68);
-		float beam_alpha_boost = clamp(0.42 + direct_luma * 0.58 + light_gain * 0.22, 0.18, 1.25);
+		vec3 ambient_col = light_tint * clamp(light_gain * 0.44, 0.0, 0.68);
+		float beam_alpha_boost = clamp(direct_luma * 0.65 + light_gain * 0.56, 0.0, 1.25);
 
 		v_alpha = clamp(end_fade * cam_collapse * top_soft * mix(0.72, 1.0, big_w) * clamp(0.55 + density * 0.45, 0.4, 1.0) * beam_alpha_boost, 0.0, 1.0);
 		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY

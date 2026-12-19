@@ -82,7 +82,10 @@ func _ready() -> void:
     add_child(viewport)
     world=Node3D.new();viewport.add_child(world)
     canvas=preload("res://scripts/aquarium/editor/BuildDropCanvas.gd").new();canvas.texture=viewport.get_texture()
-    canvas.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;canvas.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+    canvas.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;canvas.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+    var opt_mat:=ShaderMaterial.new()
+    opt_mat.shader=preload("res://scripts/aquarium/water_shaders/AquariumOpticalPost.gdshader")
+    canvas.material=opt_mat
     canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     canvas.gui_input.connect(_canvas_input);add_child(canvas)
     build_commands=preload("res://scripts/aquarium/hall/HallBuildCommands.gd").new(document,layout_rules,edit_history)
@@ -243,7 +246,6 @@ func _apply_document(reset_selection: bool=false,change: Dictionary={}) -> void:
         scene_projection.architecture_view=preload("hall/HallArchitectureView.gd").new()
         world.add_child(scene_projection.architecture_view)
     scene_projection.architecture_view.rebuild(layout,scene_projection,floor_paint)
-    document.materialize_initial_content(scene_projection.initial_contents(objects),layout_rules)
     for row in objects:row.data=document.object_data(row.data.id)
     if reset_selection:
         editor.floor_anchor=null;editor.floor_preview_key=[]
@@ -297,7 +299,7 @@ func _sync_floor_tank_spills() -> void:
     var cols: Array[Color] = []
     for row in objects:
         var d: Dictionary = row.data
-        if d.kind not in ["shell", "tank"] or Storeys.level(d) != 0:
+        if d.kind != "shell" or Storeys.level(d) != 0:
             continue
         var b: AABB = _transform(d) * _bounds(d)
         var c := b.get_center()
@@ -511,6 +513,10 @@ func _input(event: InputEvent) -> void:
         eye.rotation.x=clampf(eye.rotation.x-event.relative.y*.003,-1.2,1.2)
         get_viewport().set_input_as_handled()
     if event is InputEventKey and event.pressed and not event.echo:
+        if tank_session.inspecting and event.keycode in [KEY_BRACKETLEFT, KEY_LEFT]:
+            tank_session.step_tank(-1);get_viewport().set_input_as_handled();return
+        if tank_session.inspecting and event.keycode in [KEY_BRACKETRIGHT, KEY_RIGHT]:
+            tank_session.step_tank(1);get_viewport().set_input_as_handled();return
         if event.keycode==KEY_ESCAPE:
             if tank_session.inspecting:tank_session._stop_inspection();get_viewport().set_input_as_handled();return
             Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;looking=false;editor._set_tool("");get_viewport().set_input_as_handled()
@@ -630,6 +636,10 @@ func open_fish_management(tank_id := "") -> void:
         if not target_id.is_empty():
             if not editing:_mode(true)
             focus_managed_tank(target_id))
+    overlay.observe_requested.connect(func(target_id: String):
+        close_fish_management()
+        if not target_id.is_empty():
+            tank_session.inspect_tank_by_id(target_id))
     fish_overlay=overlay
     if is_instance_valid(visitor_crowd):visitor_crowd.set_paused(true)
     add_child(overlay)
@@ -702,9 +712,6 @@ func _request_return() -> void:
 
 func _exit_tree() -> void:
     Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-
-func _open_content_editor() -> bool:
-    return tank_session._open_content_editor()
 
 func _commit_wall(start: Vector3, finish: Vector3) -> bool:
     return editor._commit_wall(start, finish)

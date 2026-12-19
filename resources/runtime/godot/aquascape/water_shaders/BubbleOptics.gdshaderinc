@@ -101,9 +101,10 @@ vec4 shade_underwater_bubble(
 	#endif
 	float irid_w = clamp(irid_strength, 0.0, 1.0) * rim * 0.46;
 
-	vec3 spec_col = mix(vec3(0.98, 0.995, 1.0), clamp(direct_light, vec3(0.25), vec3(2.4)), 0.45);
-	vec3 rim_col = mix(tint * 1.15, irid_col * (0.75 + 0.55 * clamp(direct_light, vec3(0.2), vec3(1.8))), irid_w);
+	float lit_scale = clamp(max(max(direct_light.r, direct_light.g), direct_light.b) * 2.2 + max(max(tint.r, tint.g), tint.b) * 2.0, 0.0, 1.0);
+	vec3 spec_col = mix(vec3(0.98, 0.995, 1.0), clamp(direct_light, vec3(0.25), vec3(2.4)), 0.45) * lit_scale;
+	vec3 rim_col = mix(tint * 1.15, irid_col * (0.75 + 0.55 * clamp(direct_light, vec3(0.2), vec3(1.8))) * lit_scale, irid_w);
 	vec3 col = (tint * 0.44 + rim_col * (0.78 * rim) + spec_col * (spec_top * 1.32 + spec_bot * 0.52 + pop_flash * 0.92)) * bub_hdr;
-	float alpha = clamp((core + rim * 0.88 + spec_top * 0.95 + spec_bot * 0.42 + pop_flash * 0.58) * base_alpha, 0.0, 0.95);
+	float alpha = clamp((core + rim * 0.88 + spec_top * 0.95 + spec_bot * 0.42 + pop_flash * 0.58) * base_alpha * lit_scale, 0.0, 0.95);
 	return vec4(col, alpha);
 }

@@ -1,8 +1,33 @@
 extends RefCounted
-## Opens the independent tank editor and applies its document back to one tank.
-## Water controls and inspection use the same selected tank.
+## Handles close-up tank inspection camera (gallery / fish / underwater) for custom shell tanks.
+const LightingRig = preload("../tank_design/ShellLightingRig.gd")
+
+class ObserveLightProxy extends RefCounted:
+    var _owner_ref: WeakRef
+    var mode := "interior"
+    var draft: Dictionary:
+        get:
+            var s = _owner_ref.get_ref() if _owner_ref != null else null
+            if s == null:
+                return {}
+            var row: Dictionary = s.current_tank_row()
+            return row.data if not row.is_empty() else {}
+    var contents: Node3D:
+        get:
+            var s = _owner_ref.get_ref() if _owner_ref != null else null
+            if s == null:
+                return null
+            var row: Dictionary = s.current_tank_row()
+            return row.node.get_node_or_null("Shell/Contents") if not row.is_empty() and is_instance_valid(row.node) else null
+    func _init(s: RefCounted) -> void:
+        _owner_ref = weakref(s)
+    func update_bed(patch: Dictionary, remember: bool = true) -> void:
+        var s = _owner_ref.get_ref() if _owner_ref != null else null
+        if s != null:
+            s.update_current_tank_bed(patch, remember)
+
 var host: Control
-const WaterProfile := preload("res://scripts/aquarium/TankWaterProfile.gd")
+var light_proxy: ObserveLightProxy
 var inspecting := false
 var inspection_mode := "gallery" # "gallery" (theater window), "fish" (follow fish), "underwater" (Snell's window look-up)
 var inspection_camera: Camera3D
@@ -11,14 +36,11 @@ var inspection_fish := 0
 var inspection_distance := 2.4
 var inspection_yaw := 0.0
 var inspection_pitch := .08
-var water_drag := false
 var active_editor
-var editor_object_id := ""
-var editor_backdrop: ColorRect
-var editor_hidden: Array=[]
 
 func _init(hall: Control) -> void:
     host = hall
+    light_proxy = ObserveLightProxy.new(self)
 
 func create_camera(world: Node3D) -> void:
     inspection_camera = Camera3D.new()
@@ -27,94 +49,107 @@ func create_camera(world: Node3D) -> void:
     inspection_camera.fov = 62
     world.add_child(inspection_camera)
 
-func _open_content_editor() -> bool:
-    _stop_inspection()
-    if host.selected<0 or host.objects[host.selected].data.kind!="tank":host.notice="先选择一个展缸。";return false
-    editor_object_id=host.objects[host.selected].data.id
-    active_editor=load("res://scripts/aquarium/HallTankEditor.gd").new()
-    active_editor.metric_scale=float(host.objects[host.selected].data.scale)*5.0
-    active_editor.initial_state=host.objects[host.selected].tank.content_state()
-    active_editor.apply_requested.connect(_apply_content_editor)
-    active_editor.cancel_requested.connect(_close_content_editor)
-    editor_hidden.clear()
-    for child in host.get_children():
-        if child is CanvasItem and child.visible:editor_hidden.append(child);child.hide()
-    editor_backdrop=ColorRect.new();editor_backdrop.color=Color("0c2028");editor_backdrop.size=Vector2(1920,1080);host.add_child(editor_backdrop)
-    host.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
-    host.visitor_crowd.set_paused(true)
-    host.add_child(active_editor);Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-    return true
-
-func _apply_content_editor(state: Dictionary) -> void:
-    if not host._execute_build("patch",{"id":editor_object_id,"patch":{"content":state}}):return
-    _close_content_editor();host.notice="缸内布景已应用；保存大厅可一起保存。"
-
-func _close_content_editor() -> void:
-    if is_instance_valid(active_editor):active_editor.hide();active_editor.queue_free()
-    active_editor=null
-    host.visitor_crowd.set_paused(false)
-    if is_instance_valid(editor_backdrop):editor_backdrop.hide();editor_backdrop.queue_free()
-    for child in editor_hidden:
-        if is_instance_valid(child):child.show()
-    editor_hidden.clear();host.panel.side.visible=host.editing;host.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-    host.get_window().content_scale_size=Vector2i(1920,1080)
-    DisplayServer.window_set_title("潮汐馆 · 可编辑 3D 大厅")
-    host.editor_camera.current=host.editing;host.eye.current=not host.editing
-    host.editor._refresh_floor_view(false)
-
-func _open_water_panel() -> void:
-    if host.selected<0 or host.objects[host.selected].tank==null:host.notice="先放置一个展缸，再调整水体。";return
-    host.editor._set_tool("");host.editor.dragging=false;host._sync_panel();host.panel.water_panel.show()
-
-func _water_changed(key: String,value: Variant) -> void:
-    if host.selected<0 or host.objects[host.selected].tank==null:return
-    var config: Dictionary=WaterProfile.normalized(host.objects[host.selected].data.get("water",{}))
-    config[key]=value
-    if host._execute_build("patch",{"id":host.objects[host.selected].data.id,"patch":{"water":config}},not water_drag):
-        host.notice="已调整这个展缸的水体外观；可撤销并保存。"
-
-func _water_preset(index: int) -> void:
-    if host.selected<0 or host.objects[host.selected].tank==null:return
-    host._execute_build("patch",{"id":host.objects[host.selected].data.id,"patch":{"water":WaterProfile.preset(index)}})
-
 func can_inspect_selected() -> bool:
     if host.selected<0 or host.selected>=host.objects.size():return false
-    var row: Dictionary=host.objects[host.selected]
-    return row.tank!=null or row.data.kind=="shell"
+    return host.objects[host.selected].data.kind=="shell"
+
+func shell_rows() -> Array[Dictionary]:
+    var out: Array[Dictionary] = []
+    for i in host.objects.size():
+        var row: Dictionary = host.objects[i]
+        if row.data.kind == "shell":
+            out.append({"index": i, "row": row})
+    return out
+
+func current_tank_row() -> Dictionary:
+    if not inspecting or inspection_tank_id.is_empty():
+        return {}
+    for row in host.objects:
+        if row.data.kind == "shell" and str(row.data.id) == inspection_tank_id:
+            return row
+    return {}
+
+func current_base_light() -> bool:
+    var row := current_tank_row()
+    if row.is_empty():
+        return false
+    return LightingRig.base_light_enabled(row.data.get("interior", {}))
+
+func toggle_current_base_light() -> bool:
+    var next_on := not current_base_light()
+    update_current_tank_bed({"base_light": next_on}, true)
+    host.notice = "【%s】环境底光已%s（%s）。" % [current_tank_label(), "开启" if next_on else "关闭", "含大厅漫反射保底" if next_on else "纯独立灯具物理照明"]
+    return next_on
+
+func update_current_tank_bed(patch: Dictionary, _remember: bool = true) -> void:
+    var row := current_tank_row()
+    if row.is_empty():
+        return
+    var interior: Dictionary = row.data.get("interior", {})
+    for k in patch:
+        interior[k] = patch[k]
+    row.data["interior"] = interior
+    var contents: Node3D = row.node.get_node_or_null("Shell/Contents") if is_instance_valid(row.node) else null
+    if contents != null and contents.has_method("sync"):
+        contents.sync(row.data, interior)
+    host._sync_panel()
+
+func current_tank_label() -> String:
+    var shells := shell_rows()
+    for si in shells.size():
+        if str(shells[si].row.data.id) == inspection_tank_id:
+            var nm := str(shells[si].row.data.get("name", "展缸"))
+            return "%d/%d · %s" % [si + 1, shells.size(), nm]
+    return ""
+
+func inspect_tank_by_id(tank_id: String) -> void:
+    for i in host.objects.size():
+        var row: Dictionary = host.objects[i]
+        if row.data.kind == "shell" and str(row.data.id) == tank_id:
+            var lvl := int(row.data.get("level", 0))
+            if "active_level" in host and lvl != host.active_level:
+                host.active_level = clampi(lvl, 0, host.highest_level)
+                if host.editor != null and host.editor.has_method("_refresh_floor_view"):
+                    host.editor._refresh_floor_view(false, true)
+            host.selected = i
+            _start_inspection(true)
+            return
+
+func step_tank(delta_step: int) -> void:
+    var shells := shell_rows()
+    if shells.is_empty():
+        return
+    var cur := -1
+    for si in shells.size():
+        if str(shells[si].row.data.id) == inspection_tank_id:
+            cur = si
+            break
+    var next_si := 0 if cur < 0 else posmod(cur + delta_step, shells.size())
+    inspect_tank_by_id(str(shells[next_si].row.data.id))
 
 func _start_inspection(reset: bool=true) -> void:
     if not can_inspect_selected():
         host.notice="先选择一个展缸，再进入观察。"
         return
     var row: Dictionary=host.objects[host.selected]
-    host.panel.water_panel.hide()
     inspection_tank_id=row.data.id;inspecting=true;host.looking=false;host.editor.dragging=false
     if reset:
         inspection_fish = 0
-        if row.tank != null:
-            inspection_mode = "fish"
-            inspection_distance = 2.4 * row.node.scale.x
-            inspection_yaw = 0.0
-            inspection_pitch = 0.08
-        else:
-            var b: AABB = host._bounds(row.data)
-            var sz: Vector3 = b.size * float(row.data.scale)
-            # Default to dramatic audience gallery framing on large shell tanks (>= 5m wide)
-            if sz.x >= 5.0:
-                inspection_mode = "gallery"
-                inspection_distance = clampf(maxf(sz.x * 0.52, sz.y * 1.02) + sz.z * 0.5, 3.6, 11.4)
-                inspection_yaw = 0.0
-                inspection_pitch = -0.06
-            else:
-                inspection_mode = "fish"
-                inspection_distance = clampf(sz.length() * 0.55, 1.2, 7.5)
-                inspection_yaw = 0.0
-                inspection_pitch = 0.08
-    host.panel.side.hide();host.panel.floor_panel.hide();host.editor_camera.current=false;host.eye.current=false;inspection_camera.current=true
+        var b: AABB = host._bounds(row.data)
+        var sz: Vector3 = b.size * float(row.data.scale)
+        inspection_mode = "gallery"
+        inspection_distance = clampf(maxf(sz.x * 0.44, sz.y * 0.96) + sz.z * 0.5, 2.8, 14.5)
+        inspection_yaw = 0.0
+        inspection_pitch = 0.02
+    inspection_camera.fov = 54.0
+    host.panel.side.hide();host.panel.floor_panel.hide()
+    if host.get("scenery_panel") != null and is_instance_valid(host.scenery_panel):
+        host.scenery_panel.hide()
+    host.editor_camera.current=false;host.eye.current=false;inspection_camera.current=true
     if is_instance_valid(host.hall_lighting):host.hall_lighting.set_state(host.hall_lighting.enabled,false)
     Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
     host._sync_panel()
-    host.notice="近景观察：滚轮推进/拉远，右键环绕，可切换巨幕/跟鱼/水下仰视，Esc 返回。"
+    host.notice="近景观察【%s】：滚轮缩放，右键环绕，[ / ] 切换上一缸/下一缸，Esc 返回。" % current_tank_label()
     _update_inspection()
 
 func set_inspection_mode(mode: String) -> void:
@@ -135,7 +170,7 @@ func set_inspection_mode(mode: String) -> void:
             inspection_yaw = 0.0
             inspection_pitch = -0.62
         else:
-            inspection_distance = 2.4 * row.node.scale.x if row.tank != null else clampf(sz.length() * 0.45, 1.2, 6.5)
+            inspection_distance = clampf(sz.length() * 0.45, 1.2, 6.5)
             inspection_yaw = 0.0
             inspection_pitch = 0.06
         break
@@ -152,9 +187,6 @@ func _update_inspection() -> void:
         elif inspection_mode == "underwater":
             var c := b.get_center()
             target = row.node.global_transform * Vector3(c.x, b.position.y + b.size.y * 0.68, c.z)
-        elif row.tank!=null:
-            target=row.tank.global_transform*Vector3(0,1.4,0)
-            if not row.tank.fish.is_empty():target=row.tank.fish[posmod(inspection_fish,row.tank.fish.size())].carrier.global_position
         elif row.data.kind=="shell":
             target=row.node.global_transform*b.get_center()
             var contents: Node3D=row.node.get_node_or_null("Shell/Contents")
@@ -172,6 +204,10 @@ func _stop_inspection() -> void:
     if not inspecting:return
     inspecting=false;host.looking=false;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
     inspection_camera.current=false;host.editor_camera.current=host.editing;host.eye.current=not host.editing;host.panel.side.visible=host.editing;host.panel.floor_panel.visible=host.editing
+    if host.get("scenery_panel") != null and is_instance_valid(host.scenery_panel):
+        host.scenery_panel.visible = host.editing
+    if host.editor != null and host.editor.has_method("_refresh_floor_view"):
+        host.editor._refresh_floor_view(host.editing, host.editing)
     if is_instance_valid(host.hall_lighting):host.hall_lighting.set_state(host.hall_lighting.enabled,host.editing)
     host._sync_panel()
     host.notice="已返回大厅视角。"

@@ -35,7 +35,16 @@ func build(route: Dictionary,design: Dictionary={},editing:=false,with_collision
         var a:=outline[indices[i]]
         var b:=outline[indices[i+1]]
         var c:=outline[indices[i+2]]
-        triangle(floor_tool,Vector3(a.x,.065,a.y),Vector3(c.x,.065,c.y),Vector3(b.x,.065,b.y))
+        # Ensure front-facing CW winding from above (+Y) so StandardMaterial3D never back-face-flips the normal downward!
+        var p0 := Vector3(a.x, .065, a.y)
+        var p1 := Vector3(b.x, .065, b.y)
+        var p2 := Vector3(c.x, .065, c.y)
+        var n := (p1 - p0).cross(p2 - p0)
+        var tri := [p0, p2, p1] if n.y > 0.0 else [p0, p1, p2]
+        for p in tri:
+            floor_tool.set_normal(Vector3.UP)
+            floor_tool.set_uv(Vector2(p.x, p.z))
+            floor_tool.add_vertex(p)
     var floor_paint:=StandardMaterial3D.new()
     floor_paint.albedo_color=Color("84989c")
     floor_paint.albedo_texture=load("res://assets/aquarium-hall-style-v3/hall_floor.png")

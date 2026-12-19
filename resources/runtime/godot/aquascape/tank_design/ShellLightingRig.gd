@@ -48,57 +48,59 @@ const LIMITS := {
 
 const PRESETS := [
 	{
-		"id": "auto",
-		"name": "跟随水体默认",
-		"summary": "清空自定义灯具，使用水体面板自带的顶部灯型",
+		"id": "lights_off",
+		"name": "全关灯（0盏）",
+		"summary": "清空所有独立灯具（0盏），配合底光开关可验证纯灯具物理照明",
 		"lights": [],
 	},
 	{
-		"id": "dubai_skylight_array",
-		"name": "迪拜·全亮天窗日光",
-		"summary": "高空平行日光均匀照亮全缸白沙与高礁 + 左右面光源柔和补光",
+		"id": "ada_planted_daylight",
+		"name": "ADA·自然草缸日光",
+		"summary": "7000K 柔和双面光 + 中心聚光阴影，还原墨田水草/溪流自然通透感",
 		"lights": [
-			{"kind": "directional", "u": 0.50, "v": 0.48, "y_frac": 1.38, "color": "eafcff", "energy": 5.6, "angle": 78.0, "pitch": -78.0, "yaw": -12.0, "shadow": true, "enabled": true},
-			{"kind": "area", "u": 0.24, "v": 0.48, "y_frac": 1.24, "color": "dcf8ff", "energy": 4.8, "angle": 82.0, "pitch": -86.0, "yaw": 0.0, "shadow": false, "enabled": true},
-			{"kind": "area", "u": 0.76, "v": 0.48, "y_frac": 1.24, "color": "dcf8ff", "energy": 4.8, "angle": 82.0, "pitch": -86.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "area", "u": 0.34, "v": 0.44, "y_frac": 1.20, "color": "f6fff2", "energy": 3.4, "angle": 76.0, "pitch": -84.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "area", "u": 0.70, "v": 0.46, "y_frac": 1.20, "color": "fff9ec", "energy": 3.2, "angle": 76.0, "pitch": -84.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "spot", "u": 0.48, "v": 0.48, "y_frac": 1.24, "color": "f8fffa", "energy": 3.0, "angle": 58.0, "pitch": -80.0, "yaw": -8.0, "shadow": true, "enabled": true},
 		],
 	},
 	{
-		"id": "chimelong_hero_spot",
-		"name": "长隆·中心舞台聚光",
-		"summary": "中心窄束强聚光灯打亮主景鲨鱼 + 后墙面光源微弱轮廓补光",
+		"id": "tiffany_reef_14k",
+		"name": "蒂芙尼·14000K珊瑚",
+		"summary": "14000K 珊瑚礁清爽白蓝聚光 + 左右青白面光，配合浅海背板出蒂芙尼珊瑚馆效果",
 		"lights": [
-			{"kind": "spot", "u": 0.50, "v": 0.48, "y_frac": 1.20, "color": "d4f5ff", "energy": 6.2, "angle": 38.0, "pitch": -84.0, "yaw": -10.0, "shadow": true, "enabled": true},
-			{"kind": "area", "u": 0.50, "v": 0.18, "y_frac": 1.15, "color": "4ec8ff", "energy": 3.4, "angle": 74.0, "pitch": -72.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "spot", "u": 0.50, "v": 0.44, "y_frac": 1.22, "color": "f0fcff", "energy": 3.8, "angle": 58.0, "pitch": -82.0, "yaw": -8.0, "shadow": true, "enabled": true},
+			{"kind": "area", "u": 0.26, "v": 0.46, "y_frac": 1.20, "color": "cff6ff", "energy": 3.4, "angle": 76.0, "pitch": -84.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "area", "u": 0.74, "v": 0.46, "y_frac": 1.20, "color": "daf9ff", "energy": 3.4, "angle": 76.0, "pitch": -84.0, "yaw": 0.0, "shadow": false, "enabled": true},
 		],
 	},
 	{
-		"id": "dual_contrast",
-		"name": "冷暖撞色·双聚光灯",
-		"summary": "左侧暖阳金光聚光灯打亮浅礁，右侧深海冷蓝聚光灯衬托鲨鱼",
+		"id": "kuroshio_skylight",
+		"name": "冲绳黑潮·巨幕天窗",
+		"summary": "中央强日光天窗光柱 + 两侧柔蓝补光，靠真实水深自然拉出深海蓝渐变",
 		"lights": [
-			{"kind": "spot", "u": 0.24, "v": 0.46, "y_frac": 1.18, "color": "ffd088", "energy": 6.0, "angle": 40.0, "pitch": -78.0, "yaw": 12.0, "shadow": true, "enabled": true},
-			{"kind": "spot", "u": 0.76, "v": 0.50, "y_frac": 1.20, "color": "38baff", "energy": 5.8, "angle": 44.0, "pitch": -80.0, "yaw": -14.0, "shadow": true, "enabled": true},
+			{"kind": "spot", "u": 0.50, "v": 0.44, "y_frac": 1.24, "color": "f0fcff", "energy": 4.2, "angle": 52.0, "pitch": -84.0, "yaw": -6.0, "shadow": true, "enabled": true},
+			{"kind": "area", "u": 0.26, "v": 0.46, "y_frac": 1.22, "color": "c4eeff", "energy": 3.0, "angle": 72.0, "pitch": -82.0, "yaw": 8.0, "shadow": false, "enabled": true},
+			{"kind": "area", "u": 0.74, "v": 0.46, "y_frac": 1.22, "color": "c4eeff", "energy": 3.0, "angle": 72.0, "pitch": -82.0, "yaw": -8.0, "shadow": false, "enabled": true},
 		],
 	},
 	{
-		"id": "backlit_silhouette",
-		"name": "后置天光·逆光剪影",
-		"summary": "双聚光灯退至后墙上方斜打，鱼群呈现电影级逆光剪影与脊背亮边",
+		"id": "amazon_canopy_warm",
+		"name": "亚马逊·暖金穿林光",
+		"summary": "3800K 暖金穿透林冠双聚光 + 柔和暖琥珀漫射，衬托黑水沉木与南美鱼",
 		"lights": [
-			{"kind": "spot", "u": 0.30, "v": 0.16, "y_frac": 1.20, "color": "aef0ff", "energy": 5.8, "angle": 50.0, "pitch": -72.0, "yaw": 0.0, "shadow": true, "enabled": true},
-			{"kind": "spot", "u": 0.70, "v": 0.16, "y_frac": 1.20, "color": "aef0ff", "energy": 5.8, "angle": 50.0, "pitch": -72.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "spot", "u": 0.32, "v": 0.44, "y_frac": 1.20, "color": "ffd084", "energy": 4.6, "angle": 52.0, "pitch": -80.0, "yaw": 6.0, "shadow": true, "enabled": true},
+			{"kind": "spot", "u": 0.72, "v": 0.48, "y_frac": 1.20, "color": "ffe2ac", "energy": 4.0, "angle": 56.0, "pitch": -82.0, "yaw": -6.0, "shadow": false, "enabled": true},
+			{"kind": "area", "u": 0.50, "v": 0.52, "y_frac": 1.24, "color": "f6c278", "energy": 3.2, "angle": 76.0, "pitch": -86.0, "yaw": 0.0, "shadow": false, "enabled": true},
 		],
 	},
 	{
-		"id": "reef_uplight_drama",
-		"name": "底射礁石·戏剧光影",
-		"summary": "顶部面光源月光 + 缸底左右两盏朝上聚光灯 + 中层点光源点亮高礁",
+		"id": "abyss_nocturnal_uplight",
+		"name": "深海暗夜·冷暖底射",
+		"summary": "顶部微弱深海月光 + 缸底青蓝/琥珀双底射聚光，勾勒暗礁与荧光珊瑚戏剧轮廓",
 		"lights": [
-			{"kind": "area", "u": 0.50, "v": 0.50, "y_frac": 1.24, "color": "78d4ff", "energy": 3.8, "angle": 78.0, "pitch": -88.0, "yaw": 0.0, "shadow": true, "enabled": true},
-			{"kind": "spot", "u": 0.18, "v": 0.36, "y_frac": 0.08, "color": "48f0ff", "energy": 5.8, "angle": 48.0, "pitch": 62.0, "yaw": 20.0, "shadow": false, "enabled": true},
-			{"kind": "spot", "u": 0.82, "v": 0.36, "y_frac": 0.08, "color": "ffc678", "energy": 5.8, "angle": 48.0, "pitch": 62.0, "yaw": -20.0, "shadow": false, "enabled": true},
-			{"kind": "point", "u": 0.50, "v": 0.45, "y_frac": 0.48, "color": "68dcff", "energy": 4.6, "angle": 60.0, "pitch": -90.0, "yaw": 0.0, "shadow": false, "enabled": true},
+			{"kind": "spot", "u": 0.50, "v": 0.44, "y_frac": 1.22, "color": "56b2ff", "energy": 3.6, "angle": 60.0, "pitch": -84.0, "yaw": 0.0, "shadow": true, "enabled": true},
+			{"kind": "spot", "u": 0.28, "v": 0.46, "y_frac": 0.10, "color": "38f0ff", "energy": 4.4, "angle": 54.0, "pitch": 62.0, "yaw": 16.0, "shadow": false, "enabled": true},
+			{"kind": "spot", "u": 0.72, "v": 0.46, "y_frac": 0.10, "color": "ffae58", "energy": 4.2, "angle": 54.0, "pitch": 62.0, "yaw": -16.0, "shadow": false, "enabled": true},
 		],
 	},
 ]
@@ -224,6 +226,21 @@ static func physical_energy(raw_energy: float) -> float:
 	var n := clampf(raw_energy / 10.0, 0.0, 1.0)
 	return pow(n, 2.15)
 
+## Standard default 2-lamp daylight fixture array for newly created tanks whose `lights` key is omitted.
+static func default_lights() -> Array:
+	return [
+		{"kind": "spot", "u": 0.50, "v": 0.46, "y_frac": 1.24, "color": "f4fcff", "energy": 3.8, "angle": 58.0, "pitch": -82.0, "yaw": -8.0, "shadow": true, "enabled": true},
+		{"kind": "area", "u": 0.50, "v": 0.50, "y_frac": 1.20, "color": "e6f7ff", "energy": 3.0, "angle": 78.0, "pitch": -86.0, "yaw": 0.0, "shadow": false, "enabled": true},
+	]
+
+## Resolves the active fixture array for any tank bed:
+## - Explicit `bed["lights"]` Array (including `[]` = 0 lights / pure dark!) is always honored directly.
+## - Omitted `lights` key falls back cleanly to `default_lights()` (never invisible legacy lamps).
+static func resolved_lights(bed: Dictionary) -> Array:
+	if bed.has("lights") and bed["lights"] is Array:
+		return normalized_list(bed["lights"])
+	return normalized_list(default_lights())
+
 ## Packs up to 6 custom lights in tank-local meters for TankWaterVolumeBox, TankLiningBackdrop, and WaterParticles.
 static func pack_custom_lights(bed: Dictionary, box: Rect2, height: float, is_hdr: bool) -> Dictionary:
 	var l_pos := PackedVector4Array()
@@ -231,7 +248,7 @@ static func pack_custom_lights(bed: Dictionary, box: Rect2, height: float, is_hd
 	var l_col := PackedVector4Array()
 	var l_cone := PackedVector4Array()
 	var count := 0
-	var raw_lights := normalized_list(bed.get("lights", []))
+	var raw_lights := resolved_lights(bed)
 	var span_xz := maxf(box.size.x, box.size.y)
 	var base_bright := clampf(float(bed.get("brightness", 1.0)), 0.0, 3.0)
 	var hdr_e := 1.0 if is_hdr else 1.25
@@ -338,14 +355,22 @@ static func optical_focus(lights: Array) -> Vector4:
 	var avg_spread := clampf((sum_spread / sum_w) + span_bonus, 0.26, 1.90)
 	return Vector4(clampf(sum_nx / sum_w, -0.96, 0.96), clampf(sum_nz / sum_w, -0.96, 0.96), avg_spread, 1.0)
 
+static func has_explicit_lights(bed: Dictionary) -> bool:
+	return bed.has("lights") and bed["lights"] is Array
+
+static func base_light_enabled(bed: Dictionary) -> bool:
+	if bed.has("base_light") and bed["base_light"] is bool:
+		return bool(bed["base_light"])
+	return false
+
 ## Computes strictly monotonic overall effective tank light gain (0.0 = dark, ~0.85..1.10 = nominal, ~1.85 = blazing peak)
 ## so 0% < 1% < 25% < 50% < 75% < 100% NEVER jumps upward when dropping to 0%!
 static func effective_illumination(bed: Dictionary) -> Dictionary:
 	var base_bright := clampf(float(bed.get("brightness", 1.0)), 0.0, 3.0)
 	var base_curve := pow(clampf(base_bright / 1.5, 0.0, 2.0), 1.25) * 1.12
-	var raw_lights: Variant = bed.get("lights", [])
-	if not (raw_lights is Array) or raw_lights.is_empty():
-		return {"gain": clampf(base_curve, 0.0, 2.2), "has_custom": false, "avg_color": Color.WHITE}
+	var raw_lights := resolved_lights(bed)
+	if raw_lights.is_empty():
+		return {"gain": 0.0, "has_custom": true, "avg_color": Color.WHITE}
 	var sum_p := 0.0
 	var sum_r := 0.0
 	var sum_g := 0.0

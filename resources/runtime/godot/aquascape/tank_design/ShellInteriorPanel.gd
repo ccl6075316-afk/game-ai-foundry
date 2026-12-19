@@ -32,14 +32,9 @@ var fish_ungroup:=Button.new()
 var chosen_fish_indices: Array[int]=[]
 var fish_tree_syncing:=false
 var fish_expanded: Dictionary={}
-var brightness:=HSlider.new()
-var brightness_dragging:=false
-var brightness_remembered:=false
-var tint:=OptionButton.new()
 var water_panel: PanelContainer
 var light_panel: VBoxContainer
 var bubble_panel: VBoxContainer
-var legacy_light_box := VBoxContainer.new()
 var light_sub_buttons: Array[Button] = []
 var light_sub_mode := "lights"
 var water_dragging:=false
@@ -250,25 +245,6 @@ func setup(owner_session: RefCounted,bed_page: VBoxContainer) -> void:
     lights.add_child(light_panel)
     light_panel.setup(session,self)
 
-    # Legacy auto-light fallback controls: ONLY shown when using "跟随水体默认" (0 custom lights) in 灯光 sub-view
-    legacy_light_box.add_theme_constant_override("separation", 5)
-    lights.add_child(legacy_light_box)
-    var lamp_heading:=Label.new()
-    lamp_heading.text="默认顶灯（未放自定义灯时生效）"
-    lamp_heading.add_theme_font_size_override("font_size",12)
-    lamp_heading.add_theme_color_override("font_color",Style.MUTED)
-    legacy_light_box.add_child(lamp_heading)
-    for color in ["自然白","暖光","冷光"]:tint.add_item(color)
-    legacy_light_box.add_child(tint)
-    slider(legacy_light_box,"默认顶灯亮度",brightness,0,3,.05)
-    brightness.drag_started.connect(func():brightness_dragging=true;brightness_remembered=false)
-    brightness.drag_ended.connect(func(_c):brightness_dragging=false;brightness_remembered=false)
-    brightness.value_changed.connect(func(v):
-        var remember := not brightness_dragging or not brightness_remembered
-        if brightness_dragging:brightness_remembered=true
-        session.update_bed({"brightness":v}, remember))
-    tint.item_selected.connect(func(i):session.update_bed({"tint":["neutral","warm","cool"][i]}))
-
     bubble_panel=BubblePanelScript.new()
     bubble_panel.hide()
     lights.add_child(bubble_panel)
@@ -349,10 +325,8 @@ func set_water_light_submode(sub: String) -> void:
     var names := ["lights", "bubbles", "water"]
     for i in light_sub_buttons.size():
         light_sub_buttons[i].set_pressed_no_signal(names[i] == sub)
-    var has_custom_lights: bool = is_instance_valid(light_panel) and not light_panel._current_lights().is_empty()
     if is_instance_valid(light_panel):
         light_panel.visible = (sub == "lights")
-    legacy_light_box.visible = (sub == "lights") and (not has_custom_lights)
     if is_instance_valid(bubble_panel):
         bubble_panel.visible = (sub == "bubbles")
     if is_instance_valid(water_panel):
@@ -421,22 +395,21 @@ func _on_shell_water_changed(key: String, value: Variant) -> void:
 
 func _on_shell_water_preset(index: int) -> void:
     if session.mode != "interior": return
-    var cfg: Dictionary = WaterProfile.preset(index)
+    var bed: Dictionary = session.draft.get("interior", preload("FinishedShell.gd").DEFAULT_BED)
+    var cur_cfg: Dictionary = WaterProfile.from_shell_interior(bed)
+    var cfg: Dictionary = WaterProfile.apply_preset_to(cur_cfg, index)
     session.update_bed({"water": cfg}, true)
     if is_instance_valid(water_panel):
         water_panel.bind(cfg, "")
-    status.text = "已应用水体预设「%s」。" % str(WaterProfile.PRESETS[clampi(index, 0, WaterProfile.PRESETS.size() - 1)].name)
+    status.text = "已切换水质为「%s」（保留当前背板/玻璃与灯光）。" % str(WaterProfile.PRESETS[clampi(index, 0, WaterProfile.PRESETS.size() - 1)].name)
 
 func sync(bed: Dictionary, entering: bool) -> void:
-    brightness.set_value_no_signal(bed.get("brightness",1.0))
-    tint.select(["neutral","warm","cool"].find(bed.get("tint","neutral")))
     if is_instance_valid(light_panel):
         light_panel.sync(bed)
     if is_instance_valid(bubble_panel):
         bubble_panel.sync(bed)
     if is_instance_valid(water_panel):
         water_panel.bind(WaterProfile.from_shell_interior(bed), "")
-    legacy_light_box.visible = (light_sub_mode == "lights") and (bed.get("lights", []).is_empty())
     var available:Dictionary=session.available_fish()
     if available!=last_stock or entering:
         var previous = species.get_selected_metadata() if species.selected>=0 else ""

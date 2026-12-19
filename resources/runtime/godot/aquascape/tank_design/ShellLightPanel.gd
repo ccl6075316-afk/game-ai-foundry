@@ -8,7 +8,8 @@ const Finished = preload("FinishedShell.gd")
 const Style = preload("../hall/HallInterfaceStyle.gd")
 
 var session: RefCounted
-var parent_panel: TabContainer
+var parent_panel: Control
+var base_light_box := CheckBox.new()
 var preset_buttons: Array[Button] = []
 var light_list := ItemList.new()
 var light_heading := Label.new()
@@ -40,7 +41,7 @@ const SLIDER_SPECS := [
 	["angle", "光束张角", 1.0, "deg", "aim"],
 ]
 
-func setup(owner_session: RefCounted, owner_panel: TabContainer) -> void:
+func setup(owner_session: RefCounted, owner_panel: Control = null) -> void:
 	session = owner_session
 	parent_panel = owner_panel
 	add_theme_constant_override("separation", 6)
@@ -49,6 +50,15 @@ func setup(owner_session: RefCounted, owner_panel: TabContainer) -> void:
 	heading.text = "一、灯光布置（拖灯球移位置 · 拖金球调照向）"
 	heading.add_theme_font_size_override("font_size", 13)
 	add_child(heading)
+
+	base_light_box.text = "环境底光（大厅漫反射 / 微光保底）"
+	base_light_box.tooltip_text = "关闭后，缸内 100% 仅由下方独立灯具照明；删光或全关灯时缸内全黑。"
+	base_light_box.focus_mode = Control.FOCUS_NONE
+	base_light_box.add_theme_font_size_override("font_size", 12)
+	base_light_box.toggled.connect(func(on: bool):
+		if not syncing and session != null and session.mode == "interior":
+			session.update_bed({"base_light": on}, true))
+	add_child(base_light_box)
 
 	# 1. Clean 2x3 preset grid (no redundant dropdown)
 	var preset_grid := GridContainer.new()
@@ -223,7 +233,7 @@ func _current_lights() -> Array:
 	if session == null or session.mode != "interior":
 		return []
 	var bed: Dictionary = session.draft.get("interior", Finished.DEFAULT_BED)
-	return LightingRig.normalized_list(bed.get("lights", []))
+	return LightingRig.resolved_lights(bed)
 
 func _commit_lights(lights: Array, remember: bool = true) -> void:
 	if session == null or session.mode != "interior":
@@ -405,7 +415,7 @@ func _match_preset(lights: Array) -> int:
 	return -1
 
 func sync(bed: Dictionary) -> void:
-	var lights := LightingRig.normalized_list(bed.get("lights", []))
+	var lights := LightingRig.resolved_lights(bed)
 	if selected_index >= lights.size():
 		selected_index = lights.size() - 1
 	elif selected_index < 0 and not lights.is_empty():
@@ -414,10 +424,9 @@ func sync(bed: Dictionary) -> void:
 		var in_light: bool = is_instance_valid(parent_panel) and str(parent_panel.get("tool")) == "light_edit"
 		session.contents.set_selected_light(selected_index if in_light else -1, in_light)
 	syncing = true
+	base_light_box.set_pressed_no_signal(LightingRig.base_light_enabled(bed))
 	var mp := _match_preset(lights)
 	for i in preset_buttons.size():
 		preset_buttons[i].set_pressed_no_signal(i == mp)
 	syncing = false
 	_bind_selected_controls(lights)
-	if is_instance_valid(parent_panel) and parent_panel.get("legacy_light_box") != null:
-		parent_panel.legacy_light_box.visible = (parent_panel.light_sub_mode == "lights") and lights.is_empty()

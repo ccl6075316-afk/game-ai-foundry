@@ -1,7 +1,6 @@
 extends MultiMeshInstance3D
 ## GPU underwater particle suite (pure GDScript orchestrator — all GLSL lives in water_shaders/):
 ## - Suspended Marine Snow motes (1 Draw Call, up to 360 instances)
-## - Legacy Micro-Bubble Curtain (0 Draw Calls when custom emitters are active)
 ## - 6-Emitter Customizable Aquarium Bubble System (1 Draw Call, up to 1,200 Mie-lit bubbles)
 ## - Surface-Break Capillary Foam / Pop Rings (1 Draw Call, 96 instances)
 ## - Dynamic Fish/Creature Swim-Wake Micro-Bubbles (1 Draw Call, 320-slot GPU ring buffer)
@@ -10,13 +9,11 @@ const WaterProfile := preload("res://scripts/aquarium/TankWaterProfile.gd")
 const BubbleRig := preload("res://scripts/aquarium/tank_design/ShellBubbleRig.gd")
 
 const MOTE_SHADER := preload("res://scripts/aquarium/water_shaders/WaterMotes.gdshader")
-const LEGACY_BUBBLE_SHADER := preload("res://scripts/aquarium/water_shaders/WaterLegacyBubbles.gdshader")
 const CUSTOM_BUBBLE_SHADER := preload("res://scripts/aquarium/water_shaders/WaterCustomBubbles.gdshader")
 const SURFACE_RING_SHADER := preload("res://scripts/aquarium/water_shaders/WaterSurfaceRings.gdshader")
 const WAKE_BUBBLE_SHADER := preload("res://scripts/aquarium/water_shaders/WaterWakeBubbles.gdshader")
 
 const MAX_MOTES := 360
-const MAX_BUBBLES := 144
 const EMITTER_SLOTS := 6
 const BUBBLES_PER_EMITTER := 200
 const MAX_CUSTOM_BUBBLES := EMITTER_SLOTS * BUBBLES_PER_EMITTER
@@ -26,8 +23,6 @@ const MAX_WAKE_BUBBLES := 320
 const LIGHT_SLOTS := 6
 
 var _mat: ShaderMaterial
-var _bubble_node: MultiMeshInstance3D
-var _bubble_mat: ShaderMaterial
 var _custom_bubble_node: MultiMeshInstance3D
 var _custom_bubble_mat: ShaderMaterial
 var _surface_ring_node: MultiMeshInstance3D
@@ -88,20 +83,10 @@ func _ready() -> void:
 	rng.seed = 20261209
 	for i in MAX_MOTES:
 		mm.set_instance_transform(i, Transform3D.IDENTITY)
-		mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf_range(0.016, 0.036), rng.randf_range(0.08, 0.24), rng.randf_range(0.06, 0.94)))
+		mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf_range(0.010, 0.024), rng.randf_range(0.07, 0.20), rng.randf_range(0.06, 0.94)))
 	multimesh = mm
 
-	# 2. Legacy micro-bubble curtain
-	var leg := _make_layer("MicroBubbleCurtain", LEGACY_BUBBLE_SHADER, quad, MAX_BUBBLES, 125)
-	_bubble_node = leg.node
-	_bubble_mat = leg.mat
-	for i in MAX_BUBBLES:
-		var is_big := (i % 5) == 0
-		var bsize := rng.randf_range(0.026, 0.048) if is_big else rng.randf_range(0.012, 0.024)
-		leg.mm.set_instance_transform(i, Transform3D.IDENTITY)
-		leg.mm.set_instance_custom_data(i, Color(rng.randf(), bsize, rng.randf_range(0.50, 0.92), 0.25 if (i % 2) == 0 else 0.75))
-
-	# 3. Customizable 6-emitter bubble system
+	# 2. Customizable 6-emitter bubble system
 	var cust := _make_layer("CustomBubbleSystem", CUSTOM_BUBBLE_SHADER, quad, MAX_CUSTOM_BUBBLES, 125)
 	_custom_bubble_node = cust.node
 	_custom_bubble_mat = cust.mat
@@ -153,7 +138,6 @@ func sync_config(bounds_local: AABB, water_cfg: Dictionary, ellipse: bool = fals
 	_water_enabled = bool(cfg.get("enabled", true))
 	_bubble_fx = BubbleRig.normalized_fx(bubble_fx)
 	var density := clampf(float(cfg.get("particle_density", 0.30)), 0.0, 1.0)
-	var bubbles := clampf(float(cfg.get("bubble_curtain", 0.0)), 0.0, 1.0)
 	var fish_wake := clampf(float(_bubble_fx.get("fish_wake", 0.65)), 0.0, 1.0)
 	var surf_ripples := clampf(float(_bubble_fx.get("surface_ripples", 0.80)), 0.0, 1.0)
 	var irid := clampf(float(_bubble_fx.get("iridescence", 0.35)), 0.0, 1.0)
@@ -161,7 +145,7 @@ func sync_config(bounds_local: AABB, water_cfg: Dictionary, ellipse: bool = fals
 
 	if not _water_enabled or bounds_local.size.x < 0.1 or bounds_local.size.y < 0.1 or bounds_local.size.z < 0.1:
 		multimesh.visible_instance_count = 0
-		for n_node: MultiMeshInstance3D in [_bubble_node, _custom_bubble_node, _surface_ring_node, _wake_bubble_node]:
+		for n_node: MultiMeshInstance3D in [_custom_bubble_node, _surface_ring_node, _wake_bubble_node]:
 			if is_instance_valid(n_node):
 				n_node.multimesh.visible_instance_count = 0
 				n_node.visible = false
@@ -175,7 +159,7 @@ func sync_config(bounds_local: AABB, water_cfg: Dictionary, ellipse: bool = fals
 		_mat.set_shader_parameter("box_min", bounds_local.position)
 		_mat.set_shader_parameter("box_size", bounds_local.size)
 		_mat.set_shader_parameter("is_ellipse", 1.0 if ellipse else 0.0)
-		for pair in [[_bubble_node, _bubble_mat], [_custom_bubble_node, _custom_bubble_mat], [_surface_ring_node, _surface_ring_mat], [_wake_bubble_node, _wake_bubble_mat]]:
+		for pair in [[_custom_bubble_node, _custom_bubble_mat], [_surface_ring_node, _surface_ring_mat], [_wake_bubble_node, _wake_bubble_mat]]:
 			var nd: MultiMeshInstance3D = pair[0]
 			var sm: ShaderMaterial = pair[1]
 			if is_instance_valid(nd) and sm != null:
@@ -246,21 +230,13 @@ func sync_config(bounds_local: AABB, water_cfg: Dictionary, ellipse: bool = fals
 			_wake_bubble_node.visible = true
 			_wake_bubble_node.multimesh.visible_instance_count = MAX_WAKE_BUBBLES
 
-	var target_bubbles := clampi(int(round(float(MAX_BUBBLES) * bubbles)), 0, MAX_BUBBLES) if (norm_emitters.is_empty() and bubbles > 0.005) else 0
-	if is_instance_valid(_bubble_node):
-		_bubble_node.multimesh.visible_instance_count = target_bubbles
-		_bubble_node.visible = target_bubbles > 0
-
-	visible = (target_motes > 0) or (target_bubbles > 0) or (active_emitters > 0) or (fish_wake > 0.005)
+	visible = (target_motes > 0) or (active_emitters > 0) or (fish_wake > 0.005)
 
 	var tint := WaterProfile.as_color(cfg.get("tint", WaterProfile.DEFAULT.tint), Color("2f829c"))
 	var shaft := WaterProfile.as_color(cfg.get("shaft_color", WaterProfile.DEFAULT.shaft_color), Color("c4e4ea"))
 	_mat.set_shader_parameter("mote_color", tint.lerp(shaft, 0.72).lightened(0.12))
 	_mat.set_shader_parameter("visibility_m", float(cfg.get("visibility_m", 8.0)))
-	_mat.set_shader_parameter("density_alpha", lerpf(0.24, 0.62, density) * clampf(0.15 + light_gain * 0.85, 0.12, 1.5))
-	if _bubble_mat != null:
-		_bubble_mat.set_shader_parameter("bubble_tint", shaft.lightened(0.15))
-		_bubble_mat.set_shader_parameter("bubble_alpha", lerpf(0.35, 0.76, bubbles) * clampf(0.15 + light_gain * 0.85, 0.12, 1.5))
+	_mat.set_shader_parameter("density_alpha", lerpf(0.24, 0.62, density) * clampf(light_gain, 0.0, 1.5))
 
 func emit_fish_wake_bubbles(swimmers: Array, positions: PackedVector3Array, velocities: PackedVector3Array, forwards: PackedVector3Array, bank_rolls: PackedFloat32Array, gait_drives: PackedFloat32Array, waterline: float, delta: float) -> PackedVector4Array:
 	var surface_skims := PackedVector4Array()
@@ -331,7 +307,7 @@ func advance(delta: float) -> void:
 		return
 	_clock += minf(delta, 0.05) * _speed
 	_mat.set_shader_parameter("clock", _clock)
-	for pair in [[_bubble_node, _bubble_mat], [_custom_bubble_node, _custom_bubble_mat], [_surface_ring_node, _surface_ring_mat], [_wake_bubble_node, _wake_bubble_mat]]:
+	for pair in [[_custom_bubble_node, _custom_bubble_mat], [_surface_ring_node, _surface_ring_mat], [_wake_bubble_node, _wake_bubble_mat]]:
 		var nd: MultiMeshInstance3D = pair[0]
 		var sm: ShaderMaterial = pair[1]
 		if sm != null and is_instance_valid(nd) and nd.visible:
