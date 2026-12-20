@@ -221,7 +221,7 @@ func _sync_back_lining(data: Dictionary, bed: Dictionary, box: Rect2, height: fl
 		lining_mat.set_shader_parameter("custom_light_col", packed_lights.col)
 		lining_mat.set_shader_parameter("custom_light_cone", packed_lights.cone)
 
-func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float, bed_y: float, has_custom_lights: bool = false, base_light_on: bool = true) -> void:
+func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float, bed_y: float, has_custom_lights: bool = false, base_light_on: bool = true, packed_lights: Dictionary = {}) -> void:
 	_water_surface_mats.clear()
 	_glass_mats.clear()
 	var parent_mesh := get_parent() as MeshInstance3D
@@ -240,6 +240,15 @@ func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float,
 			finished_cls.apply_glass_water_params(sm, water_config, wl, bed_y, ceil_bright, tank_height_cache)
 			sm.set_shader_parameter("wave_clock", water_clock)
 			if bool(sm.get_shader_parameter("water")):
+				sm.set_shader_parameter("tank_bounds", Vector4(tank_box_cache.position.x, tank_box_cache.position.y, tank_box_cache.end.x, tank_box_cache.end.y))
+				if not packed_lights.is_empty():
+					sm.set_shader_parameter("custom_light_count", int(packed_lights.count))
+					sm.set_shader_parameter("custom_light_pos", packed_lights.pos)
+					sm.set_shader_parameter("custom_light_dir", packed_lights.dir)
+					sm.set_shader_parameter("custom_light_col", packed_lights.col)
+					sm.set_shader_parameter("custom_light_cone", packed_lights.cone)
+				else:
+					sm.set_shader_parameter("custom_light_count", 0)
 				_water_surface_mats.append(sm)
 			else:
 				_glass_mats.append(sm)
@@ -305,7 +314,7 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 	# 3. Ocean back-lining & shell water ceiling / optical glass / wettable substrate materials
 	var packed_lights: Dictionary = lighting_view.pack_shader_lights(bed, box, height, eff_gain)
 	_sync_back_lining(data, bed, box, height, wl, illum, packed_lights, base_light_on)
-	_sync_water_surface_materials(surf_glow, eff_gain, wl, sand_y, bool(illum.has_custom), base_light_on)
+	_sync_water_surface_materials(surf_glow, eff_gain, wl, sand_y, bool(illum.has_custom), base_light_on, packed_lights)
 
 	# 4. GPU water particles & Mie-lit bubbles + physical bubble hardware & surface ripples
 	var raw_bubbles: Array = bed.get("bubbles", [])

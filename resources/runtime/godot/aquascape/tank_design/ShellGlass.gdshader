@@ -31,6 +31,15 @@ uniform vec4 passage_points[12];
 uniform int ripple_count = 0;
 uniform vec4 ripple_events[16];
 
+// Real 0..6 tank custom lights (in tank-local meters, synced from ShellContentsView) for top-down water-surface lamp reflections.
+uniform int custom_light_count = 0;
+uniform vec4 custom_light_pos[6];
+uniform vec4 custom_light_dir[6];
+uniform vec4 custom_light_col[6];
+uniform vec4 custom_light_cone[6];
+// Tank-local XZ bounds (min_x, min_z, max_x, max_z) so underside TIR mirror never reflects hall walls outside the tank!
+uniform vec4 tank_bounds = vec4(-100.0, -100.0, 100.0, 100.0);
+
 varying vec3 local_position;
 varying vec3 world_position;
 
@@ -154,51 +163,142 @@ void fragment() {
         vec2 geo_slope = waterline_wave_slope(local_position.xz, t, water_enabled ? max(wave_amp_m, 0.0) : 0.0);
 
         if (!looking_from_below) {
-            // === TOP SURFACE: Smooth high-altitude skylight canopy reflection + silky liquid ripples ===
-            // High virtual skylight altitude (16m above water) eliminates repeating ceiling dot-matrix grids,
-            // while grazing-angle slope softening & smooth mip filtering prevent side-view horizontal ribbing.
-            float top_view_w = smoothstep(0.18, 0.58, view_dir.y);
-            float base_amp = mix(0.24, 1.05, clamp(surface_ripple * 0.60 + surface_wave * 0.45, 0.0, 1.0));
-            float norm_amp = base_amp * mix(0.42, 1.0, top_view_w);
-            float top_mip = mix(1.55, 0.82, top_view_w);
-            vec4 wf = sample_fft_water(world_position.xz * 0.78, cam_dist, t, norm_amp, top_mip);
-            vec3 n = normalize(vec3(wf.x - geo_slope.x * mix(0.38, 1.10, top_view_w), 1.0, wf.y - geo_slope.y * mix(0.38, 1.10, top_view_w)));
+            // === TOP SURFACE: Crisp living liquid ripples + Real per-lamp broken-mirror specular reflections ===
+            // Rendered at priority 124 (ON TOP of 123 TankWaterVolumeBox) so top-down ripples & overhead lamp
+            // reflections shine cleanly over the underwater optics while keeping fish & sand below crystal clear!
+            float top_view_w = smoothstep(0.12, 0.54, view_dir.y);
+            float ripple_drive = clamp(surface_ripple * 0.58 + surface_wave * 0.46, 0.0, 1.0);
+            float base_amp = mix(0.32, 1.18, ripple_drive);
+            float norm_amp = base_amp * mix(0.48, 1.0, top_view_w);
+            // Keep top-down ripples crisp even from gantry heights (10..36m) so reflections shatter into liquid shards, not blurry clouds!
+            float top_mip = mix(1.05, 0.12, top_view_w);
+            vec4 wf_main = sample_fft_water(world_position.xz * 1.08, min(cam_dist, 13.0), t, norm_amp * 0.85, top_mip);
+            // Secondary crisp fine capillary wavelet octave (fades smoothly beyond 42m to prevent far aliasing)
+            float fine_w = smoothstep(46.0, 10.0, cam_dist) * top_view_w;
+            vec2 fine_s = vec2(0.0);
+            if (fine_w > 0.02) {
+                vec2 f_uv1 = world_position.xz * 0.62 + vec2(t * 0.095, -t * 0.072);
+                vec2 f_uv2 = world_position.xz * 0.96 + vec2(-t * 0.082, t * 0.108);
+                vec2 fs1 = texture(fft_normal_tex, f_uv1, 0.25).rg * 2.0 - 1.0;
+                vec2 fs2 = texture(fft_normal_tex, f_uv2, 0.45).rg * 2.0 - 1.0;
+                fine_s = (fs1 * 0.58 + fs2 * 0.42) * norm_amp * 0.52 * fine_w;
+            }
+            // Transform tank-local geometric wave slope cleanly into world XZ so rotated tanks stay aligned
+            vec3 geo_slope_w = (MODEL_MATRIX * vec4(geo_slope.x, 0.0, geo_slope.y, 0.0)).xyz;
+            float geo_w = mix(0.45, 1.35, top_view_w);
+            vec3 n = normalize(vec3(wf_main.x + fine_s.x - geo_slope_w.x * geo_w, 1.0, wf_main.y + fine_s.y - geo_slope_w.z * geo_w));
 
             float ndotv = clamp(dot(n, view_dir), 0.0, 1.0);
             float fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.2);
 
-            // High-altitude continuous gallery skylight dome (NO periodic fract() lamp-box dot-matrix!)
+            // Living liquid wave-slope contrast across the entire top surface (crisp sky-tinted wave facets vs crystal-clear troughs)
             vec3 refl = reflect(-view_dir, n);
             float ceiling_h = 16.0;
-            vec2 ceil_hit = world_position.xz + (refl.xz / max(refl.y, 0.28)) * ceiling_h;
-            float canopy_soft = exp(-dot(ceil_hit * 0.045, ceil_hit * 0.045)) * 0.55 + 0.45;
-            float sky_dome = smoothstep(0.25, 0.92, refl.y) * canopy_soft;
+            vec2 ceil_hit = world_position.xz + (refl.xz / max(refl.y, 0.25)) * ceiling_h;
+            float canopy_soft = exp(-dot(ceil_hit * 0.040, ceil_hit * 0.040)) * 0.55 + 0.45;
+            float sky_dome = smoothstep(0.20, 0.92, refl.y) * canopy_soft;
 
-            // Soft organic wave-crest sheen & broad gallery highlight (no noisy pinpoint pixel sparkle!)
-            float slope_mag = length(wf.xy);
-            float crest_sheen = smoothstep(0.48, 0.86, wf.z) * smoothstep(0.05, 0.34, slope_mag);
-            vec3 key_l = normalize(vec3(0.20, 1.0, 0.16));
-            vec3 half_v = normalize(view_dir + key_l);
-            float spec_broad = pow(max(dot(n, half_v), 0.0), mix(34.0, 18.0, clamp(surface_ripple, 0.0, 1.0)));
-            float spec_soft = pow(max(dot(n, normalize(view_dir + vec3(-0.16, 1.0, -0.14))), 0.0), 16.0);
-            float canopy_glint = sky_dome * (0.20 + 0.42 * crest_sheen) * top_view_w;
-            float side_sheen = (1.0 - top_view_w) * (0.12 + 0.24 * crest_sheen);
-            float glint_mask = clamp(canopy_glint + side_sheen + spec_broad * 0.42 + spec_soft * 0.22, 0.0, 0.88);
-            float refl_gain = clamp(0.55 + surface_reflection * 2.2, 0.40, 1.35);
+            float slope_mag = length(n.xz);
+            // Crisp liquid wave-ridge contrast (makes top-down water immediately read as living undulating surface even away from lamps!)
+            float wave_facet = smoothstep(0.08, 0.38, slope_mag) * smoothstep(0.32, 0.80, wf_main.z);
+            float ridge_glint = smoothstep(0.24, 0.62, slope_mag) * smoothstep(0.54, 0.88, wf_main.z);
+            float refl_gain = clamp(0.48 + surface_reflection * 2.45, 0.25, 1.65);
 
-            // Crystal-clear water tint + silky high-skylight sheen
-            vec3 water_tint = mix(deep_tint * 0.88, shallow_tint * 0.96, 0.36 + 0.38 * wf.z);
-            vec3 glint_col = mix(highlight_tint, vec3(0.96, 0.99, 1.0), 0.78);
-            vec3 col = mix(water_tint, glint_col, clamp(glint_mask * 0.72 * refl_gain + fresnel * mix(0.28, 0.42, top_view_w), 0.0, 0.88));
-            col = mix(col, vec3(0.95, 0.985, 1.0), wf.w * 0.48);
+            // Real 0..6 overhead lamp broken-mirror specular reflections (sharp dielectric water facets -> dancing white shards, NO milky cloud!)
+            vec3 lamp_spec = vec3(0.0);
+            if (custom_light_count > 0) {
+                for (int i = 0; i < 6; i++) {
+                    if (i >= custom_light_count) break;
+                    vec4 lc = custom_light_col[i];
+                    float l_e = lc.w;
+                    if (l_e <= 0.001) continue;
+                    vec4 lp = custom_light_pos[i];
+                    vec4 ld = custom_light_dir[i];
+                    float ltype = lp.w;
+                    vec3 l_pos_w = (MODEL_MATRIX * vec4(lp.xyz, 1.0)).xyz;
+                    vec3 l_dir_w = normalize((MODEL_MATRIX * vec4(ld.xyz, 0.0)).xyz);
+                    vec3 to_light;
+                    float atten = 1.0;
+                    if (ltype > 2.5) {
+                        if (l_dir_w.y > -0.04) continue;
+                        to_light = normalize(-l_dir_w);
+                    } else {
+                        vec3 delta = l_pos_w - world_position;
+                        float d = length(delta);
+                        to_light = delta / max(d, 0.001);
+                        float range_m = max(ld.w, 2.0);
+                        float lamp_h = max(l_pos_w.y - world_position.y, 0.45);
+                        float rel_d = d / max(lamp_h * 2.8, 2.2);
+                        atten = (1.0 / (1.0 + rel_d * rel_d * 0.28)) * smoothstep(range_m * 1.55, range_m * 0.25, d);
+                        float above_w = smoothstep(-0.35, 0.12, l_pos_w.y - world_position.y);
+                        atten *= mix(0.24, 1.0, above_w);
+                        if (ltype < 0.5 || (ltype > 1.5 && ltype < 2.5)) {
+                            float cos_a = dot(-to_light, l_dir_w);
+                            float cos_outer = custom_light_cone[i].x * 0.65;
+                            float cos_inner = custom_light_cone[i].y;
+                            float cone = smoothstep(cos_outer - 0.14, max(cos_inner, cos_outer + 0.06), cos_a);
+                            atten *= mix(0.22, 1.0, cone);
+                        }
+                    }
+                    if (atten <= 0.002) continue;
+                    vec3 H = normalize(view_dir + to_light);
+                    float ndoth = max(dot(n, H), 0.0);
+                    float core = 0.0;
+                    float halo = 0.0;
+                    if (ltype > 2.5) {
+                        // Directional skylight/sun: razor-crisp dancing glitter facets across wave slopes
+                        float p_core = pow(ndoth, mix(140.0, 62.0, ripple_drive));
+                        core = smoothstep(0.24, 0.58, p_core) * 1.35 + p_core * 0.45;
+                        halo = pow(ndoth, 28.0) * 0.07;
+                    } else if (ltype > 1.5) {
+                        // Area canopy panel: crisp fragmented bright mirror patches (zero milky fog!)
+                        float p_core = pow(ndoth, mix(52.0, 26.0, ripple_drive));
+                        core = smoothstep(0.28, 0.62, p_core) * 1.15 + pow(ndoth, 95.0) * 0.55;
+                        halo = pow(ndoth, 18.0) * 0.06;
+                    } else {
+                        // Hanging pendant spotlight / point bulb: dazzling razor-crisp broken-white mirror shards!
+                        float p_core = pow(ndoth, mix(96.0, 44.0, ripple_drive));
+                        core = smoothstep(0.22, 0.54, p_core) * 1.65 + pow(ndoth, 140.0) * 0.75;
+                        halo = pow(ndoth, 26.0) * 0.07;
+                    }
+                    float refl_f = mix(0.55, 1.45, fresnel);
+                    vec3 spec_col = mix(lc.rgb, vec3(1.0), clamp(core * 0.55, 0.0, 0.72));
+                    lamp_spec += spec_col * (l_e * atten * (core * 1.55 + halo) * refl_f);
+                }
+            }
+
+            // Fallback virtual gallery highlight only when no custom lights are bound
+            float fallback_spec = 0.0;
+            if (custom_light_count <= 0) {
+                vec3 key_l = normalize(vec3(0.20, 1.0, 0.16));
+                vec3 half_v = normalize(view_dir + key_l);
+                float p_fb = pow(max(dot(n, half_v), 0.0), mix(64.0, 32.0, ripple_drive));
+                fallback_spec = smoothstep(0.22, 0.62, p_fb) * 0.65 + pow(max(dot(n, normalize(view_dir + vec3(-0.16, 1.0, -0.14))), 0.0), 28.0) * 0.14;
+            }
+
+            float canopy_glint = sky_dome * (0.12 + 0.44 * wave_facet + 0.36 * ridge_glint) * top_view_w;
+            float side_sheen = (1.0 - top_view_w) * (0.10 + 0.28 * wave_facet);
+            float glint_mask = clamp(canopy_glint + side_sheen + fallback_spec, 0.0, 0.90);
+
+            // Crystal-clear water tint + crisp sky-sheen wave facets + dancing broken-mirror lamp highlights
+            vec3 water_tint = mix(deep_tint * 0.82, shallow_tint * 1.05, 0.30 + 0.48 * wf_main.z);
+            vec3 glint_col = mix(highlight_tint, vec3(0.97, 0.995, 1.0), 0.80);
+            vec3 base_surf = mix(water_tint, glint_col, clamp(glint_mask * 0.74 * refl_gain + fresnel * mix(0.28, 0.48, top_view_w), 0.0, 0.92));
+            base_surf = mix(base_surf, vec3(0.95, 0.985, 1.0), wf_main.w * 0.50);
 
             #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
                 float surf_hdr_scale = 0.68;
             #else
                 float surf_hdr_scale = 1.0;
             #endif
-            ALBEDO = col * clamp(surface_brightness, 0.03, 2.2) * surf_hdr_scale;
-            ALPHA = clamp(0.05 + fresnel * mix(0.28, 0.38, top_view_w) + glint_mask * 0.42 * refl_gain + wf.w * 0.44, 0.04, 0.80);
+            vec3 base_lit = base_surf * clamp(surface_brightness, 0.0, 2.2) * surf_hdr_scale;
+            vec3 spec_out = (lamp_spec / (vec3(1.0) + lamp_spec * 0.22)) * refl_gain * mix(1.00, 1.32, top_view_w);
+            float spec_lum = clamp(dot(spec_out, vec3(0.30, 0.58, 0.12)), 0.0, 1.0);
+
+            float base_a = clamp(0.03 + fresnel * mix(0.22, 0.36, top_view_w) + wave_facet * 0.15 * refl_gain + ridge_glint * 0.18 * refl_gain + glint_mask * 0.18 * refl_gain + wf_main.w * 0.44, 0.02, 0.72);
+            float final_a = clamp(max(base_a, spec_lum * 0.94), 0.02, 0.95);
+            ALBEDO = (base_lit * base_a + spec_out) / max(final_a, 0.04);
+            ALPHA = final_a;
         } else {
             // === WATER UNDERSIDE: Screen-Space Underwater Total Internal Reflection (SSUR / Plan A) ===
             // Real aquarium underside physics:
@@ -387,42 +487,81 @@ void fragment() {
                 }
 
                 if (found) {
-                    // Wide smooth border fade (especially bottom edge) so reflections melt organically when tilting up
-                    float edge_x = smoothstep(0.0, 0.06, min(hit_uv.x, 1.0 - hit_uv.x));
+                    // Unproject the ACTUAL sampled screen pixel to tank-local space so hall walls OUTSIDE the tank are NEVER reflected!
+                    float h_raw_d = textureLod(depth_tex, hit_uv, 0.0).r;
                     #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-                        float edge_top = smoothstep(0.0, 0.06, 1.0 - hit_uv.y);
-                        float edge_bot = smoothstep(0.0, 0.16, hit_uv.y);
+                        vec3 h_ndc = vec3(hit_uv, h_raw_d) * 2.0 - 1.0;
                     #else
-                        float edge_top = smoothstep(0.0, 0.06, hit_uv.y);
-                        float edge_bot = smoothstep(0.0, 0.16, 1.0 - hit_uv.y);
+                        vec3 h_ndc = vec3(hit_uv * 2.0 - 1.0, h_raw_d);
                     #endif
-                    float edge_fade = edge_x * edge_top * edge_bot;
-                    float dist_fade = 1.0 - smoothstep(max_dist * 0.72, max_dist, s_hit);
-                    // Near-surface fish/plants stay crisp; deeper sand/rocks soften gently like real rippling water
-                    float refl_lod = clamp(0.45 + s_hit * 0.22 + slope_mag * 1.65, 0.35, 2.3);
-                    vec3 raw_refl = textureLod(screen_tex, hit_uv, refl_lod).rgb;
-                    float extra_att = exp(-s_hit * 0.11);
-                    vec3 water_pull = mix(vec3(1.0), clamp(shallow_tint * 1.25 + vec3(0.18), vec3(0.22), vec3(1.10)), clamp(s_hit * 0.11, 0.0, 0.42));
-                    // Slightly higher mirror clarity near surface, gentler on distant bright sand bed
-                    float depth_weight = mix(0.95, 0.68, smoothstep(0.6, 8.5, s_hit));
-                    ssr_col = raw_refl * water_pull * extra_att;
-                    hit_conf = edge_fade * dist_fade * depth_weight;
+                    vec4 h_vp = INV_PROJECTION_MATRIX * vec4(h_ndc, 1.0);
+                    vec3 h_w = (INV_VIEW_MATRIX * vec4(h_vp.xyz / (abs(h_vp.w) > 1e-5 ? h_vp.w : 1.0), 1.0)).xyz;
+                    vec3 h_loc = (inverse(MODEL_MATRIX) * vec4(h_w, 1.0)).xyz;
+                    bool inside_tank = (h_loc.x > tank_bounds.x + 0.06 && h_loc.x < tank_bounds.z - 0.06
+                                     && h_loc.z > tank_bounds.y + 0.06 && h_loc.z < tank_bounds.w - 0.06
+                                     && h_loc.y <= local_position.y + 0.06);
+                    if (inside_tank) {
+                        // Wide smooth border fade (especially bottom edge) so reflections melt organically when tilting up
+                        float edge_x = smoothstep(0.0, 0.06, min(hit_uv.x, 1.0 - hit_uv.x));
+                        #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+                            float edge_top = smoothstep(0.0, 0.06, 1.0 - hit_uv.y);
+                            float edge_bot = smoothstep(0.0, 0.16, hit_uv.y);
+                        #else
+                            float edge_top = smoothstep(0.0, 0.06, hit_uv.y);
+                            float edge_bot = smoothstep(0.0, 0.16, 1.0 - hit_uv.y);
+                        #endif
+                        float edge_fade = edge_x * edge_top * edge_bot;
+                        float dist_fade = 1.0 - smoothstep(max_dist * 0.72, max_dist, s_hit);
+                        // Keep LOD crisp (<= 0.75) so thin fish silhouettes never bleed background hall walls from coarse mipmaps!
+                        float refl_lod = clamp(0.15 + s_hit * 0.06 + slope_mag * 0.45, 0.0, 0.75);
+                        vec3 raw_refl = textureLod(screen_tex, hit_uv, refl_lod).rgb;
+                        // Apply chromatic Beer-Lambert underwater absorption & scatter (red absorbs fastest in blue seawater,
+                        // blue fastest in amber blackwater) because screen_tex is the pre-water opaque buffer!
+                        float path_m = s_hit + cam_dist * 0.55;
+                        vec3 ext_rgb = (vec3(1.0) - clamp(shallow_tint, vec3(0.04), vec3(0.92))) * 0.26 + vec3(0.03);
+                        vec3 water_t = exp(-path_m * ext_rgb);
+                        vec3 water_eq = mix(deep_tint * 0.88, shallow_tint * 1.05, 0.58) * clamp(surface_brightness, 0.0, 2.2) * 0.68;
+                        float depth_weight = mix(0.95, 0.76, smoothstep(0.6, 8.5, s_hit));
+                        ssr_col = raw_refl * water_t + water_eq * (vec3(1.0) - water_t);
+                        hit_conf = edge_fade * dist_fade * depth_weight;
+                    } else {
+                        in_screen_occl = 0.94;
+                    }
                 } else if (has_open_uv && (!exited_screen || passed_occluder)) {
-                    // Occluded behind a foreground fish (even if ray later exited screen bottom):
-                    // seamlessly continue the un-occluded backwall/water right above it (zero dark shark shadows!)
-                    float edge_x = smoothstep(0.0, 0.07, min(last_open_uv.x, 1.0 - last_open_uv.x));
+                    float o_raw_d = textureLod(depth_tex, last_open_uv, 0.0).r;
                     #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-                        float edge_top = smoothstep(0.0, 0.07, 1.0 - last_open_uv.y);
-                        float edge_bot = smoothstep(0.0, 0.16, last_open_uv.y);
+                        vec3 o_ndc = vec3(last_open_uv, o_raw_d) * 2.0 - 1.0;
                     #else
-                        float edge_top = smoothstep(0.0, 0.07, last_open_uv.y);
-                        float edge_bot = smoothstep(0.0, 0.16, 1.0 - last_open_uv.y);
+                        vec3 o_ndc = vec3(last_open_uv * 2.0 - 1.0, o_raw_d);
                     #endif
-                    vec3 open_col = textureLod(screen_tex, last_open_uv, 2.8).rgb * exp(-last_open_s * 0.11);
-                    ssr_col = open_col;
-                    hit_conf = edge_x * edge_top * edge_bot * 0.85;
-                } else if (!exited_screen) {
-                    in_screen_occl = 0.68;
+                    vec4 o_vp = INV_PROJECTION_MATRIX * vec4(o_ndc, 1.0);
+                    vec3 o_w = (INV_VIEW_MATRIX * vec4(o_vp.xyz / (abs(o_vp.w) > 1e-5 ? o_vp.w : 1.0), 1.0)).xyz;
+                    vec3 o_loc = (inverse(MODEL_MATRIX) * vec4(o_w, 1.0)).xyz;
+                    bool open_inside = (o_loc.x > tank_bounds.x + 0.06 && o_loc.x < tank_bounds.z - 0.06
+                                     && o_loc.z > tank_bounds.y + 0.06 && o_loc.z < tank_bounds.w - 0.06
+                                     && o_loc.y <= local_position.y + 0.06);
+                    if (open_inside) {
+                        float edge_x = smoothstep(0.0, 0.07, min(last_open_uv.x, 1.0 - last_open_uv.x));
+                        #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+                            float edge_top = smoothstep(0.0, 0.07, 1.0 - last_open_uv.y);
+                            float edge_bot = smoothstep(0.0, 0.16, last_open_uv.y);
+                        #else
+                            float edge_top = smoothstep(0.0, 0.07, last_open_uv.y);
+                            float edge_bot = smoothstep(0.0, 0.16, 1.0 - last_open_uv.y);
+                        #endif
+                        float path_m = last_open_s + cam_dist * 0.55;
+                        vec3 ext_rgb = (vec3(1.0) - clamp(shallow_tint, vec3(0.04), vec3(0.92))) * 0.28 + vec3(0.03);
+                        vec3 water_t = exp(-path_m * ext_rgb);
+                        vec3 water_eq = mix(deep_tint * 0.88, shallow_tint * 1.05, 0.58) * clamp(surface_brightness, 0.0, 2.2) * 0.68;
+                        vec3 open_col = textureLod(screen_tex, last_open_uv, 0.85).rgb * water_t + water_eq * (vec3(1.0) - water_t);
+                        ssr_col = open_col;
+                        hit_conf = edge_x * edge_top * edge_bot * 0.85;
+                    } else {
+                        in_screen_occl = 0.94;
+                    }
+                } else {
+                    // Inside the Total Internal Reflection zone (tir_w > 0), rays that exit screen still reflect luminous tank water, not the dry hall wall above the tank!
+                    in_screen_occl = 0.92;
                 }
             }
 
@@ -441,7 +580,7 @@ void fragment() {
             #else
                 float under_hdr_scale = 1.0;
             #endif
-            float bright = clamp(surface_brightness, 0.03, 2.2) * under_hdr_scale;
+            float bright = clamp(surface_brightness, 0.0, 2.2) * under_hdr_scale;
             float spec_total = soft_sheen + crisp_glint;
 
             // Blend true underwater mirror reflection (where SSR hits in TIR zone) with clean airy water sheen fallback
@@ -458,8 +597,8 @@ void fragment() {
             // Where real TIR mirror reflects the underwater tank: crisp high-reflectivity liquid mirror (~84-90%).
             // Where transitioning steeply overhead (exited screen / high elev): stays airy & transparent (~7-24%), never a blue tarp!
             float fallback_a = mix(0.06, 0.22, grazing) + ripple_facet * mix(0.05, 0.09, grazing);
-            float mirror_a = mix(fallback_a, 0.88, max(mirror_mix, occl_mix * 0.88));
-            ALPHA = clamp((mirror_a + spec_total * 0.24 + foam * 0.34) * mix(0.45, 1.0, horizon_fade), 0.05, 0.94);
+            float mirror_a = mix(fallback_a, 0.92, max(mirror_mix, occl_mix * 0.94));
+            ALPHA = clamp((mirror_a + spec_total * 0.24 + foam * 0.34) * mix(0.45, 1.0, horizon_fade), 0.05, 0.95);
         }
     } else {
         // === OPTICAL AQUARIUM GLASS WALL: Waterline Step + 360-deg Capillary Meniscus + Grazing TIR + Thick Edge ===
@@ -541,14 +680,18 @@ void fragment() {
         base_col += vec3(0.92, 0.97, 1.0) * outer_spec;
         base_alpha += outer_spec * 0.18;
 
-        // Ultra-subtle lower-edge glass condensation micro-mist & hairline specular (keeps center glass 100% crystal clear)
+        // Ultra-subtle lower-edge glass condensation micro-mist & hairline specular (keeps center glass 100% crystal clear, fades smoothly at distance)
         if (water_enabled && style_vis > 0.4) {
-            float low_mist_band = smoothstep(0.36, 0.0, h_frac) * wet_mask * face_vis;
-            float m_n = fract(sin(dot(floor(world_position.xy * 18.0 + world_position.z * 7.0), vec2(127.1, 311.7))) * 43758.5453);
-            float m_smooth = 0.5 + 0.5 * sin(world_position.x * 3.7 + world_position.y * 5.1) * cos(world_position.z * 4.3 - world_position.y * 2.9);
-            float micro_mist = low_mist_band * m_smooth * (0.012 + 0.006 * m_n) * clamp(edge_amt, 0.2, 1.0);
-            base_col = mix(base_col, mix(shallow_tint, vec3(0.75, 0.86, 0.90), 0.65) * clamp(surface_brightness, 0.25, 1.4), micro_mist * 2.0);
-            base_alpha += micro_mist;
+            float glass_cam_dist = length(CAMERA_POSITION_WORLD - world_position);
+            float mist_dist_fade = smoothstep(16.0, 5.0, glass_cam_dist);
+            if (mist_dist_fade > 0.01) {
+                float low_mist_band = smoothstep(0.36, 0.0, h_frac) * wet_mask * face_vis * mist_dist_fade;
+                float m_n = fract(sin(dot(floor(world_position.xy * 18.0 + world_position.z * 7.0), vec2(127.1, 311.7))) * 43758.5453);
+                float m_smooth = 0.5 + 0.5 * sin(world_position.x * 3.7 + world_position.y * 5.1) * cos(world_position.z * 4.3 - world_position.y * 2.9);
+                float micro_mist = low_mist_band * m_smooth * (0.012 + 0.006 * m_n) * clamp(edge_amt, 0.2, 1.0);
+                base_col = mix(base_col, mix(shallow_tint, vec3(0.75, 0.86, 0.90), 0.65) * clamp(surface_brightness, 0.0, 1.4), micro_mist * 2.0);
+                base_alpha += micro_mist;
+            }
         }
 
         // 3) 360-deg Two-Tone Physical Capillary Meniscus (bright silver-aqua crest over dark refractive trough)

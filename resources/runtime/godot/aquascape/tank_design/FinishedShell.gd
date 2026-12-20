@@ -71,9 +71,13 @@ static func paint(id: String) -> Material:
 		transparent.set_shader_parameter("water", id == "water")
 		if id == "water":
 			transparent.set_shader_parameter("fft_normal_tex", FFT_NORMAL_TEX)
-		# Glass renders at priority 127 (OUTSIDE water volume 123/124 and bubbles 125) so outer glass specular,
-		# 360-deg meniscus, and dry/wet waterline transition stay razor crisp!
-		transparent.render_priority = 127 if id == "glass" else 3
+		# Render priority stack:
+		#   123 = TankWaterVolumeBox (underwater Beer-Lambert absorption, caustics, fog & god-rays)
+		#   124 = Water surface (top-down ripples + real lamp reflections, and underside TIR mirror)
+		#   125 = Translucent fish fins & underwater bubbles
+		#   126 = Water-surface bubble pop rings
+		#   127 = Outer aquarium glass walls & 360-deg waterline meniscus
+		transparent.render_priority = 127 if id == "glass" else 124
 		finishes[id] = transparent
 	elif BEDS.has(id):
 		var sub := ShaderMaterial.new()

@@ -276,23 +276,28 @@ void fragment() {
 	vec3 d_m_dir = normalize(vec3(d.x * scale_x, d.y * scale_y, d.z * scale_z));
 	float top_down = smoothstep(0.45, 0.86, abs(d_m_dir.y));
 
-	// Subtle top-down water-surface wave ripple refraction ONLY when looking down through undulating top waves
-	// (ZERO side-glass UV warp -> zero detached fish fins, zero rubber fish-eye distortion, zero extra ray_box cost!)
+	// Subtle top-down water-surface wave ripple refraction ONLY when looking down close through undulating top waves
+	// (Distance-attenuated in world space + world-space continuity & water-bounds guard -> ZERO far-distance bottom warp!)
 	vec2 sample_uv = SCREEN_UV;
 	float glass_refr_amt = clamp(water_contact.w, 0.0, 1.0);
-	if (hit_inside && top_down > 0.15 && segment.x > 0.02 && glass_refr_amt > 0.02) {
+	if (hit_inside && top_down > 0.15 && segment.x > 0.02 && segment.x < 22.0 && glass_refr_amt > 0.02) {
 		vec3 entry_loc = p + d * segment.x;
 		vec3 entry_m = vec3(entry_loc.x * scale_x, entry_loc.y * scale_y, entry_loc.z * scale_z);
 		if (abs(entry_m.y - dynamic_top_m) < 0.08) {
-			float rip_scale = mix(0.0012, 0.0042, clamp(ripple_amt * 0.6 + wave_amp_m * 3.0, 0.0, 1.0)) * glass_refr_amt * top_down * smoothstep(0.02, 0.30, wet_len);
-			vec2 rip_off = vec2(
-				cos(entry_m.x * 2.8 + tank_clock * 1.9 + sin(entry_m.z * 2.1)),
-				sin(entry_m.z * 2.6 - tank_clock * 1.7 + cos(entry_m.x * 2.3))
-			) * rip_scale;
-			vec2 cand_uv = clamp(SCREEN_UV + rip_off, vec2(0.002), vec2(0.998));
-			float rd_c = texture(scene_depth, cand_uv).r;
-			if (abs(rd_c - raw_depth) < 0.02) {
-				sample_uv = cand_uv;
+			float dist_atten = clamp(3.5 / max(segment.x, 2.0), 0.0, 1.0) * smoothstep(20.0, 6.0, segment.x);
+			float rip_scale = mix(0.0010, 0.0036, clamp(ripple_amt * 0.6 + wave_amp_m * 3.0, 0.0, 1.0)) * glass_refr_amt * top_down * smoothstep(0.02, 0.30, wet_len) * dist_atten;
+			if (rip_scale > 0.00015) {
+				vec2 rip_off = vec2(
+					cos(entry_m.x * 2.8 + tank_clock * 1.9 + sin(entry_m.z * 2.1)),
+					sin(entry_m.z * 2.6 - tank_clock * 1.7 + cos(entry_m.x * 2.3))
+				) * rip_scale;
+				vec2 cand_uv = clamp(SCREEN_UV + rip_off, vec2(0.002), vec2(0.998));
+				float rd_c = texture(scene_depth, cand_uv).r;
+				vec3 hit_c = unproject(cand_uv, rd_c, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+				vec3 hit_c_loc = local_point(hit_c);
+				if (length(hit_c - hit) < 0.40 && inside_water_shape_single(hit_c_loc, dynamic_top_local, shape_kind, half_m.xz, water_radii, 0.01) && !passage_contains_dry(hit_c)) {
+					sample_uv = cand_uv;
+				}
 			}
 		}
 	}
@@ -345,7 +350,8 @@ void fragment() {
 	float sigma_t = 1.0 / visibility_m;
 	float sigma_s = fog_strength * sigma_t;
 
-	if (hit_inside && hit_m.y < dynamic_top_m - 0.015 && (caustic_strength > 0.005 || occ_count > 0) && segment.x < 26.0) {
+	if (hit_inside && hit_m.y < dynamic_top_m - 0.015 && (caustic_strength > 0.005 || occ_count > 0) && segment.x < 48.0) {
+		float far_detail = smoothstep(46.0, 22.0, segment.x);
 		float depth_below_hit = max(0.0, dynamic_top_m - hit_m.y);
 		float below_surface = smoothstep(0.015, 0.22, depth_below_hit);
 		// Fast 2-tap depth-normal reconstruction (half the depth fetches & unprojects!)
@@ -396,6 +402,8 @@ void fragment() {
 					added_caustics = (c_rgb * 0.46 * top_caustic_atten * shadow_mul_c * clamp(surface_glow, 0.0, 2.0) + sand_bounce) * up_mask * below_surface * depth_fade * pool * edge_soft * caustic_strength * surface_boost;
 				}
 			}
+			shadow_caustic_mul = mix(vec3(1.0), shadow_caustic_mul, far_detail);
+			added_caustics *= far_detail;
 		}
 	}
 
