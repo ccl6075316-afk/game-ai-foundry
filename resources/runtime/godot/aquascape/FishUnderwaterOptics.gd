@@ -102,7 +102,8 @@ static func sync_tank_water(
 	tank_half_xz: Vector2 = Vector2(3.0, 1.5),
 	sand_bounce_color: Color = Color("d8d0b8"),
 	light_gain: float = 1.0,
-	base_light_on: bool = true
+	base_light_on: bool = true,
+	tank_basis: Basis = Basis.IDENTITY
 ) -> void:
 	if records.is_empty():
 		return
@@ -112,7 +113,11 @@ static func sync_tank_water(
 		apply_records(records, false)
 		return
 	var trans_on := bool(cfg.get("fish_translucency", true))
-	var lg := clampf(0.03 + maxf(light_gain, 0.0) * 0.97, 0.03, 2.2) if base_light_on else clampf(maxf(light_gain, 0.0), 0.0, 2.2)
+	var raw_lg := clampf(maxf(light_gain, 0.0), 0.0, 2.2)
+	# Underwater 360-deg scattered volume fill follows a perceptual response curve (strictly 0 when lights are OFF,
+	# prevents pitch-black fish outside narrow overhead spotlight cones when custom lamps run at 0.25..0.55 gain!)
+	var scatter_lg := pow(raw_lg, 0.58) if raw_lg > 0.0001 else 0.0
+	var lg := clampf(0.03 + scatter_lg * 0.97, 0.03, 2.2) if base_light_on else clampf(scatter_lg, 0.0, 2.2)
 	var tint := WaterProfile.as_color(cfg.get("tint", WaterProfile.DEFAULT.tint), Color("2f829c"))
 	var deep := WaterProfile.as_color(cfg.get("deep_scatter", WaterProfile.DEFAULT.deep_scatter), Color("0b2a42"))
 	var shaft := WaterProfile.as_color(cfg.get("shaft_color", WaterProfile.DEFAULT.shaft_color), Color("c4e4ea"))
@@ -120,11 +125,11 @@ static func sync_tank_water(
 	var vis := float(cfg.get("visibility_m", 8.0))
 	var strength := float(cfg.get("strength", 0.82))
 	var clarity := clampf((vis - 2.0) / 14.0, 0.0, 1.0)
-	var top_light := shaft.lerp(tint.lightened(0.45), 0.25) * lerpf(0.75, 1.08, clarity) * lg
-	var side_amb := deep.lerp(tint, lerpf(0.35, 0.72, clarity)) * lerpf(0.55, 1.0, clampf(strength + 0.25, 0.0, 1.0)) * lg
+	var top_light := shaft.lerp(tint.lightened(0.45), 0.25) * lerpf(0.78, 1.08, clarity) * lg
+	var side_amb := deep.lerp(tint, lerpf(0.40, 0.76, clarity)) * lerpf(0.60, 1.0, clampf(strength + 0.25, 0.0, 1.0)) * lg
 	var caustics_total := clampf(float(cfg.get("caustics", 0.44)) * float(cfg.get("fish_caustics_gain", 1.0)) * clampf(light_gain, 0.0, 2.0), 0.0, 2.0)
 	var fill_gain := clampf(float(cfg.get("fish_fill_gain", 1.0)), 0.5, 1.8)
-	var refl := clampf((0.72 + float(cfg.get("reflection", 0.12)) * 1.1) * fill_gain * lg, 0.06 if base_light_on else 0.0, 2.4)
+	var refl := clampf((0.86 + float(cfg.get("reflection", 0.12)) * 1.1) * fill_gain * lg, 0.06 if base_light_on else 0.0, 2.4)
 	var tilt := Vector3(float(cfg.get("light_tilt_x", 0.24)), 1.0, float(cfg.get("light_tilt_z", 0.14)))
 	var ext_vec := WaterProfile.extinction_vector(
 		float(cfg.get("red_absorption", WaterProfile.DEFAULT.red_absorption)),
@@ -137,6 +142,7 @@ static func sync_tank_water(
 
 	var params := {
 		"tank_origin_world": tank_origin_world,
+		"tank_inv_rot": tank_basis.orthonormalized().transposed(),
 		"tank_half_xz": Vector2(maxf(tank_half_xz.x, 0.5), maxf(tank_half_xz.y, 0.5)),
 		"waterline": waterline,
 		"sand_y": sand_y,
@@ -163,8 +169,11 @@ static func sync_tank_water(
 static func set_clock(records: Array[Dictionary], clock: float) -> void:
 	Translucency.set_clock(records, clock)
 
-static func set_tank_origin(records: Array[Dictionary], origin: Vector3) -> void:
+static func set_tank_origin(records: Array[Dictionary], origin: Vector3, tank_basis: Basis = Basis.IDENTITY) -> void:
+	var inv_rot := tank_basis.orthonormalized().transposed()
 	for rec in records:
 		for m in rec.get("all_mats", [rec.lit]):
 			if is_instance_valid(m):
-				(m as ShaderMaterial).set_shader_parameter("tank_origin_world", origin)
+				var sm := m as ShaderMaterial
+				sm.set_shader_parameter("tank_origin_world", origin)
+				sm.set_shader_parameter("tank_inv_rot", inv_rot)

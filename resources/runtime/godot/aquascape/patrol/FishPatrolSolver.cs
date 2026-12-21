@@ -12,6 +12,10 @@ using System.Runtime.CompilerServices;
 /// </summary>
 public partial class FishPatrolSolver : RefCounted
 {
+    public const int SurfaceTierSubmerged = 0;   // Strictly underwater (dorsal + tail + bank below wave trough)
+    public const int SurfaceTierFinSkim = 1;     // Pelagic surface cruiser (dorsal fin tip may lightly skim meniscus; trunk strictly submerged)
+    public const int SurfaceTierAirBreather = 2; // Air-breather (snout/blowhole kisses meniscus during StateSurfaceBreathe only)
+
     public const int StateCruise = 0;
     public const int StateHover = 1;
     public const int StateBenthicRest = 2;
@@ -112,6 +116,16 @@ public partial class FishPatrolSolver : RefCounted
     private int _heightGrid = 24;
     private float _tankSpan = 6f;
 
+    // Navigable open-water basin & pelagic racetrack circuit (Churaumi / PZ2 perimeter circuit)
+    private const int CircuitCount = 40;
+    private readonly Vector2[] _circuitPts = new Vector2[CircuitCount];
+    private readonly float[] _circuitClear = new float[CircuitCount];
+    private float _circuitPerimeter = 0f;
+    private bool _hasCircuit = false;
+    private Vector2 _navSafeCenter = Vector2.Zero;
+    private float _navMaxClearance = 1f;
+    private float _navEffectiveSpan = 6f;
+
     // Obstacles
     private PropObstacle[] _props = Array.Empty<PropObstacle>();
     private int[] _nearProps = new int[32];
@@ -130,9 +144,16 @@ public partial class FishPatrolSolver : RefCounted
     private int[] _groupIndex = Array.Empty<int>();
     private float[] _lengthM = Array.Empty<float>();
     private float[] _ventralM = Array.Empty<float>();
+    private float[] _dorsalM = Array.Empty<float>();
     private float[] _noseM = Array.Empty<float>();
     private float[] _tailM = Array.Empty<float>();
     private float[] _halfWidthM = Array.Empty<float>();
+    private float[] _bodySpanM = Array.Empty<float>();
+    private bool[] _isColossal = Array.Empty<bool>();
+    private int[] _surfaceTier = Array.Empty<int>();
+    private bool[] _usesCircuit = Array.Empty<bool>();
+    private float[] _circuitDir = Array.Empty<float>();
+    private float[] _circuitLaneFrac = Array.Empty<float>();
     // Unified PZ2-aligned Perception & Logic Radii (computed ONCE per fish from length_m + tags!)
     private float[] _visionRadius = Array.Empty<float>();     // NeighbourhoodRadius (scales 1.15m..11.5m!)
     private float[] _fovCos = Array.Empty<float>();           // cos(FOV/2)
@@ -199,12 +220,21 @@ public partial class FishPatrolSolver : RefCounted
     private Vector3[] _smoothSteerDir = Array.Empty<Vector3>();
     private float[] _passSide = Array.Empty<float>();
     private float[] _passCommitTimer = Array.Empty<float>();
+    private Vector3[] _prevStepPos = Array.Empty<Vector3>();
+    private float[] _stallTimer = Array.Empty<float>();
+    private float[] _unwedgeTimer = Array.Empty<float>();
+    private Vector3[] _unwedgeDir = Array.Empty<Vector3>();
+    private float[] _unwedgeTurnSign = Array.Empty<float>();
+    private Vector3[] _avoidHintDir = Array.Empty<Vector3>();
+    private float[] _avoidHintWeight = Array.Empty<float>();
     private uint[] _rng = Array.Empty<uint>();
 
     // Cached staggered neighbor & context steering for large counts
     private Vector3[] _cachedAlign = Array.Empty<Vector3>();
     private Vector3[] _cachedCohesion = Array.Empty<Vector3>();
     private Vector3[] _cachedSeparation = Array.Empty<Vector3>();
+    private Vector3[] _smoothSeparation = Array.Empty<Vector3>();
+    private float[] _cachedFollowBrake = Array.Empty<float>();
     private Vector3[] _cachedBlockDir = Array.Empty<Vector3>();
     private float[] _cachedAvoidUrgency = Array.Empty<float>();
     private Vector3[] _cachedSteerDir = Array.Empty<Vector3>();
@@ -226,6 +256,7 @@ public partial class FishPatrolSolver : RefCounted
     // Context steering scratch
     private readonly float[] _interest = new float[SlotCount];
     private readonly float[] _danger = new float[SlotCount];
+    private readonly float[] _vertDanger = new float[SlotCount];
     private readonly float[] _bledDanger = new float[SlotCount];
 
     // Groups
@@ -239,6 +270,10 @@ public partial class FishPatrolSolver : RefCounted
 
     public int FishCount => _count;
     public double GetLastStepMicroseconds() => _lastStepUs;
+    public float GetNavEffectiveSpan() => _navEffectiveSpan;
+    public float GetNavMaxClearance() => _navMaxClearance;
+    public Vector2[] GetPelagicCircuit() => _hasCircuit ? (Vector2[])_circuitPts.Clone() : Array.Empty<Vector2>();
+    public int GetSurfaceTier(int fishIndex) => (fishIndex >= 0 && fishIndex < _count) ? _surfaceTier[fishIndex] : SurfaceTierSubmerged;
 
     public static string GetFishStateName(int state) => state switch
     {
@@ -346,6 +381,7 @@ public partial class FishPatrolSolver : RefCounted
         _tankSpan = MathF.Max(0.6f, MathF.Min(_box.Size.X, _box.Size.Y));
         BakeContourSdfGrid();
         _tankConfigured = true;
+        RebuildNavigableCircuit();
 
         // Re-clamp existing fish and group anchors safely inside updated tank geometry
         for (int i = 0; i < _count; i++)
@@ -430,6 +466,8 @@ public partial class FishPatrolSolver : RefCounted
         {
             _passageRooms = Array.Empty<PassageRoom>();
         }
+        if (_tankConfigured)
+            RebuildNavigableCircuit();
     }
 
     public void SetProps(Godot.Collections.Array propList)
@@ -437,6 +475,8 @@ public partial class FishPatrolSolver : RefCounted
         if (propList == null || propList.Count == 0)
         {
             _props = Array.Empty<PropObstacle>();
+            if (_tankConfigured)
+                RebuildNavigableCircuit();
             return;
         }
         var list = new List<PropObstacle>(propList.Count);
@@ -478,6 +518,8 @@ public partial class FishPatrolSolver : RefCounted
             });
         }
         _props = list.ToArray();
+        if (_tankConfigured)
+            RebuildNavigableCircuit();
 
         // Live prop-follow sync: when a player drags a coral/reef prop, loyal reef dwellers & reef-crest clouds
         // immediately update their perch anchor to track their moving coral home!
@@ -544,9 +586,16 @@ public partial class FishPatrolSolver : RefCounted
         Array.Resize(ref _groupIndex, next);
         Array.Resize(ref _lengthM, next);
         Array.Resize(ref _ventralM, next);
+        Array.Resize(ref _dorsalM, next);
         Array.Resize(ref _noseM, next);
         Array.Resize(ref _tailM, next);
         Array.Resize(ref _halfWidthM, next);
+        Array.Resize(ref _bodySpanM, next);
+        Array.Resize(ref _isColossal, next);
+        Array.Resize(ref _surfaceTier, next);
+        Array.Resize(ref _usesCircuit, next);
+        Array.Resize(ref _circuitDir, next);
+        Array.Resize(ref _circuitLaneFrac, next);
         Array.Resize(ref _visionRadius, next);
         Array.Resize(ref _fovCos, next);
         Array.Resize(ref _fovDeg, next);
@@ -611,11 +660,20 @@ public partial class FishPatrolSolver : RefCounted
         Array.Resize(ref _smoothSteerDir, next);
         Array.Resize(ref _passSide, next);
         Array.Resize(ref _passCommitTimer, next);
+        Array.Resize(ref _prevStepPos, next);
+        Array.Resize(ref _stallTimer, next);
+        Array.Resize(ref _unwedgeTimer, next);
+        Array.Resize(ref _unwedgeDir, next);
+        Array.Resize(ref _unwedgeTurnSign, next);
+        Array.Resize(ref _avoidHintDir, next);
+        Array.Resize(ref _avoidHintWeight, next);
         Array.Resize(ref _rng, next);
 
         Array.Resize(ref _cachedAlign, next);
         Array.Resize(ref _cachedCohesion, next);
         Array.Resize(ref _cachedSeparation, next);
+        Array.Resize(ref _smoothSeparation, next);
+        Array.Resize(ref _cachedFollowBrake, next);
         Array.Resize(ref _cachedBlockDir, next);
         Array.Resize(ref _cachedAvoidUrgency, next);
         Array.Resize(ref _cachedSteerDir, next);
@@ -810,6 +868,9 @@ public partial class FishPatrolSolver : RefCounted
         float ventralM = spec.ContainsKey("ventral_m") && (float)spec["ventral_m"].AsDouble() > 0.005f
             ? (float)spec["ventral_m"].AsDouble()
             : MathF.Max(0.025f, lengthM * prof.VentralRatio);
+        float dorsalM = spec.ContainsKey("dorsal_m") && (float)spec["dorsal_m"].AsDouble() > 0.005f
+            ? (float)spec["dorsal_m"].AsDouble()
+            : MathF.Max(0.035f, lengthM * 0.16f);
         float noseM = spec.ContainsKey("nose_m") && (float)spec["nose_m"].AsDouble() > 0.01f
             ? Math.Clamp((float)spec["nose_m"].AsDouble(), lengthM * 0.04f, lengthM * 0.45f)
             : lengthM * 0.10f;
@@ -823,6 +884,24 @@ public partial class FishPatrolSolver : RefCounted
         _noseM[i] = noseM;
         _tailM[i] = tailM;
         _halfWidthM[i] = halfWidthM;
+        float bodySpanM = MathF.Max(lengthM, halfWidthM * 2.2f);
+        bool isColossal = bodySpanM >= 5.5f;
+        _bodySpanM[i] = bodySpanM;
+        _isColossal[i] = isColossal;
+        bool isBenthicKind = (tags & (TagBenthicRest | TagBenthicCruise | TagFlatCamouflage)) != 0;
+        bool canFinSkim = !isBenthicKind && (tags & (TagGiantGentle | TagPredatorPelagic | TagSurfaceHover)) != 0;
+        _surfaceTier[i] = isAirBreather ? SurfaceTierAirBreather : (canFinSkim ? SurfaceTierFinSkim : SurfaceTierSubmerged);
+        // Pelagic racetrack circuit (Churaumi / PZ2 perimeter circuit): active for open-pelagic / giant / wall-following cruisers
+        // that do not tether/patrol reef props or rest on the seabed.
+        bool usesCircuit = prof.PropMode == PropModeNone
+            && !isBenthicKind
+            && ((tags & (TagOpenPelagic | TagPredatorPelagic | TagGiantGentle | TagWallFollow)) != 0 || bodySpanM >= 1.5f);
+        _usesCircuit[i] = usesCircuit;
+        // Unified Kuroshio gyre direction (+1) for colossal giants, large apex pelagic sharks/rays (bodySpan >= 2.0m),
+        // and pelagic schooling species so wide-bodied predators and schools never swim head-on against each other or their own anchor!
+        bool unifiedGyre = isColossal || isSchoolUnit || (usesCircuit && bodySpanM >= 2.0f);
+        _circuitDir[i] = unifiedGyre ? 1f : (NextRand(ref seed) < 0.78f ? 1f : -1f);
+        _circuitLaneFrac[i] = RandRange(ref seed, -0.48f, 0.48f);
 
         // Unified PZ2-aligned Perception & Logic Radii (scales cleanly from 3.5cm tetras to 25m blue whales & wide-winged rays/humpbacks!)
         float rColl = MathF.Max(Math.Clamp(0.025f + lengthM * 0.14f, 0.04f, 3.20f), halfWidthM * 0.96f);
@@ -852,6 +931,7 @@ public partial class FishPatrolSolver : RefCounted
         _trophic[i] = trophic;
         _lengthM[i] = lengthM;
         _ventralM[i] = ventralM;
+        _dorsalM[i] = dorsalM;
         _collisionRadius[i] = rColl;
         _avoidRadius[i] = rAvoid;
         _visionRadius[i] = rVision;
@@ -867,7 +947,7 @@ public partial class FishPatrolSolver : RefCounted
         _turnRadiusCruise[i] = rCruiseTurn;
         _bodyDelayS[i] = Math.Clamp(meta.BasePeriodS * 0.36f, 0.38f, 1.45f);
         _canPectoralPivot[i] = canHold && lengthM < 0.45f && (tags & TagPectoralPivot) != 0;
-        float bankCapDeg = lengthM >= 6.0f ? 18f : 48f;
+        float bankCapDeg = isColossal ? 18f : 48f;
         _maxBankRad[i] = Math.Clamp(meta.MaxBankDeg, 4f, bankCapDeg) * (MathF.PI / 180f);
         _depthMinFrac[i] = prof.DepthMin;
         _depthMaxFrac[i] = prof.DepthMax;
@@ -906,6 +986,8 @@ public partial class FishPatrolSolver : RefCounted
         _bodyCenter[i] = _pos[i] + initFwd * ((_noseM[i] - _tailM[i]) * 0.5f);
         _cachedSteerDir[i] = initFwd;
         _smoothSteerDir[i] = initFwd;
+        _smoothSeparation[i] = Vector3.Zero;
+        _cachedFollowBrake[i] = 0f;
         _speed[i] = _speedCruise[i];
         _vel[i] = initFwd * _speedCruise[i];
         _yaw[i] = initYaw;
@@ -922,6 +1004,13 @@ public partial class FishPatrolSolver : RefCounted
         _gaitPhase[i] = RandRange(ref seed, 0f, _gaitCycleS[i]);
         _passSide[i] = _handedness[i];
         _passCommitTimer[i] = 0f;
+        _prevStepPos[i] = _pos[i];
+        _stallTimer[i] = 0f;
+        _unwedgeTimer[i] = 0f;
+        _unwedgeDir[i] = initFwd;
+        _unwedgeTurnSign[i] = _handedness[i];
+        _avoidHintDir[i] = Vector3.Zero;
+        _avoidHintWeight[i] = 0f;
         _homePos[i] = _pos[i];
         _externalTarget[i] = Vector3.Zero;
         _externalTimer[i] = 0f;
@@ -1145,8 +1234,8 @@ public partial class FishPatrolSolver : RefCounted
         // 1. Update soft moving SchoolUnit anchors & pacing
         UpdateGroups(dt);
 
-        // 2. Build rotated spatial hash grid (avoids cell-edge resonance)
-        float cellSize = 1.15f;
+        // 2. Build rotated spatial hash grid (avoids cell-edge resonance; wider 1.45m cell in normal tanks gives 2x earlier head-on warning)
+        float cellSize = _count > 48 ? 1.15f : 1.45f;
         float invCell = 1f / cellSize;
         float jitter = (_frame % 3) * (cellSize * 0.33f);
         int occupied = 0;
@@ -1181,9 +1270,12 @@ public partial class FishPatrolSolver : RefCounted
         // 4. Oriented 3D body-capsule fish-fish anti-clipping solver
         ResolveFishCapsuleCollisions(dt, jitter, invCell);
 
-        // 5. Final hard SDF boundary/prop guard & NaN safety recovery
+        // 5. Final hard SDF boundary/prop guard, stall-unwedge detector & NaN safety recovery
         for (int i = 0; i < _count; i++)
+        {
             EnforceBoundaryGuard(i, dt);
+            UpdateStallUnwedge(i, dt);
+        }
 
         // Clear spatial hash buckets
         for (int u = 0; u < occupied; u++)

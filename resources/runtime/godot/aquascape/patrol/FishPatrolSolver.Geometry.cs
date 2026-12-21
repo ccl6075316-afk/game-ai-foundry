@@ -18,6 +18,237 @@ public partial class FishPatrolSolver
         return MathF.Min(natural, MathF.Max(0.05f, maxCap));
     }
 
+    /// <summary>
+    /// Unified 3-tier biological waterline clearance (Single Source of Truth inside solver):
+    /// Tier 0 (Submerged): full dorsal fin + pitch tail/nose swing + bank wingtip strictly below wave trough.
+    /// Tier 1 (FinSkim): trunk strictly submerged; dorsal fin tip may lightly skim meniscus (<= min(15% dorsal, 0.12m)).
+    /// Tier 2 (AirBreather): snout/blowhole may kiss meniscus during StateSurfaceBreathe; otherwise obeys Tier 0/1.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private float SafeCeilingClearance(int i)
+    {
+        float waterCol = MathF.Max(0.25f, _waterline - _baseFloorY);
+        if (i < 0) return MathF.Min(0.16f, waterCol * 0.20f);
+        float dorsal = _dorsalM[i];
+        int tier = _surfaceTier[i];
+        if (tier == SurfaceTierAirBreather && _state[i] == StateSurfaceBreathe)
+            return MathF.Min(MathF.Max(0.05f, dorsal * 0.45f), waterCol * 0.28f);
+
+        float pitchTailLift = MathF.Max(0f, -_forward[i].Y) * _tailM[i] * 0.84f;
+        float pitchNoseLift = MathF.Max(0f, _forward[i].Y) * _noseM[i] * 0.80f;
+        float bankWingLift = MathF.Abs(MathF.Sin(_bankRoll[i])) * _halfWidthM[i] * 0.74f;
+        float poseLift = MathF.Max(pitchTailLift, pitchNoseLift) + bankWingLift;
+
+        float needed;
+        if (tier == SurfaceTierFinSkim)
+        {
+            // Keep trunk strictly underwater (>= 0.06m below wave trough); only the dorsal fin tip may gently skim
+            float finTipAllow = MathF.Min(dorsal * 0.15f, 0.12f);
+            float trunkClear = dorsal * 0.68f + 0.06f;
+            needed = MathF.Max(trunkClear, dorsal - finTipAllow) + poseLift;
+        }
+        else
+        {
+            needed = dorsal + poseLift + 0.06f;
+        }
+        return MathF.Min(needed, MathF.Max(0.06f, waterCol * 0.46f));
+    }
+
+    /// <summary>
+    /// Precomputes the true mid-water navigable open-water basin (using Largest Inscribed Free Rectangle so
+    /// giant back cliffs & dry tunnels are cleanly excluded!) and a smooth 40-point closed stadium racetrack
+    /// circuit (Churaumi Kuroshio Sea / Planet Zoo 2 perimeter circuit). Runs once per ConfigureTank/SetProps (~0.15ms).
+    /// </summary>
+    private void RebuildNavigableCircuit()
+    {
+        _hasCircuit = false;
+        _circuitPerimeter = 0f;
+        _navSafeCenter = _box.GetCenter();
+        _navMaxClearance = _tankSpan * 0.45f;
+        _navEffectiveSpan = _tankSpan;
+
+        float waterH = MathF.Max(0.30f, _waterline - _baseFloorY);
+        float midY = _baseFloorY + waterH * 0.56f;
+        const int GridN = 28;
+        int stride = GridN + 1;
+        float stepX = _box.Size.X / GridN;
+        float stepZ = _box.Size.Y / GridN;
+
+        float maxClear = -1e6f;
+        Vector2 bestCenter = _box.GetCenter();
+        Span<float> gridSdf = stackalloc float[stride * stride];
+        for (int gz = 0; gz <= GridN; gz++)
+        {
+            float wz = _box.Position.Y + gz * stepZ;
+            int row = gz * stride;
+            for (int gx = 0; gx <= GridN; gx++)
+            {
+                float wx = _box.Position.X + gx * stepX;
+                float s = SampleWaterSdfSplit(new Vector3(wx, midY, wz), 0f, false, -1f, true, out _, out _);
+                gridSdf[row + gx] = s;
+                if (s > maxClear)
+                {
+                    maxClear = s;
+                    bestCenter = new Vector2(wx, wz);
+                }
+            }
+        }
+
+        _navSafeCenter = bestCenter;
+        _navMaxClearance = MathF.Max(0.15f, maxClear);
+        if (maxClear < 0.75f)
+            return;
+
+        // Find the Largest Inscribed Open-Water Rectangle where EVERY cell has sdf >= openThresh.
+        // This guarantees back cliffs (e.g. tank-07, tank-11) & central tunnels are NEVER crossed by the stadium!
+        float openThresh = MathF.Max(0.45f, MathF.Min(maxClear * 0.24f, 1.55f));
+        Span<int> heights = stackalloc int[stride];
+        heights.Clear();
+
+        float bestScore = -1f;
+        float minX = 0f, maxX = 0f, minZ = 0f, maxZ = 0f;
+        for (int gz = 0; gz <= GridN; gz++)
+        {
+            int row = gz * stride;
+            for (int gx = 0; gx <= GridN; gx++)
+                heights[gx] = gridSdf[row + gx] >= openThresh ? heights[gx] + 1 : 0;
+
+            for (int x0 = 0; x0 <= GridN; x0++)
+            {
+                int minH = heights[x0];
+                if (minH < 2) continue;
+                for (int x1 = x0 + 1; x1 <= GridN; x1++)
+                {
+                    if (heights[x1] < minH) minH = heights[x1];
+                    if (minH < 2) break;
+                    float w = (x1 - x0) * stepX;
+                    float d = (minH - 1) * stepZ;
+                    // Score favors large unobstructed basins with healthy turning width (never a thin 1m corridor!)
+                    float minDim = MathF.Min(w, d);
+                    float score = w * d * (0.35f + MathF.Min(minDim, 12f) * 0.25f);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        minX = _box.Position.X + x0 * stepX;
+                        maxX = _box.Position.X + x1 * stepX;
+                        maxZ = _box.Position.Y + gz * stepZ;
+                        minZ = _box.Position.Y + (gz - minH + 1) * stepZ;
+                    }
+                }
+            }
+        }
+        if (bestScore <= 0f)
+            return;
+
+        float openW = maxX - minX;
+        float openD = maxZ - minZ;
+        // True navigable span = open rectangle minor axis + 2 * openThresh margin (exact match for bare tanks!)
+        _navEffectiveSpan = MathF.Max(0.6f, MathF.Min(_tankSpan, MathF.Min(openW, openD) + openThresh * 2.0f));
+
+        // Only construct a pelagic racetrack circuit when the inscribed open basin has meaningful cruising extent
+        if (MathF.Max(openW, openD) < 4.5f || MathF.Min(openW, openD) < 1.8f || maxClear < 1.05f)
+            return;
+
+        float cx = 0.5f * (minX + maxX);
+        float cz = 0.5f * (minZ + maxZ);
+        // Keep the stadium track comfortably inside the inscribed open rectangle (leaving margin for large tails/wings)
+        float margin = MathF.Min(MathF.Min(openW, openD) * 0.14f, MathF.Max(0.35f, maxClear * 0.18f));
+        float hx = MathF.Max(0.6f, openW * 0.5f - margin);
+        float hz = MathF.Max(0.5f, openD * 0.5f - margin);
+
+        // True rounded-stadium racetrack: crisp straight viewing legs + wide semicircular end turns!
+        bool alongX = hx >= hz;
+        float major = alongX ? hx : hz;
+        float minor = alongX ? hz : hx;
+        float rArc = MathF.Max(0.5f, minor);
+        float straightHalf = MathF.Max(0.25f, major - rArc);
+        float straightLen = straightHalf * 2f;
+        float arcLen = MathF.PI * rArc;
+        float totalLen = 2f * straightLen + 2f * arcLen;
+
+        for (int k = 0; k < CircuitCount; k++)
+        {
+            float dist = (k / (float)CircuitCount) * totalLen;
+            float lx, lz;
+            if (dist < straightLen)
+            {
+                // Front panoramic viewing leg (+minor side, going -major -> +major)
+                lx = -straightHalf + dist;
+                lz = rArc;
+            }
+            else if (dist < straightLen + arcLen)
+            {
+                // Right semicircular turn (+major end)
+                float a = MathF.PI * 0.5f - ((dist - straightLen) / arcLen) * MathF.PI;
+                lx = straightHalf + MathF.Cos(a) * rArc;
+                lz = MathF.Sin(a) * rArc;
+            }
+            else if (dist < 2f * straightLen + arcLen)
+            {
+                // Back safe return leg (-minor side, going +major -> -major, strictly clear of back cliffs!)
+                lx = straightHalf - (dist - straightLen - arcLen);
+                lz = -rArc;
+            }
+            else
+            {
+                // Left semicircular turn (-major end)
+                float a = -MathF.PI * 0.5f - ((dist - 2f * straightLen - arcLen) / arcLen) * MathF.PI;
+                lx = -straightHalf + MathF.Cos(a) * rArc;
+                lz = MathF.Sin(a) * rArc;
+            }
+            _circuitPts[k] = alongX ? new Vector2(cx + lx, cz + lz) : new Vector2(cx + lz, cz + lx);
+        }
+
+        // Light obstacle push ONLY on points that dip below openThresh (preserves crisp straight viewing legs!)
+        float wantClear = MathF.Max(0.45f, openThresh);
+        Span<Vector2> tmp = stackalloc Vector2[CircuitCount];
+        bool anyPushed = false;
+        for (int iter = 0; iter < 4; iter++)
+        {
+            anyPushed = false;
+            for (int k = 0; k < CircuitCount; k++)
+            {
+                Vector2 pt = _circuitPts[k];
+                float sdf = SampleWaterSdfInternal(new Vector3(pt.X, midY, pt.Y), 0f, false, out Vector3 grad, false, false, -1f, true);
+                if (sdf < wantClear)
+                {
+                    Vector2 g2 = new Vector2(grad.X, grad.Z);
+                    float gl = g2.Length();
+                    if (gl > 1e-4f)
+                    {
+                        pt += (g2 / gl) * MathF.Min(wantClear - sdf, 0.85f) * 0.70f;
+                        anyPushed = true;
+                    }
+                }
+                tmp[k] = pt;
+            }
+            if (!anyPushed) break;
+            for (int k = 0; k < CircuitCount; k++)
+            {
+                Vector2 prev = tmp[(k + CircuitCount - 1) % CircuitCount];
+                Vector2 next = tmp[(k + 1) % CircuitCount];
+                _circuitPts[k] = prev * 0.18f + tmp[k] * 0.64f + next * 0.18f;
+            }
+        }
+
+        float perim = 0f;
+        float minPtClear = float.MaxValue;
+        for (int k = 0; k < CircuitCount; k++)
+        {
+            Vector2 pt = _circuitPts[k];
+            float c = SampleWaterSdfSplit(new Vector3(pt.X, midY, pt.Y), 0f, false, -1f, true, out _, out _);
+            _circuitClear[k] = c;
+            if (c < minPtClear) minPtClear = c;
+            perim += pt.DistanceTo(_circuitPts[(k + 1) % CircuitCount]);
+        }
+
+        if (minPtClear >= 0.30f && perim >= 6.0f)
+        {
+            _circuitPerimeter = perim;
+            _hasCircuit = true;
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public float FloorY(float x, float z)
     {
@@ -67,6 +298,9 @@ public partial class FishPatrolSolver
     private Vector3 PickFlatSandSpot(int i)
     {
         float clear = HardClearance(i);
+        // Reserve full horizontal body-envelope clearance so resting fish (nurse shark, halibut, catfish)
+        // never settle with their tails poking through glass or approach nose-first into walls!
+        float spotClear = MathF.Min(MathF.Max(clear + 0.18f, _tailM[i] * 0.85f + 0.16f), MathF.Max(clear + 0.18f, _navEffectiveSpan * 0.34f));
         float belly = _ventralM[i];
         float spanCheck = MathF.Max(0.25f, _lengthM[i] * 0.42f);
         Vector3 best = new Vector3(_pos[i].X, FloorY(_pos[i].X, _pos[i].Z) + belly + 0.005f, _pos[i].Z);
@@ -85,20 +319,20 @@ public partial class FishPatrolSolver
                 float ca = MathF.Cos(a), sa = MathF.Sin(a);
                 Vector2 dir = new Vector2(fwdXZ.X * ca - fwdXZ.Y * sa, fwdXZ.X * sa + fwdXZ.Y * ca);
                 float d = RandRange(ref _rng[i], MathF.Max(3.2f, _lengthM[i] * 2.2f), MathF.Max(5.5f, _tankSpan * 0.85f));
-                x = SafeClamp(_pos[i].X + dir.X * d, _box.Position.X + clear + 0.3f, _box.End.X - clear - 0.3f);
-                z = SafeClamp(_pos[i].Z + dir.Y * d, _box.Position.Y + clear + 0.3f, _box.End.Y - clear - 0.3f);
+                x = SafeClamp(_pos[i].X + dir.X * d, _box.Position.X + spotClear, _box.End.X - spotClear);
+                z = SafeClamp(_pos[i].Z + dir.Y * d, _box.Position.Y + spotClear, _box.End.Y - spotClear);
             }
             else
             {
-                x = _box.Position.X + _box.Size.X * RandRange(ref _rng[i], 0.14f, 0.86f);
-                z = _box.Position.Y + _box.Size.Y * RandRange(ref _rng[i], 0.14f, 0.86f);
+                x = _box.Position.X + _box.Size.X * RandRange(ref _rng[i], 0.18f, 0.82f);
+                z = _box.Position.Y + _box.Size.Y * RandRange(ref _rng[i], 0.18f, 0.82f);
             }
 
             float fy = FloorY(x, z);
-            // Check horizontal clearance ONLY (no walls, tunnels, or hard rocks overlapping the resting footprint!)
+            // Check full horizontal body-envelope clearance (no walls, tunnels, or hard rocks overlapping head OR tail!)
             Vector3 probe = new Vector3(x, fy + MathF.Max(0.32f, belly + 0.18f), z);
-            float sdf = SampleWaterSdfDistOnly(probe, clear + 0.12f, false, -1f, true);
-            if (sdf < 0.08f) continue;
+            float sdf = SampleWaterSdfDistOnly(probe, spotClear, false, -1f, true);
+            if (sdf < 0.06f) continue;
 
             // Measure flatness over the fish's body footprint
             float f1 = FloorY(x + spanCheck, z);
@@ -295,7 +529,7 @@ public partial class FishPatrolSolver
                 float rx = ca * (obs.HalfExtents.X + standoff);
                 float rz = sa * (obs.HalfExtents.Z + standoff);
                 float yBand = prof.PropYBias == PropYBiasLow
-                    ? RandRange(ref _rng[i], -obs.HalfExtents.Y * 0.45f, obs.HalfExtents.Y * 0.55f)
+                    ? RandRange(ref _rng[i], -obs.HalfExtents.Y * 0.55f, obs.HalfExtents.Y * 0.92f)
                     : RandRange(ref _rng[i], -obs.HalfExtents.Y * 0.35f, obs.HalfExtents.Y * 0.95f);
                 localPos = new Vector3(rx, yBand, rz);
             }
@@ -303,8 +537,8 @@ public partial class FishPatrolSolver
             Vector3 cand = obs.Center + obs.AxisX * localPos.X + obs.AxisY * localPos.Y + obs.AxisZ * localPos.Z;
             float fy = FloorY(cand.X, cand.Z);
             float col = MathF.Max(0.25f, _waterline - fy);
-            // Cross-prop reef cruisers & crevice explorers also glide up over coral tops into upper-mid water!
-            if (prof.PropMode == PropModeCrossProps && prof.PropYBias != PropYBiasLow && t < 10)
+            // Cross-prop reef cruisers & crevice explorers also glide within their full ecological depth band over coral tops!
+            if (prof.PropMode == PropModeCrossProps && t < (prof.PropYBias == PropYBiasLow ? 8 : 10))
                 cand.Y = fy + col * RandRange(ref _rng[i], _depthMinFrac[i], _depthMaxFrac[i]);
             cand.Y = SafeClamp(cand.Y, fy + _ventralM[i] + 0.14f, _waterline - MathF.Max(0.22f, clear * 0.85f));
 
@@ -321,7 +555,7 @@ public partial class FishPatrolSolver
             float outerR = new Vector2(cand.X - tankCenter.X, cand.Z - tankCenter.Y).Length();
             float outerBonus = prof.PropMode == PropModeCrossProps ? MathF.Min(outerR, _tankSpan * 0.48f) * 0.48f : 0f;
             float comfortSdf = MathF.Min(sdf, 0.22f) * 1.2f;
-            float vertBonus = prof.PropMode == PropModeCrossProps ? MathF.Min(MathF.Abs(cand.Y - _pos[i].Y), col * 0.45f) * 0.95f : 0f;
+            float vertBonus = prof.PropMode == PropModeCrossProps ? MathF.Min(MathF.Abs(cand.Y - _pos[i].Y), col * 0.50f) * 1.75f : 0f;
             float score = comfortSdf + outerBonus + vertBonus + RandRange(ref _rng[i], 0f, 1.35f);
             if (score > bestScore)
             {
@@ -445,21 +679,22 @@ public partial class FishPatrolSolver
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private float SampleWaterSdfDistOnly(Vector3 p, float clearance, bool useNearProps, float customFloorClear = -1f, bool ignoreFloor = false)
+    private float SampleWaterSdfSplit(Vector3 p, float clearance, bool useNearProps, float customFloorClear, bool ignoreFloor, out float topSdf, out float botSdf)
     {
-        float minSdf = float.MaxValue;
+        float obsSdf = float.MaxValue;
         if (_contour.Length >= 3)
-            minSdf = SampleContourSdfFastDist2D(new Vector2(p.X, p.Z)) - clearance;
+            obsSdf = SampleContourSdfFastDist2D(new Vector2(p.X, p.Z)) - clearance;
 
         float vClear = MathF.Min(clearance * 0.65f, MathF.Max(0.04f, (_waterline - _baseFloorY) * 0.20f));
-        float topSdf = (_waterline - p.Y) - vClear;
-        if (topSdf < minSdf) minSdf = topSdf;
-
+        topSdf = (_waterline - p.Y) - vClear;
         if (!ignoreFloor)
         {
             float botClear = customFloorClear >= 0f ? customFloorClear : vClear;
-            float botSdf = (p.Y - FloorY(p.X, p.Z)) - botClear;
-            if (botSdf < minSdf) minSdf = botSdf;
+            botSdf = (p.Y - FloorY(p.X, p.Z)) - botClear;
+        }
+        else
+        {
+            botSdf = float.MaxValue;
         }
 
         Vector2 p2 = new Vector2(p.X, p.Z);
@@ -480,7 +715,7 @@ public partial class FishPatrolSolver
                 float dy = p.Y - seg.WallHeight;
                 segSdf = MathF.Sqrt(d2 + dy * dy) - r - clearance;
             }
-            if (segSdf < minSdf) minSdf = segSdf;
+            if (segSdf < obsSdf) obsSdf = segSdf;
         }
         for (int rm = 0; rm < _passageRooms.Length; rm++)
         {
@@ -496,7 +731,7 @@ public partial class FishPatrolSolver
                 float dy = p.Y - room.WallHeight;
                 rmSdf = MathF.Sqrt(d2 + dy * dy) - room.Radius - clearance;
             }
-            if (rmSdf < minSdf) minSdf = rmSdf;
+            if (rmSdf < obsSdf) obsSdf = rmSdf;
         }
 
         int propIterCount = useNearProps ? _nearPropCount : _props.Length;
@@ -508,7 +743,7 @@ public partial class FishPatrolSolver
 
             Vector3 rel = p - obs.Center;
             float quick = obs.BoundingRadius + clearance + 1.0f;
-            if (rel.LengthSquared() > quick * quick && minSdf < 0.8f) continue;
+            if (rel.LengthSquared() > quick * quick && obsSdf < 0.8f) continue;
 
             float qx = MathF.Abs(rel.Dot(obs.AxisX)) - obs.HalfExtents.X;
             float qy = MathF.Abs(rel.Dot(obs.AxisY)) - obs.HalfExtents.Y;
@@ -517,9 +752,16 @@ public partial class FishPatrolSolver
             float oy = MathF.Max(qy, 0f);
             float oz = MathF.Max(qz, 0f);
             float dist = MathF.Sqrt(ox * ox + oy * oy + oz * oz) + MathF.Min(MathF.Max(qx, MathF.Max(qy, qz)), 0f) - clearance;
-            if (dist < minSdf) minSdf = dist;
+            if (dist < obsSdf) obsSdf = dist;
         }
-        return minSdf;
+        return obsSdf;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private float SampleWaterSdfDistOnly(Vector3 p, float clearance, bool useNearProps, float customFloorClear = -1f, bool ignoreFloor = false)
+    {
+        float obsSdf = SampleWaterSdfSplit(p, clearance, useNearProps, customFloorClear, ignoreFloor, out float topSdf, out float botSdf);
+        return MathF.Min(obsSdf, MathF.Min(topSdf, botSdf));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -720,18 +962,53 @@ public partial class FishPatrolSolver
     private Vector3 ProjectIntoSafeWater(Vector3 p, float clearance, int fishIndex)
     {
         Vector3 cur = p;
-        for (int iter = 0; iter < 8; iter++)
+        Vector3 bestLocal = p;
+        float bestLocalSdf = -1e6f;
+        for (int iter = 0; iter < 12; iter++)
         {
-            float sdf = SampleWaterSdfInternal(cur, clearance, false, out Vector3 grad);
+            float sdf = SampleWaterSdfInternal(cur, clearance, false, out Vector3 grad, false, iter >= 4);
+            if (sdf > bestLocalSdf)
+            {
+                bestLocalSdf = sdf;
+                bestLocal = cur;
+            }
             if (sdf >= 0f) return cur;
-            cur += grad * (-sdf + 0.015f);
+            float damping = iter >= 6 ? 0.75f : 1.0f;
+            cur += grad * ((-sdf + 0.012f) * damping);
         }
-        // Fallback: sample around tank center if fish was trapped deeply inside a newly dropped prop
-        Vector2 c = _box.GetCenter();
+
+        // Expanding concentric local search BEFORE ever falling back to basin center (eliminates 1.7m+ corner pops!)
+        float maxLocalR = MathF.Max(1.0f, MathF.Min(3.2f, clearance * 2.4f));
+        ReadOnlySpan<float> rings = stackalloc float[] { 0.14f, 0.38f, 0.90f, maxLocalR };
+        for (int r = 0; r < rings.Length; r++)
+        {
+            float rad = MathF.Min(rings[r], maxLocalR);
+            for (int k = 0; k < 12; k++)
+            {
+                float ang = (k + r * 0.5f) * (MathF.Tau / 12f);
+                float rx = p.X + MathF.Cos(ang) * rad;
+                float rz = p.Z + MathF.Sin(ang) * rad;
+                float rfy = FloorY(rx, rz);
+                float ry = SafeClamp(p.Y, rfy + MathF.Max(0.06f, clearance * 0.55f), _waterline - MathF.Max(0.06f, clearance * 0.55f));
+                Vector3 cand = new Vector3(rx, ry, rz);
+                float s = SampleWaterSdfInternal(cand, clearance, false, out _, false, false);
+                if (s > bestLocalSdf)
+                {
+                    bestLocalSdf = s;
+                    bestLocal = cand;
+                    if (s >= 0.01f) return bestLocal;
+                }
+            }
+        }
+        if (bestLocalSdf >= -0.002f)
+            return bestLocal;
+
+        // Fallback: sample around true navigable open-water basin center if deeply buried inside a newly dropped boulder
+        Vector2 c = _navSafeCenter;
         float fy = FloorY(c.X, c.Y);
         float midY = SafeClamp(fy + (_waterline - fy) * 0.52f, fy + 0.08f, _waterline - 0.08f);
         Vector3 best = new Vector3(c.X, midY, c.Y);
-        float bestSdf = SampleWaterSdfInternal(best, clearance, false, out _);
+        float bestSdf = SampleWaterSdfInternal(best, clearance, false, out _, false, true);
         if (bestSdf >= 0f) return best;
 
         uint seed = fishIndex >= 0 ? _rng[fishIndex] : 0x1234567u;
@@ -742,7 +1019,7 @@ public partial class FishPatrolSolver
             float rfy = FloorY(rx, rz);
             float ry = rfy + (_waterline - rfy) * RandRange(ref seed, 0.25f, 0.80f);
             Vector3 cand = new Vector3(rx, ry, rz);
-            float s = SampleWaterSdfInternal(cand, clearance, false, out _);
+            float s = SampleWaterSdfInternal(cand, clearance, false, out _, false, false);
             if (s > bestSdf)
             {
                 bestSdf = s;
@@ -751,7 +1028,7 @@ public partial class FishPatrolSolver
             }
         }
         if (fishIndex >= 0) _rng[fishIndex] = seed;
-        return best;
+        return bestSdf > bestLocalSdf ? best : bestLocal;
     }
 
     /// <summary>
@@ -827,6 +1104,9 @@ public partial class FishPatrolSolver
             float fy = FloorY(x, z);
             float col = MathF.Max(0.12f, _waterline - fy);
             float y = fy + col * RandRange(ref rng, depthMinFrac, depthMaxFrac);
+            float maxSafeY = _waterline - MathF.Min(MathF.Max(0.14f, clear * 0.70f), col * 0.38f);
+            float minSafeY = fy + MathF.Min(MathF.Max(0.10f, clear * 0.45f), col * 0.25f);
+            y = SafeClamp(y, minSafeY, maxSafeY);
             Vector3 cand = new Vector3(x, y, z);
 
             float sdf = SampleWaterSdfDistOnly(cand, clear, false);
@@ -839,9 +1119,17 @@ public partial class FishPatrolSolver
             Vector2 d2 = new Vector2(delta.X, delta.Z);
             float align = d2.LengthSquared() > 1e-4f ? d2.Normalized().Dot(fwd2) : 0f;
 
-            // Midpoint passability gate ONLY (never rewards high-SDF dead center!)
+            // Line-of-sight passability gate: check 3 points (25%, 50%, 75%) for large cruisers so giant sea cliffs
+            // NEVER sit unseen between a whale shark / manta and its waypoint (prevents endless S-curve dodging)!
             float midSdf = SampleWaterSdfDistOnly((pos + cand) * 0.5f, clear, false);
-            float midBonus = midSdf > 0.02f ? 0.50f : -2.2f;
+            float losMin = midSdf;
+            if (preferLongArc && losMin > 0.02f)
+            {
+                float q1Sdf = SampleWaterSdfDistOnly(pos * 0.75f + cand * 0.25f, clear, false);
+                float q3Sdf = SampleWaterSdfDistOnly(pos * 0.25f + cand * 0.75f, clear, false);
+                losMin = MathF.Min(losMin, MathF.Min(q1Sdf, q3Sdf));
+            }
+            float midBonus = losMin > 0.08f ? 0.90f : (losMin > 0.02f ? 0.35f : (preferLongArc ? -4.5f : -2.2f));
 
             // Comfort SDF saturates at 0.20m (zero center-of-tank magnet!)
             float comfortSdf = MathF.Min(sdf, 0.20f) * 2.0f;
@@ -850,7 +1138,7 @@ public partial class FishPatrolSolver
             float ringR = MathF.Min(1.1f, MathF.Sqrt(nx * nx + nz * nz));
             float outerBonus = perimeterStep ? ringR * 2.1f : ringR * 0.45f;
             float vertVariety = (rewardVerticalVariety && bandSpan >= 0.25f)
-                ? MathF.Min(MathF.Abs(cand.Y - pos.Y), col * 0.45f) * 1.15f
+                ? MathF.Min(MathF.Abs(cand.Y - pos.Y), col * 0.50f) * 1.85f
                 : 0f;
 
             float distCap = perimeterStep && !preferLongArc ? longSpan * 0.65f : longSpan * 0.88f;
@@ -877,26 +1165,50 @@ public partial class FishPatrolSolver
     {
         bool longCruiser = _profile[i].PropMode == PropModeNone
             && ((_tags[i] & TagWallFollow) != 0 || _isObligateRam[i] || _isMobuliform[i] || _lengthM[i] >= 0.75f);
-        // For large/long species (>= 1.5m), keep patrol waypoints comfortably inside their physical nose/tail turning envelope
-        // while preserving full 3D roaming for small/medium reef fish.
-        float clear = HardClearance(i);
-        if (_lengthM[i] >= 1.5f)
-        {
-            float bodyTurnClear = MathF.Max(_noseM[i] * 1.25f, _tailM[i] * 0.55f);
-            clear = MathF.Min(MathF.Max(clear, _tankSpan * 0.28f), MathF.Max(clear, bodyTurnClear));
-        }
-        return SampleSafePatrolPoint(
+        // Keep patrol waypoints inside a comfortable swept-body & turn-clearance buffer from glass walls
+        // so long fish never turn right against acrylic and swing their tail through the wall!
+        float baseClear = HardClearance(i);
+        float rMinLocal = MathF.Min(_turnRadiusMin[i], _tankSpan * 0.16f);
+        float sweptTailBuf = _tailM[i] * 0.48f;
+        float turnBuf = MathF.Max(baseClear + 0.18f, MathF.Max(_noseM[i] + rMinLocal * 0.55f, sweptTailBuf));
+        float clear = MathF.Min(MathF.Max(baseClear, _navEffectiveSpan * 0.28f), turnBuf);
+        if (_lengthM[i] < 0.35f)
+            clear = MathF.Min(clear, baseClear + 0.22f);
+        float minDist = MathF.Min(MathF.Max(0.6f, _lengthM[i] * 1.15f), MathF.Max(1.2f, _tankSpan * 0.42f));
+        // Ensure surface-cruising giants/sharks pick waypoints deep enough that dorsal fin + tail stay cleanly underwater
+        float waterCol = MathF.Max(0.25f, _waterline - _baseFloorY);
+        float maxYFracCap = Math.Clamp(1.0f - ((_dorsalM[i] + _tailM[i] * 0.08f + 0.14f) / waterCol), 0.35f, 0.94f);
+        float effDepthMax = MathF.Min(depthMaxFrac, maxYFracCap);
+        float effDepthMin = MathF.Min(depthMinFrac, effDepthMax);
+        Vector3 pt = SampleSafePatrolPoint(
             pos: _pos[i],
             fwd2: new Vector2(_forward[i].X, _forward[i].Z),
             clear: clear,
-            depthMinFrac: depthMinFrac,
-            depthMaxFrac: depthMaxFrac,
-            minDist: MathF.Max(0.6f, _lengthM[i] * 1.4f),
+            depthMinFrac: effDepthMin,
+            depthMaxFrac: effDepthMax,
+            minDist: minDist,
             perimeterChance: longCruiser ? 0.82f : 0.62f,
             handedness: _handedness[i],
             preferLongArc: longCruiser,
             rewardVerticalVariety: true,
             rng: ref _rng[i]);
+        // Fallback if all 20 samples failed in a densely scaped corridor: relax margin & minDist so target never stalls at pos!
+        if (pt.DistanceSquaredTo(_pos[i]) < 0.04f)
+        {
+            pt = SampleSafePatrolPoint(
+                pos: _pos[i],
+                fwd2: new Vector2(_forward[i].X, _forward[i].Z),
+                clear: baseClear,
+                depthMinFrac: effDepthMin,
+                depthMaxFrac: effDepthMax,
+                minDist: MathF.Min(minDist * 0.45f, 3.5f),
+                perimeterChance: 0.40f,
+                handedness: _handedness[i],
+                preferLongArc: false,
+                rewardVerticalVariety: true,
+                rng: ref _rng[i]);
+        }
+        return pt;
     }
 
     private Vector3 PickSafeGroupPoint(ref GroupState grp)

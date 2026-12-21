@@ -94,6 +94,29 @@ public partial class FishPatrolSolver
             return;
         }
 
+        // Pelagic schools (tuna, hammerhead packs, mackerel: SchoolDensity == 3 or large >= 0.65m) ride the smooth Kuroshio racetrack circuit in formation!
+        if (grp.PropMode == PropModeNone && (grp.SchoolDensity == 3 || grp.AvgLength >= 0.65f) && _hasCircuit && _circuitPerimeter >= grp.AvgLength * 3.0f)
+        {
+            Vector2 a2 = new Vector2(grp.AnchorPos.X, grp.AnchorPos.Z);
+            int bestK = 0;
+            float bestD2 = float.MaxValue;
+            for (int k = 0; k < CircuitCount; k++)
+            {
+                float d2 = a2.DistanceSquaredTo(_circuitPts[k]);
+                if (d2 < bestD2) { bestD2 = d2; bestK = k; }
+            }
+            int nextK = (bestK + CircuitCount / 5) % CircuitCount;
+            Vector2 np = _circuitPts[nextK];
+            float fy = FloorY(np.X, np.Y);
+            float col = MathF.Max(0.20f, _waterline - fy);
+            float ty = fy + col * RandRange(ref grp.Rng, MathF.Max(0.14f, grp.DepthMinFrac), MathF.Min(0.84f, grp.DepthMaxFrac));
+            grp.AnchorTarget = new Vector3(np.X, ty, np.Y);
+            float legDist = grp.AnchorPos.DistanceTo(grp.AnchorTarget);
+            float legSpd = MathF.Max(0.15f, grp.CruiseSpeed * 0.82f);
+            grp.AnchorTimer = MathF.Max(3.5f, (legDist / legSpd) * 1.35f + 1.5f);
+            return;
+        }
+
         grp.AnchorTarget = PickSafeGroupPoint(ref grp);
         float openDist = grp.AnchorPos.DistanceTo(grp.AnchorTarget);
         float openSpeed = MathF.Max(0.15f, grp.CruiseSpeed * 0.80f);
@@ -107,7 +130,8 @@ public partial class FishPatrolSolver
 
         Vector3 toTgt = grp.AnchorTarget - grp.AnchorPos;
         float dist = toTgt.Length();
-        float anchorSpd = grp.PropMode == PropModeSchoolMigrate ? 0.96f : 0.78f;
+        bool pelagicCircuitSchool = grp.PropMode == PropModeNone && (grp.SchoolDensity == 3 || grp.AvgLength >= 0.65f);
+        float anchorSpd = grp.PropMode == PropModeSchoolMigrate ? 0.96f : (pelagicCircuitSchool ? 1.02f : 0.78f);
         return dist > 0.05f ? (toTgt / dist) * (grp.CruiseSpeed * anchorSpd * grp.PaceMult) : Vector3.Zero;
     }
 
@@ -128,7 +152,9 @@ public partial class FishPatrolSolver
                            || (prof.PropMode == PropModeSchoolMigrate && !inGroup)) && _props.Length > 0;
         float reachDist = prof.PropMode == PropModeHomeTether
             ? 0.30f
-            : (prof.PropMode == PropModeCrossProps ? MathF.Max(0.45f, _lengthM[i] * 1.35f) : MathF.Max(0.75f, _lengthM[i] * 1.45f));
+            : (prof.PropMode == PropModeCrossProps
+                ? MathF.Max(0.45f, MathF.Min(_lengthM[i] * 1.15f, _tankSpan * 0.24f))
+                : MathF.Min(MathF.Max(0.75f, _lengthM[i] * 0.50f), MathF.Max(0.95f, _tankSpan * 0.18f)));
         float distToTargetSq = _pos[i].DistanceSquaredTo(_wanderTarget[i]);
         bool reachedTarget = distToTargetSq < reachDist * reachDist;
 
@@ -248,8 +274,10 @@ public partial class FishPatrolSolver
         }
 
         _wanderTarget[i] = PickSafePoint(i, _depthMinFrac[i], _depthMaxFrac[i]);
+        float openLegDist = _pos[i].DistanceTo(_wanderTarget[i]);
+        float openCruise = MathF.Max(0.15f, _speedCruise[i] * prof.CruiseSpeedMult);
         _wanderTimer[i] = (_isObligateRam[i] || _lengthM[i] >= 0.70f)
-            ? RandRange(ref _rng[i], 14.0f, 24.0f)
+            ? MathF.Max(RandRange(ref _rng[i], 14.0f, 24.0f), (openLegDist / openCruise) * 1.55f + 4.5f)
             : RandRange(ref _rng[i], 10.0f, 19.0f);
     }
 
@@ -269,7 +297,8 @@ public partial class FishPatrolSolver
                     MathF.Max(MathF.Abs(FloorY(fx + spanCheck, fz) - fy), MathF.Abs(FloorY(fx - spanCheck, fz) - fy)),
                     MathF.Max(MathF.Abs(FloorY(fx, fz + spanCheck) - fy), MathF.Abs(FloorY(fx, fz - spanCheck) - fy))
                 ) / spanCheck;
-                float clearHere = SampleWaterSdfDistOnly(new Vector3(fx, fy + MathF.Max(0.32f, _ventralM[i] + 0.16f), fz), HardClearance(i) + 0.05f, false, -1f, true);
+                float settleClear = MathF.Min(MathF.Max(HardClearance(i) + 0.08f, _tailM[i] * 0.72f), MathF.Max(HardClearance(i) + 0.08f, _navEffectiveSpan * 0.30f));
+                float clearHere = SampleWaterSdfDistOnly(new Vector3(fx, fy + MathF.Max(0.32f, _ventralM[i] + 0.16f), fz), settleClear, false, -1f, true);
                 bool spotFreeOfFish = IsSeabedSpotFreeOfSettledFish(i);
 
                 if (maxSlope <= 0.24f && clearHere >= 0.04f && spotFreeOfFish)
@@ -279,7 +308,7 @@ public partial class FishPatrolSolver
                     _stateTimer[i] = RandRange(ref _rng[i], prof.RestMinS, prof.RestMaxS);
                     return;
                 }
-                if (!spotFreeOfFish)
+                if (!spotFreeOfFish || clearHere < 0.04f)
                     _homePos[i] = PickFlatSandSpot(i);
             }
 

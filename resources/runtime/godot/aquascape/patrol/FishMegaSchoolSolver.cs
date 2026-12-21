@@ -22,6 +22,17 @@ public partial class FishMegaSchoolSolver : RefCounted
         public float YieldRadius;
     }
 
+    private struct PropObstacle
+    {
+        public Vector3 Center;
+        public Vector3 AxisX;
+        public Vector3 AxisY;
+        public Vector3 AxisZ;
+        public Vector3 HalfExtents;
+        public float BoundingRadius;
+        public bool Soft;
+    }
+
     private struct ExternalForce
     {
         public Vector3 Pos;
@@ -55,6 +66,11 @@ public partial class FishMegaSchoolSolver : RefCounted
         public float OrbitSpeed;
         public float SwirlSign;
         public float BaitballRadius;
+        public bool RingOrbit;
+        public const int OrbitSamples = 64;
+        public Vector3[] OrbitPts = new Vector3[OrbitSamples];
+        public Vector3[] OrbitDirs = new Vector3[OrbitSamples];
+        public bool HasBakedOrbit;
 
         // Moving fluid anchor & ribbon spine
         public Vector3 AnchorPos;
@@ -65,13 +81,18 @@ public partial class FishMegaSchoolSolver : RefCounted
         public Vector3[] Pos = Array.Empty<Vector3>();
         public Vector3[] Vel = Array.Empty<Vector3>();
         public Vector3[] Fwd = Array.Empty<Vector3>();
+        public Vector3[] SmoothSteer = Array.Empty<Vector3>();
         public float[] BankRoll = Array.Empty<float>();
         public float[] TurnBend = Array.Empty<float>();
         public float[] SwimPhase = Array.Empty<float>();
         public float[] BurstTimer = Array.Empty<float>();
         public float[] Shimmer = Array.Empty<float>();
+        public float[] Agitation = Array.Empty<float>();
+        public float[] NextAgitation = Array.Empty<float>();
+        public float[] GaitPhase = Array.Empty<float>();
         public float[] SizeScale = Array.Empty<float>();
         public float[] RibbonSlot = Array.Empty<float>(); // [0..1] along river ribbon or vortex shell
+        public float BatchAgitation;
 
         // Spatial hash buckets (fixed-size power-of-2 table, zero allocations per frame!)
         public const int HashBits = 11;
@@ -88,7 +109,13 @@ public partial class FishMegaSchoolSolver : RefCounted
     private readonly List<SchoolBatch> _schools = new();
     private HeroObstacle[] _heroes = Array.Empty<HeroObstacle>();
     private int _heroCount;
+    private PropObstacle[] _props = Array.Empty<PropObstacle>();
     private readonly List<ExternalForce> _extForces = new();
+    private readonly Vector3[] _ribbonPos = new Vector3[32];
+    private readonly Vector3[] _ribbonDir = new Vector3[32];
+    private static readonly int[] FaceDx = { 1, -1, 0, 0, 0, 0 };
+    private static readonly int[] FaceDy = { 0, 0, 1, -1, 0, 0 };
+    private static readonly int[] FaceDz = { 0, 0, 0, 0, 1, -1 };
 
     private Rect2 _box = new(-57.5f, -31f, 115f, 62f);
     private Vector2[] _contour = Array.Empty<Vector2>();
@@ -114,17 +141,81 @@ public partial class FishMegaSchoolSolver : RefCounted
         else
             _hasContourGrid = false;
         // Re-fit existing schools cleanly if tank was resized or reshaped at runtime
+        float tankSpan = MathF.Max(0.5f, MathF.Min(_box.Size.X, _box.Size.Y));
+        float waterH = MathF.Max(0.30f, _waterline - _sandY);
         for (int s = 0; s < _schools.Count; s++)
         {
             var b = _schools[s];
-            float margin = MathF.Min(MathF.Max(b.LengthM * 2.0f + 0.6f, 0.8f), MathF.Min(_box.Size.X, _box.Size.Y) * 0.36f);
-            b.OrbitRx = MathF.Min(b.OrbitRx, MathF.Max(0.5f, _box.Size.X * 0.36f - margin * 0.5f));
-            b.OrbitRz = MathF.Min(b.OrbitRz, MathF.Max(0.5f, _box.Size.Y * 0.34f - margin * 0.5f));
+            float margin = MathF.Min(MathF.Max(b.LengthM * 1.6f + 0.14f, 0.24f), tankSpan * 0.14f);
+            b.OrbitRx = MathF.Min(b.OrbitRx, MathF.Max(0.4f, _box.Size.X * 0.40f - margin));
+            b.OrbitRz = MathF.Min(b.OrbitRz, MathF.Max(0.4f, _box.Size.Y * 0.38f - margin));
             b.OrbitCenter = ClampInsideTank(b.OrbitCenter, margin);
-            float yLo = SafeClamp(_sandY + MathF.Max(0.45f, b.LengthM * 1.4f), _sandY + 0.15f, _waterline - 0.15f);
-            float yHi = SafeClamp(_waterline - MathF.Max(0.55f, b.LengthM * 1.6f), yLo, _waterline - 0.15f);
+            float yPadLo = MathF.Min(MathF.Max(b.LengthM * 1.4f + 0.10f, 0.18f), waterH * 0.16f);
+            float yPadHi = MathF.Min(MathF.Max(b.LengthM * 1.5f + 0.12f, 0.20f), waterH * 0.16f);
+            float yLo = SafeClamp(_sandY + yPadLo, _sandY + 0.10f, _waterline - 0.10f);
+            float yHi = SafeClamp(_waterline - yPadHi, yLo, _waterline - 0.10f);
             b.OrbitYMin = SafeClamp(b.OrbitYMin, yLo, yHi);
             b.OrbitYMax = SafeClamp(MathF.Max(b.OrbitYMin, b.OrbitYMax), b.OrbitYMin, yHi);
+            b.RingOrbit = ShouldUseRingOrbit(b.OrbitCenter, b.OrbitRx, b.OrbitRz, b.OrbitYMin, b.OrbitYMax);
+            BakeBatchOrbit(b);
+        }
+    }
+
+    public void SetProps(Godot.Collections.Array propList)
+    {
+        if (propList == null || propList.Count == 0)
+        {
+            _props = Array.Empty<PropObstacle>();
+        }
+        else
+        {
+            var list = new List<PropObstacle>(propList.Count);
+            foreach (Variant v in propList)
+            {
+                if (v.VariantType != Variant.Type.Dictionary) continue;
+                var d = v.AsGodotDictionary();
+                Transform3D xform = d.ContainsKey("transform") ? d["transform"].AsTransform3D() : Transform3D.Identity;
+                Aabb localBounds = d.ContainsKey("bounds") ? d["bounds"].AsAabb() : new Aabb(-Vector3.One * 0.5f, Vector3.One);
+                bool soft = d.ContainsKey("soft") && d["soft"].AsBool();
+                if (!xform.IsFinite() || !localBounds.IsFinite() || soft) continue;
+
+                Vector3 localCenter = localBounds.Position + localBounds.Size * 0.5f;
+                Vector3 worldCenter = xform * localCenter;
+                Vector3 colX = xform.Basis.X;
+                Vector3 colY = xform.Basis.Y;
+                Vector3 colZ = xform.Basis.Z;
+                float sx = colX.Length();
+                float sy = colY.Length();
+                float sz = colZ.Length();
+                if (sx < 1e-4f || sy < 1e-4f || sz < 1e-4f) continue;
+
+                Vector3 halfExt = new Vector3(
+                    MathF.Max(0.03f, localBounds.Size.X * 0.5f * sx * 0.88f),
+                    MathF.Max(0.03f, localBounds.Size.Y * 0.5f * sy * 0.88f),
+                    MathF.Max(0.03f, localBounds.Size.Z * 0.5f * sz * 0.88f)
+                );
+                list.Add(new PropObstacle
+                {
+                    Center = worldCenter,
+                    AxisX = colX / sx,
+                    AxisY = colY / sy,
+                    AxisZ = colZ / sz,
+                    HalfExtents = halfExt,
+                    BoundingRadius = halfExt.Length(),
+                    Soft = false,
+                });
+            }
+            _props = list.ToArray();
+        }
+
+        for (int s = 0; s < _schools.Count; s++)
+        {
+            var b = _schools[s];
+            b.RingOrbit = ShouldUseRingOrbit(b.OrbitCenter, b.OrbitRx, b.OrbitRz, b.OrbitYMin, b.OrbitYMax);
+            BakeBatchOrbit(b);
+            float propMargin = MathF.Max(b.LengthM * 0.90f, 0.16f);
+            for (int i = 0; i < b.Count; i++)
+                b.Pos[i] = PushOutsideProps(b.Pos[i], propMargin);
         }
     }
 
@@ -168,6 +259,17 @@ public partial class FishMegaSchoolSolver : RefCounted
         float[]? lengths,
         float[]? halfWidths)
     {
+        SetHeroObstaclesDetailed(positions, forwards, lengths, halfWidths, null, null);
+    }
+
+    public void SetHeroObstaclesDetailed(
+        Vector3[]? positions,
+        Vector3[]? forwards,
+        float[]? lengths,
+        float[]? halfWidths,
+        float[]? noseM,
+        float[]? tailM)
+    {
         if (positions == null || forwards == null || lengths == null || halfWidths == null)
         {
             _heroCount = 0;
@@ -176,20 +278,24 @@ public partial class FishMegaSchoolSolver : RefCounted
         int n = Math.Min(positions.Length, Math.Min(forwards.Length, Math.Min(lengths.Length, halfWidths.Length)));
         if (_heroes.Length < n)
             _heroes = new HeroObstacle[Math.Max(16, n)];
+        bool hasNose = noseM != null && noseM.Length >= n;
+        bool hasTail = tailM != null && tailM.Length >= n;
         int outCount = 0;
         for (int i = 0; i < n; i++)
         {
             float len = lengths[i];
-            if (len < 1.2f) continue; // Only large gliders / sharks / mantas / whales cleave baitballs
+            if (len < 0.65f) continue; // Medium-large predators, sharks, mantas, and whales naturally cleave baitballs
             Vector3 f = forwards[i].LengthSquared() > 1e-5f ? forwards[i].Normalized() : Vector3.Right;
             Vector3 p = positions[i];
             float hw = MathF.Max(halfWidths[i], len * 0.14f);
+            float nExt = hasNose ? noseM![i] : len * 0.14f;
+            float tExt = hasTail ? tailM![i] : len * 0.84f;
             _heroes[outCount++] = new HeroObstacle
             {
-                Nose = p + f * (len * 0.25f),
-                Tail = p - f * (len * 0.72f),
-                Radius = hw * 1.15f + 0.45f,
-                YieldRadius = MathF.Max(hw * 2.15f + 1.8f, len * 0.48f + 1.5f),
+                Nose = p + f * nExt,
+                Tail = p - f * tExt,
+                Radius = MathF.Min(hw * 0.92f + 0.18f, 2.6f),
+                YieldRadius = MathF.Min(MathF.Max(hw * 1.65f + 0.72f, len * 0.34f + 0.68f), 4.6f),
             };
         }
         _heroCount = outCount;
@@ -221,9 +327,14 @@ public partial class FishMegaSchoolSolver : RefCounted
         mm.UseCustomData = true;
         mm.InstanceCount = count;
 
-        float baitRadius = style == StyleBaitball
-            ? Math.Clamp(lengthM * 6.5f + MathF.Pow(count, 0.34f) * lengthM * 2.4f, 1.6f, 6.2f)
-            : Math.Clamp(lengthM * 4.2f + MathF.Pow(count, 0.33f) * lengthM * 1.6f, 1.4f, 5.2f);
+        float tankSpan = MathF.Max(0.6f, MathF.Min(_box.Size.X, _box.Size.Y));
+        float waterH = MathF.Max(0.35f, _waterline - _sandY);
+        float maxSafeR = MathF.Min(tankSpan * 0.28f, waterH * 0.38f);
+        float idealR = style == StyleBaitball
+            ? Math.Clamp(lengthM * (4.4f + MathF.Pow(count, 0.35f) * 1.70f), 0.65f, 5.2f)
+            : Math.Clamp(lengthM * (3.1f + MathF.Pow(count, 0.34f) * 1.25f), 0.50f, 4.0f);
+        float baitRadius = MathF.Min(idealR, MathF.Max(0.35f, maxSafeR));
+        bool ringOrbit = ShouldUseRingOrbit(center, orbitRx, orbitRz, orbitYMin, orbitYMax);
 
         var batch = new SchoolBatch
         {
@@ -232,12 +343,13 @@ public partial class FishMegaSchoolSolver : RefCounted
             LengthM = lengthM,
             HeadSign = headSign,
             CruiseSpeed = cruise,
-            MaxSpeed = cruise * 2.15f,
-            MinSpeed = cruise * 0.48f,
-            PersonalDist = MathF.Max(lengthM * 1.45f, 0.24f),
-            PerceptionDist = MathF.Max(lengthM * 5.2f, 1.35f),
-            CellSize = MathF.Max(lengthM * 4.5f, 1.15f),
-            SwimFreqBase = Math.Clamp(11.5f / MathF.Sqrt(MathF.Max(0.08f, lengthM)), 8.5f, 24.0f),
+            MaxSpeed = cruise * 1.65f,
+            MinSpeed = cruise * 0.55f,
+            // Couzin 3-zone radii: ZoR = PersonalDist (1.68L), ZoO (pure alignment comfort zone) = 1.68L..3.8L, ZoA > 3.8L
+            PersonalDist = MathF.Max(lengthM * 1.68f, 0.115f),
+            PerceptionDist = MathF.Max(lengthM * 4.4f, 0.48f),
+            CellSize = MathF.Max(lengthM * 3.8f, 0.42f),
+            SwimFreqBase = Math.Clamp(7.5f / MathF.Sqrt(MathF.Max(0.08f, lengthM)), 5.2f, 13.5f),
             OrbitCenter = center,
             OrbitRx = orbitRx,
             OrbitRz = orbitRz,
@@ -245,21 +357,26 @@ public partial class FishMegaSchoolSolver : RefCounted
             OrbitYMax = orbitYMax,
             OrbitPhase = orbitPhase,
             OrbitSpeed = style == StyleRiver
-                ? (cruise * 0.72f) / MathF.Max(6.0f, (orbitRx + orbitRz) * 0.55f)
-                : (cruise * 0.24f) / MathF.Max(6.0f, (orbitRx + orbitRz) * 0.65f),
+                ? (cruise * 0.68f) / MathF.Max(2.2f, (orbitRx + orbitRz) * 0.55f)
+                : (cruise * 0.28f) / MathF.Max(2.2f, (orbitRx + orbitRz) * 0.65f),
             SwirlSign = swirlSign,
             BaitballRadius = baitRadius,
+            RingOrbit = ringOrbit,
             AnchorPos = center,
             AnchorDir = new Vector3(swirlSign, 0f, 0f),
             PulsePhase = orbitPhase * 1.3f,
             Pos = new Vector3[count],
             Vel = new Vector3[count],
             Fwd = new Vector3[count],
+            SmoothSteer = new Vector3[count],
             BankRoll = new float[count],
             TurnBend = new float[count],
             SwimPhase = new float[count],
             BurstTimer = new float[count],
             Shimmer = new float[count],
+            Agitation = new float[count],
+            NextAgitation = new float[count],
+            GaitPhase = new float[count],
             SizeScale = new float[count],
             RibbonSlot = new float[count],
             NextInCell = new int[count],
@@ -267,8 +384,12 @@ public partial class FishMegaSchoolSolver : RefCounted
             GpuBuffer = new float[count * 16],
         };
 
-        // Evaluate initial anchor along smooth figure-8 panoramic ribbon
+        // Pre-bake obstacle-relaxed 64-point closed 3D orbit so the school glides AROUND cliffs/pillars cleanly!
+        BakeBatchOrbit(batch);
         EvaluateOrbitPoint(batch, batch.OrbitPhase, out batch.AnchorPos, out batch.AnchorDir);
+
+        float spawnWallMargin = MathF.Min(MathF.Max(lengthM * 1.6f + 0.14f, 0.24f), tankSpan * 0.14f);
+        float spawnPropMargin = MathF.Max(lengthM * 0.90f, 0.16f);
 
         for (int i = 0; i < count; i++)
         {
@@ -278,20 +399,22 @@ public partial class FishMegaSchoolSolver : RefCounted
             batch.RibbonSlot[i] = u;
             batch.SizeScale[i] = lengthM * meshScale * RandRange(ref s, 0.84f, 1.18f);
             batch.SwimPhase[i] = RandRange(ref s, 0f, MathF.Tau);
+            batch.GaitPhase[i] = RandRange(ref s, 0f, MathF.Tau);
 
             Vector3 p;
             Vector3 f;
             if (style == StyleRiver)
             {
                 // Spawn already flowing as an undulating living silver ribbon!
-                float lag = u * 0.42f;
+                float lag = u * 1.15f;
                 EvaluateOrbitPoint(batch, batch.OrbitPhase - lag, out Vector3 spinePos, out Vector3 spineDir);
+                spinePos = PushOutsideProps(spinePos, spawnPropMargin + baitRadius * 0.35f);
                 Vector3 right = spineDir.Cross(Vector3.Up);
                 if (right.LengthSquared() < 1e-4f) right = Vector3.Forward;
                 else right = right.Normalized();
                 float angle = i * 2.39996323f;
-                float r = MathF.Sqrt(RandRange(ref s, 0.04f, 1.0f)) * baitRadius * 0.72f;
-                p = spinePos + right * (MathF.Cos(angle) * r) + Vector3.Up * (MathF.Sin(angle) * r * 0.52f);
+                float r = MathF.Sqrt(RandRange(ref s, 0.06f, 1.0f)) * baitRadius * 0.78f;
+                p = spinePos + right * (MathF.Cos(angle) * r) + Vector3.Up * (MathF.Sin(angle) * r * 0.55f);
                 f = (spineDir + new Vector3(RandRange(ref s, -0.08f, 0.08f), RandRange(ref s, -0.04f, 0.04f), RandRange(ref s, -0.08f, 0.08f))).Normalized();
             }
             else
@@ -300,16 +423,18 @@ public partial class FishMegaSchoolSolver : RefCounted
                 float theta = i * 2.39996323f;
                 float z = RandRange(ref s, -0.82f, 0.82f);
                 float rHoriz = MathF.Sqrt(MathF.Max(0.01f, 1f - z * z));
-                float shell = MathF.Pow(RandRange(ref s, 0.12f, 1.0f), 0.45f) * baitRadius;
-                Vector3 off = new Vector3(MathF.Cos(theta) * rHoriz * shell, z * shell * 0.68f, MathF.Sin(theta) * rHoriz * shell);
+                float shell = MathF.Pow(RandRange(ref s, 0.14f, 1.0f), 0.45f) * baitRadius;
+                Vector3 off = new Vector3(MathF.Cos(theta) * rHoriz * shell, z * shell * 0.65f, MathF.Sin(theta) * rHoriz * shell);
                 p = batch.AnchorPos + off;
                 Vector3 tang = new Vector3(-off.Z * swirlSign, 0f, off.X * swirlSign);
                 f = tang.LengthSquared() > 1e-4f ? tang.Normalized() : batch.AnchorDir;
             }
 
-            p = ClampInsideTank(p, lengthM * 2.0f + 0.6f);
+            p = PushOutsideProps(ClampInsideTank(p, spawnWallMargin), spawnPropMargin);
+            p = ClampInsideTank(p, spawnWallMargin);
             batch.Pos[i] = p;
             batch.Fwd[i] = f;
+            batch.SmoothSteer[i] = f;
             batch.Vel[i] = f * (cruise * RandRange(ref s, 0.88f, 1.12f));
         }
 
@@ -341,12 +466,15 @@ public partial class FishMegaSchoolSolver : RefCounted
         _lastStepUs = elapsedTicks * 1_000_000L / Stopwatch.Frequency;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void StepBatch(SchoolBatch b, float dt)
     {
         int n = b.Count;
         b.OrbitPhase = (b.OrbitPhase + dt * b.OrbitSpeed) % MathF.Tau;
         b.PulsePhase = (b.PulsePhase + dt * 0.72f) % MathF.Tau;
         EvaluateOrbitPoint(b, b.OrbitPhase, out b.AnchorPos, out b.AnchorDir);
+        if (!b.HasBakedOrbit && _props.Length > 0)
+            b.AnchorPos = PushOutsideProps(b.AnchorPos, MathF.Max(b.LengthM * 1.5f, 0.35f));
 
         // 1. Rebuild spatial hash grid in O(N)
         Array.Fill(b.CellHead, -1);
@@ -359,24 +487,59 @@ public partial class FishMegaSchoolSolver : RefCounted
             b.CellHead[h] = i;
         }
 
+        float tankSpan = MathF.Max(0.5f, MathF.Min(_box.Size.X, _box.Size.Y));
+        float waterH = MathF.Max(0.30f, _waterline - _sandY);
+
         float sepR = b.PersonalDist;
+        float invSepR = 1f / MathF.Max(1e-4f, sepR);
         float sepR2 = sepR * sepR;
+        float minBodyDist = MathF.Max(b.LengthM * 0.72f, 0.055f);
+        float minBodyDist2 = minBodyDist * minBodyDist;
         float percR = b.PerceptionDist;
         float percR2 = percR * percR;
-        float wallMargin = MathF.Min(MathF.Max(b.LengthM * 2.2f + 0.75f, 1.35f), MathF.Min(_box.Size.X, _box.Size.Y) * 0.38f);
+
+        // Tank-adaptive horizontal & vertical margins (prevents 2D pancake collapse in 2m~3m shallow tanks!)
+        float wallMargin = MathF.Min(MathF.Max(b.LengthM * 1.6f + 0.14f, 0.24f), tankSpan * 0.14f);
         float minX = _box.Position.X + wallMargin;
         float maxX = _box.End.X - wallMargin;
         if (minX > maxX) { float m = 0.5f * (minX + maxX); minX = maxX = m; }
         float minZ = _box.Position.Y + wallMargin;
         float maxZ = _box.End.Y - wallMargin;
         if (minZ > maxZ) { float m = 0.5f * (minZ + maxZ); minZ = maxZ = m; }
-        float yPadLo = MathF.Min(MathF.Max(0.75f, b.LengthM * 1.8f), MathF.Max(0.15f, (_waterline - _sandY) * 0.30f));
-        float yPadHi = MathF.Min(MathF.Max(0.85f, b.LengthM * 2.0f), MathF.Max(0.15f, (_waterline - _sandY) * 0.30f));
+
+        float yPadLo = MathF.Min(MathF.Max(b.LengthM * 1.4f + 0.10f, 0.18f), waterH * 0.16f);
+        float yPadHi = MathF.Min(MathF.Max(b.LengthM * 1.5f + 0.12f, 0.20f), waterH * 0.16f);
         float minY = _sandY + yPadLo;
         float maxY = _waterline - yPadHi;
         if (minY > maxY) { float m = 0.5f * (minY + maxY); minY = maxY = m; }
+        float usableH = MathF.Max(0.10f, maxY - minY);
+        float softEdge = MathF.Min(MathF.Max(b.LengthM * 3.2f + 0.35f, 0.55f), tankSpan * 0.16f);
+        float softY = MathF.Min(MathF.Max(b.LengthM * 2.5f + 0.20f, 0.35f), usableH * 0.30f);
 
-        float pulseMult = 0.86f + 0.28f * (0.5f + 0.5f * MathF.Sin(b.PulsePhase));
+        float propMargin = MathF.Max(b.LengthM * 0.90f, 0.16f);
+        float propSoft = MathF.Max(b.LengthM * 2.6f, 0.58f);
+        bool hasProps = _props.Length > 0;
+        // PZ2 dynamic shoaling parameters: tighten radius & speed up during predator agitation, breathe wider when serene!
+        float batchTight = Math.Clamp(b.BatchAgitation, 0f, 1f);
+        float breatheR = (0.94f + 0.16f * MathF.Sin(b.PulsePhase * 0.65f)) * (1.0f - 0.24f * batchTight);
+        float pulseMult = (0.86f + 0.24f * (0.5f + 0.5f * MathF.Sin(b.PulsePhase))) * (1.0f + 0.22f * batchTight);
+        float agDecay = MathF.Exp(-dt * 2.1f);
+        float agSum = 0f;
+
+        // Precompute 32-sample river spine table once per frame (O(1) lookup from obstacle-baked orbit!)
+        if (b.Style == StyleRiver)
+        {
+            float spinePropMargin = propMargin + b.BaitballRadius * 0.30f;
+            bool needPropPush = hasProps && !b.HasBakedOrbit;
+            for (int r = 0; r < 32; r++)
+            {
+                float lag = (r * (1f / 31f)) * 1.15f;
+                EvaluateOrbitPoint(b, b.OrbitPhase - lag, out Vector3 sp, out Vector3 sd);
+                if (needPropPush) sp = PushOutsideProps(sp, spinePropMargin);
+                _ribbonPos[r] = sp;
+                _ribbonDir[r] = sd;
+            }
+        }
 
         // 2. Steer & integrate each fish
         for (int i = 0; i < n; i++)
@@ -387,7 +550,7 @@ public partial class FishMegaSchoolSolver : RefCounted
             float spd = v.Length();
             if (spd < 0.05f) spd = b.CruiseSpeed;
 
-            // Spatial-hash local boids (sample up to 10 neighbors for silky O(N) murmuration!)
+            // Spatial-hash local boids + Trafalgar agitation-wave contagion in a single O(N) pass!
             int cx = (int)MathF.Floor(p.X * invCell);
             int cy = (int)MathF.Floor(p.Y * invCell);
             int cz = (int)MathF.Floor(p.Z * invCell);
@@ -395,35 +558,106 @@ public partial class FishMegaSchoolSolver : RefCounted
             Vector3 sep = Vector3.Zero;
             Vector3 align = Vector3.Zero;
             Vector3 coh = Vector3.Zero;
+            float maxNbrAg = 0f;
+            float speedBrake = 0f;
             int nb = 0;
+            int sepCount = 0;
 
-            for (int dz = -1; dz <= 1 && nb < 10; dz++)
+            int h0 = HashCell(cx, cy, cz);
+            int scanned = 0;
+            for (int j = b.CellHead[h0]; j != -1 && scanned < 10 && nb < 8; j = b.NextInCell[j])
             {
-                for (int dy = -1; dy <= 1 && nb < 10; dy++)
+                if (j == i) continue;
+                scanned++;
+                Vector3 d = p - b.Pos[j];
+                float d2 = d.LengthSquared();
+                if (d2 > percR2) continue;
+                if (d2 < 1e-6f)
                 {
-                    for (int dx = -1; dx <= 1 && nb < 10; dx++)
-                    {
-                        int h = HashCell(cx + dx, cy + dy, cz + dz);
-                        for (int j = b.CellHead[h]; j != -1 && nb < 10; j = b.NextInCell[j])
-                        {
-                            if (j == i) continue;
-                            Vector3 d = p - b.Pos[j];
-                            float d2 = d.LengthSquared();
-                            if (d2 > percR2 || d2 < 1e-6f) continue;
+                    float ang = ((i * 73 + j * 19) & 255) * (MathF.Tau / 256f);
+                    Vector3 nud = new Vector3(MathF.Cos(ang), ((i & 1) == 0 ? 0.25f : -0.25f), MathF.Sin(ang));
+                    sep += nud * 1.15f;
+                    sepCount++;
+                    continue;
+                }
 
-                            if (d2 < sepR2)
+                if (d2 < sepR2 && sepCount < 5)
+                {
+                    float distN = MathF.Sqrt(d2);
+                    float invD = 1f / distN;
+                    Vector3 dirN = d * invD;
+                    // C1-smooth quadratic falloff (zero force & zero slope at sepR — pure steering separation, ZERO positional teleport pops!)
+                    float uSep = 1f - distN * invSepR;
+                    float smoothPush = uSep * uSep;
+                    // Real-school speed-matching: if a same-heading peer is right ahead, ease speed & slip gently sideways
+                    float dirDotFwd = dirN.Dot(fwd);
+                    if (dirDotFwd < -0.32f && fwd.Dot(b.Fwd[j]) > 0.45f)
+                    {
+                        speedBrake = MathF.Max(speedBrake, MathF.Min(0.32f, smoothPush * 0.45f));
+                        Vector3 lat = dirN - fwd * dirDotFwd;
+                        float latSq = lat.LengthSquared();
+                        if (latSq > 1e-4f)
+                            sep += lat * (smoothPush * 0.85f / MathF.Sqrt(latSq));
+                    }
+                    else
+                    {
+                        sep += dirN * (smoothPush * (d2 < minBodyDist2 ? 1.55f : 1.15f));
+                    }
+                    sepCount++;
+                }
+                align += b.Fwd[j];
+                coh += b.Pos[j];
+                float nAg = b.Agitation[j];
+                if (nAg > maxNbrAg) maxNbrAg = nAg;
+                nb++;
+            }
+
+            if (nb < 3)
+            {
+                for (int fi = 0; fi < 6 && nb < 5; fi++)
+                {
+                    int h = HashCell(cx + FaceDx[fi], cy + FaceDy[fi], cz + FaceDz[fi]);
+                    int scannedF = 0;
+                    for (int j = b.CellHead[h]; j != -1 && scannedF < 4 && nb < 5; j = b.NextInCell[j])
+                    {
+                        if (j == i) continue;
+                        scannedF++;
+                        Vector3 d = p - b.Pos[j];
+                        float d2 = d.LengthSquared();
+                        if (d2 > percR2 || d2 < 1e-6f) continue;
+
+                        if (d2 < sepR2 && sepCount < 5)
+                        {
+                            float distN = MathF.Sqrt(d2);
+                            float invD = 1f / distN;
+                            Vector3 dirN = d * invD;
+                            float uSep = 1f - distN * invSepR;
+                            float smoothPush = uSep * uSep;
+                            float dirDotFwd = dirN.Dot(fwd);
+                            if (dirDotFwd < -0.32f && fwd.Dot(b.Fwd[j]) > 0.45f)
                             {
-                                float invD = 1f / MathF.Sqrt(d2);
-                                float push = (sepR * invD - 1f);
-                                sep += d * (invD * MathF.Min(push, 3.2f));
+                                speedBrake = MathF.Max(speedBrake, MathF.Min(0.32f, smoothPush * 0.45f));
+                                Vector3 lat = dirN - fwd * dirDotFwd;
+                                float latSq = lat.LengthSquared();
+                                if (latSq > 1e-4f)
+                                    sep += lat * (smoothPush * 0.85f / MathF.Sqrt(latSq));
                             }
-                            align += b.Fwd[j];
-                            coh += b.Pos[j];
-                            nb++;
+                            else
+                            {
+                                sep += dirN * (smoothPush * (d2 < minBodyDist2 ? 1.55f : 1.15f));
+                            }
+                            sepCount++;
                         }
+                        align += b.Fwd[j];
+                        coh += b.Pos[j];
+                        float nAg = b.Agitation[j];
+                        if (nAg > maxNbrAg) maxNbrAg = nAg;
+                        nb++;
                     }
                 }
             }
+
+            float curAg = MathF.Max(b.Agitation[i] * agDecay, maxNbrAg * 0.80f);
 
             Vector3 steer = Vector3.Zero;
             if (nb > 0)
@@ -431,51 +665,78 @@ public partial class FishMegaSchoolSolver : RefCounted
                 float invNb = 1f / nb;
                 Vector3 avgFwd = align * invNb;
                 if (avgFwd.LengthSquared() > 1e-4f)
-                    steer += avgFwd.Normalized() * 1.45f;
+                    steer += avgFwd.Normalized() * (2.65f + curAg * 0.95f);
                 Vector3 toCenter = (coh * invNb) - p;
                 float cLen = toCenter.Length();
-                if (cLen > sepR * 1.15f)
-                    steer += (toCenter / cLen) * MathF.Min(1.25f, cLen / percR);
-                steer += sep * 2.15f;
+                // True Couzin Zone of Orientation (ZoO): ZERO attraction between sepR and 2.25*sepR!
+                // Eliminates repulsion-vs-cohesion knife-edge crowding!
+                float cohBand = sepR * (2.25f - 0.45f * curAg);
+                if (cLen > cohBand)
+                {
+                    float cohT = MathF.Min(1.0f, (cLen - cohBand) / MathF.Max(0.25f, percR));
+                    steer += (toCenter / cLen) * (cohT * (0.95f + 0.45f * curAg));
+                }
+            }
+            if (sepCount > 0)
+            {
+                // Bounded smooth separation (never overwhelms school alignment into 90-deg head jerks!)
+                float sepLen = sep.Length();
+                if (sepLen > 1e-5f)
+                {
+                    float sepCap = MathF.Min(sepLen, 1.45f);
+                    steer += (sep / sepLen) * (sepCap * (1.55f - 0.20f * curAg));
+                }
             }
 
-            // School macro-formation force (Baitball Vortex vs Pelagic Silver River)
+            // Emergent macro-formation guidance (softened tether so Boids alignment & neighbor waves dominate!)
             if (b.Style == StyleBaitball)
             {
                 Vector3 rel = p - b.AnchorPos;
                 float dist = rel.Length();
-                // Tangential swirl around the moving baitball core
-                Vector3 swirl = new Vector3(-rel.Z * b.SwirlSign, MathF.Sin(b.PulsePhase + b.RibbonSlot[i] * MathF.Tau) * 0.25f, rel.X * b.SwirlSign);
+                float effBaitR = b.BaitballRadius * breatheR;
+                // Gentle swirling vortex hint (not a rigid spinning ceiling fan!)
+                Vector3 swirl = new Vector3(-rel.Z * b.SwirlSign, MathF.Sin(b.PulsePhase + b.RibbonSlot[i] * MathF.Tau) * 0.32f, rel.X * b.SwirlSign);
                 if (swirl.LengthSquared() > 1e-4f)
-                    steer += swirl.Normalized() * 1.35f;
-                // Elastic tether keeping baitball dense and dramatic
-                float targetR = b.BaitballRadius * (0.42f + 0.58f * MathF.Sqrt(b.RibbonSlot[i]));
-                if (dist > 0.1f)
+                    steer += swirl.Normalized() * 0.72f;
+                // Soft elastic envelope keeps school cohesive without pinning individuals to fixed shell radii
+                if (dist > effBaitR * 0.65f)
                 {
-                    float pull = Math.Clamp((dist - targetR * 0.65f) / MathF.Max(0.8f, b.BaitballRadius), -0.35f, 2.8f);
-                    steer -= (rel / dist) * (pull * 1.75f);
+                    float pull = Math.Clamp((dist - effBaitR * 0.60f) / MathF.Max(0.45f, effBaitR), 0f, 1.85f);
+                    steer -= (rel / dist) * (pull * (1.15f + 0.55f * curAg));
                 }
-                // Vertical flattening so baitball looks like a real ocean tornado/ellipsoid
+                float maxVertR = MathF.Min(effBaitR * 0.65f, usableH * 0.42f);
                 float dyCore = b.AnchorPos.Y - p.Y;
-                if (MathF.Abs(dyCore) > b.BaitballRadius * 0.68f)
-                    steer.Y += MathF.Sign(dyCore) * 1.1f;
+                if (MathF.Abs(dyCore) > maxVertR)
+                    steer.Y += MathF.Sign(dyCore) * 0.90f;
             }
             else
             {
-                // Pelagic River: each fish tracks its phase slot along the sweeping 3D panoramic ribbon
-                float lag = b.RibbonSlot[i] * 0.44f;
-                EvaluateOrbitPoint(b, b.OrbitPhase - lag, out Vector3 slotPos, out Vector3 slotDir);
+                // Emergent Pelagic Silver River: follow the nearest flow-ribbon segment (not a rigid rollercoaster seat!)
+                // Allows the river to organically stretch, split around cliffs/sharks, and re-merge!
+                int bestR = Math.Clamp((int)(b.RibbonSlot[i] * 31f), 0, 31);
+                float bestD2 = p.DistanceSquaredTo(_ribbonPos[bestR]);
+                int loR = Math.Max(0, bestR - 2);
+                int hiR = Math.Min(31, bestR + 2);
+                for (int r = loR; r <= hiR; r++)
+                {
+                    float d2r = p.DistanceSquaredTo(_ribbonPos[r]);
+                    if (d2r < bestD2) { bestD2 = d2r; bestR = r; }
+                }
+                int aimR = Math.Max(0, bestR - 1);
+                Vector3 slotPos = _ribbonPos[aimR];
+                Vector3 slotDir = _ribbonDir[aimR];
                 Vector3 toSlot = slotPos - p;
                 float sDist = toSlot.Length();
                 steer += slotDir * 1.35f;
-                if (sDist > b.BaitballRadius * 0.45f)
+                float riverBand = b.BaitballRadius * breatheR;
+                if (sDist > riverBand * 0.60f)
                 {
-                    float pull = Math.Clamp(sDist / MathF.Max(1.2f, b.BaitballRadius), 0.2f, 2.6f);
-                    steer += (toSlot / sDist) * (pull * 1.40f);
+                    float pull = Math.Clamp((sDist - riverBand * 0.48f) / MathF.Max(0.6f, riverBand), 0.12f, 1.75f);
+                    steer += (toSlot / sDist) * (pull * 0.95f);
                 }
             }
 
-            // REAL-TIME HERO GIANT PARTING (Blue Whale, Fin Whale, Humpback, Whale Shark, Manta!)
+            // REAL-TIME HERO GIANT PARTING (fluid tangential split + seeds Trafalgar agitation wave!)
             float burst = b.BurstTimer[i];
             if (burst > 0f) burst = MathF.Max(0f, burst - dt);
             float heroPartUrgency = 0f;
@@ -491,16 +752,36 @@ public partial class FishMegaSchoolSolver : RefCounted
                 {
                     float d = MathF.Sqrt(MathF.Max(1e-6f, d2));
                     Vector3 nrm = d2 > 1e-6f ? (away / d) : Vector3.Up;
-                    float t = Math.Clamp((yr - d) / MathF.Max(0.5f, yr - hero.Radius * 0.6f), 0f, 1.6f);
-                    // Smooth radial parting + tangential slip around giant whale hull & flippers
-                    steer += nrm * (t * t * 6.8f);
+                    float t = Math.Clamp((yr - d) / MathF.Max(0.45f, yr - hero.Radius * 0.65f), 0f, 1.3f);
+                    // Smooth tangential flow + radial clearance (steers fish around giants WITHOUT 0.18m single-frame teleport pops!)
+                    Vector3 tang = fwd - nrm * fwd.Dot(nrm);
+                    tang = tang.LengthSquared() > 1e-4f ? tang.Normalized() : new Vector3(-nrm.Z, 0f, nrm.X);
+                    steer += (nrm * (0.85f + 0.65f * t) + tang * 0.62f) * (t * 4.2f);
                     if (d < hero.Radius)
                     {
-                        // Hard push out so NO baitfish ever clips inside a whale's body!
-                        p = closest + nrm * (hero.Radius + 0.08f);
+                        // Gentle water-entrainment slip capped below swim speed (eliminates 5m/s chain-reaction school popcorn!)
+                        float pushStep = MathF.Min(hero.Radius - d, MathF.Max(0.006f, spd * dt * 0.72f));
+                        p += nrm * pushStep;
                     }
                     heroPartUrgency = MathF.Max(heroPartUrgency, t);
-                    burst = MathF.Max(burst, 0.55f + t * 0.65f);
+                    burst = MathF.Max(burst, 0.30f + t * 0.45f);
+                    curAg = MathF.Max(curAg, Math.Clamp(0.45f + t * 0.65f, 0f, 1.0f));
+                }
+            }
+
+            // REAL-TIME HARD PROP / ROCK / CORAL OBSTACLE AVOIDANCE (zero ghost-swimming through pillars & cliffs!)
+            if (_props.Length > 0)
+            {
+                float propSdf = SampleHardPropSdf(p, out Vector3 propGrad);
+                if (propSdf < propSoft)
+                {
+                    float w = Math.Clamp((propSoft - propSdf) / MathF.Max(0.10f, propSoft), 0f, 1.6f);
+                    Vector3 tang = fwd - propGrad * fwd.Dot(propGrad);
+                    if (tang.LengthSquared() < 1e-4f)
+                        tang = new Vector3(-propGrad.Z * b.SwirlSign, 0f, propGrad.X * b.SwirlSign);
+                    else
+                        tang = tang.Normalized();
+                    steer += (propGrad * (0.70f + 0.70f * w) + tang * 0.85f) * (w * 3.8f);
                 }
             }
 
@@ -518,108 +799,307 @@ public partial class FishMegaSchoolSolver : RefCounted
                     {
                         steer += (diff / d) * (w * 3.8f);
                         burst = MathF.Max(burst, 0.45f);
+                        curAg = MathF.Max(curAg, w * 0.55f);
                     }
                     else
                     {
                         steer -= (diff / d) * (w * ef.Strength * 4.5f);
-                        burst = MathF.Max(burst, 1.1f);
+                        burst = MathF.Max(burst, 1.0f);
+                        curAg = MathF.Max(curAg, Math.Clamp(w * 1.15f, 0f, 1.0f));
                     }
                 }
             }
 
-            // Soft tank boundary repulsion (O(1) prebaked SDF grid for Rect2, ellipse & concave contours!)
-            float softEdge = 2.6f;
+            // Soft tangential tank boundary steering (prevents glass-flattening pancakes!)
+            bool nearContour = false;
             if (_hasContourGrid)
             {
                 float cSdf = SampleContourSdfFast(p.X, p.Z, out Vector2 inGrad) - wallMargin;
                 if (cSdf < softEdge)
                 {
-                    float w = (softEdge - cSdf) / softEdge;
-                    steer.X += inGrad.X * (w * 3.8f);
-                    steer.Z += inGrad.Y * (w * 3.8f);
+                    nearContour = true;
+                    float w = Math.Clamp((softEdge - cSdf) / MathF.Max(0.10f, softEdge), 0f, 1.6f);
+                    Vector3 g3 = new Vector3(inGrad.X, 0f, inGrad.Y);
+                    Vector3 wTang = fwd - g3 * fwd.Dot(g3);
+                    wTang = wTang.LengthSquared() > 1e-4f ? wTang.Normalized() : new Vector3(-inGrad.Y * b.SwirlSign, 0f, inGrad.X * b.SwirlSign);
+                    steer += (g3 * (0.85f + 0.55f * w) + wTang * 0.65f) * (w * 3.4f);
                 }
             }
             else
             {
-                if (p.X < minX + softEdge) steer.X += ((minX + softEdge - p.X) / softEdge) * 3.5f;
-                else if (p.X > maxX - softEdge) steer.X -= ((p.X - (maxX - softEdge)) / softEdge) * 3.5f;
-                if (p.Z < minZ + softEdge) steer.Z += ((minZ + softEdge - p.Z) / softEdge) * 3.5f;
-                else if (p.Z > maxZ - softEdge) steer.Z -= ((p.Z - (maxZ - softEdge)) / softEdge) * 3.5f;
+                Vector3 wallPush = Vector3.Zero;
+                if (p.X < minX + softEdge) wallPush.X += (minX + softEdge - p.X) / MathF.Max(0.10f, softEdge);
+                if (p.X > maxX - softEdge) wallPush.X -= (p.X - (maxX - softEdge)) / MathF.Max(0.10f, softEdge);
+                if (p.Z < minZ + softEdge) wallPush.Z += (minZ + softEdge - p.Z) / MathF.Max(0.10f, softEdge);
+                if (p.Z > maxZ - softEdge) wallPush.Z -= (p.Z - (maxZ - softEdge)) / MathF.Max(0.10f, softEdge);
+                float wpLen = wallPush.Length();
+                if (wpLen > 1e-4f)
+                {
+                    Vector3 g3 = wallPush / wpLen;
+                    Vector3 wTang = fwd - g3 * fwd.Dot(g3);
+                    wTang = wTang.LengthSquared() > 1e-4f ? wTang.Normalized() : new Vector3(-g3.Z * b.SwirlSign, 0f, g3.X * b.SwirlSign);
+                    steer += (g3 * (0.85f + 0.55f * wpLen) + wTang * 0.65f) * (wpLen * 3.4f);
+                }
             }
-            if (p.Y < minY + 1.5f) steer.Y += ((minY + 1.5f - p.Y) / 1.5f) * 2.8f;
-            else if (p.Y > maxY - 1.5f) steer.Y -= ((p.Y - (maxY - 1.5f)) / 1.5f) * 2.8f;
+            // Independent floor & surface repulsion (NEVER else-if, and softY <= 0.30 * usableH!)
+            if (p.Y < minY + softY) steer.Y += ((minY + softY - p.Y) / MathF.Max(0.08f, softY)) * 2.4f;
+            if (p.Y > maxY - softY) steer.Y -= ((p.Y - (maxY - softY)) / MathF.Max(0.08f, softY)) * 2.4f;
 
             // Clamp vertical pitch slope so schooling fish swim horizontally & gracefully
             Vector3 desiredDir = steer.LengthSquared() > 1e-5f ? steer.Normalized() : fwd;
-            desiredDir.Y = Math.Clamp(desiredDir.Y, -0.44f, 0.44f);
+            desiredDir.Y = Math.Clamp(desiredDir.Y, -0.40f, 0.40f);
             desiredDir = desiredDir.Normalized();
 
-            float turnRate = heroPartUrgency > 0.2f ? 7.5f : 3.8f;
-            Vector3 newFwd = fwd.Lerp(desiredDir, Math.Clamp(dt * turnRate, 0f, 1f));
+            // 2nd-order rotational inertia: smoothly filter steering intent BEFORE turning heading
+            // (completely eliminates instantaneous 1-frame head-whips when neighbors cross perception/cell boundaries!)
+            float intentRate = (heroPartUrgency > 0.2f || curAg > 0.35f) ? 8.5f : 4.2f;
+            Vector3 smSteer = b.SmoothSteer[i].Lerp(desiredDir, Math.Clamp(dt * intentRate, 0f, 1f));
+            smSteer = smSteer.LengthSquared() > 1e-5f ? smSteer.Normalized() : desiredDir;
+            b.SmoothSteer[i] = smSteer;
+
+            float turnRate = (heroPartUrgency > 0.2f || curAg > 0.35f) ? (4.8f + curAg * 2.4f) : 3.2f;
+            Vector3 newFwd = fwd.Lerp(smSteer, Math.Clamp(dt * turnRate, 0f, 1f));
             if (newFwd.LengthSquared() < 1e-5f) newFwd = fwd;
             else newFwd = newFwd.Normalized();
 
             // Compute real signed yaw turn rate for banking + inward GPU body bend (respecting HeadSign)!
             float crossY = fwd.X * newFwd.Z - fwd.Z * newFwd.X;
             float yawRate = crossY / MathF.Max(0.005f, dt);
-            float targetBank = Math.Clamp(yawRate * 0.24f, -0.58f, 0.58f);
+            // Sharp collective banking also propagates a subtle silver flash wave!
+            if (MathF.Abs(yawRate) > 2.2f)
+                curAg = MathF.Max(curAg, Math.Clamp((MathF.Abs(yawRate) - 2.2f) * 0.20f, 0f, 0.65f));
+            float targetBank = Math.Clamp(yawRate * (0.24f + 0.10f * curAg), -0.58f, 0.58f);
             b.BankRoll[i] = Mathf.Lerp(b.BankRoll[i], targetBank, Math.Clamp(dt * 6.5f, 0f, 1f));
-            float targetBend = Math.Clamp(yawRate * 0.055f * b.HeadSign, -0.16f, 0.16f);
-            b.TurnBend[i] = Mathf.Lerp(b.TurnBend[i], targetBend, Math.Clamp(dt * 8.0f, 0f, 1f));
+            float targetBend = Math.Clamp(yawRate * 0.048f * b.HeadSign, -0.14f, 0.14f);
+            b.TurnBend[i] = Mathf.Lerp(b.TurnBend[i], targetBend, Math.Clamp(dt * 7.5f, 0f, 1f));
 
-            float targetSpd = b.CruiseSpeed * pulseMult * (burst > 0f ? (1f + MathF.Min(1.1f, burst * 0.95f)) : 1f);
+            // Asynchronous Burst-and-Coast micro-cadence + real speed-matching brake behind close peers
+            float gaitPhase = (b.GaitPhase[i] + dt * (1.85f + 1.4f * curAg)) % MathF.Tau;
+            b.GaitPhase[i] = gaitPhase;
+            float burstEnv = curAg > 0.25f ? 1.0f : (0.55f + 0.45f * MathF.Sin(gaitPhase));
+
+            float targetSpd = b.CruiseSpeed * pulseMult * (1.0f - speedBrake) * (0.86f + 0.22f * burstEnv) * (1f + MathF.Max(MathF.Min(0.45f, burst * 0.55f), curAg * 0.38f));
             targetSpd = SafeClamp(targetSpd, b.MinSpeed, b.MaxSpeed);
-            spd = Mathf.Lerp(spd, targetSpd, Math.Clamp(dt * (burst > 0f ? 6.0f : 2.6f), 0f, 1f));
+            spd = Mathf.Lerp(spd, targetSpd, Math.Clamp(dt * ((burst > 0f || curAg > 0.3f) ? 5.2f : 2.4f), 0f, 1f));
 
             p += newFwd * (spd * dt);
-            p.X = SafeClamp(p.X, minX, maxX);
-            p.Y = SafeClamp(p.Y, minY, maxY);
-            p.Z = SafeClamp(p.Z, minZ, maxZ);
-            if (_hasContourGrid)
+            if (_props.Length > 0)
+                p = PushOutsideProps(p, propMargin);
+
+            // Prevent glass-flattening: if clamped at tank wall, strip outward heading component so fish turn cleanly parallel!
+            bool hitWall = false;
+            if (p.X < minX) { p.X = minX; if (newFwd.X < 0f) { newFwd.X = 0.08f; hitWall = true; } }
+            else if (p.X > maxX) { p.X = maxX; if (newFwd.X > 0f) { newFwd.X = -0.08f; hitWall = true; } }
+            if (p.Y < minY) { p.Y = minY; if (newFwd.Y < 0f) { newFwd.Y = 0.05f; hitWall = true; } }
+            else if (p.Y > maxY) { p.Y = maxY; if (newFwd.Y > 0f) { newFwd.Y = -0.05f; hitWall = true; } }
+            if (p.Z < minZ) { p.Z = minZ; if (newFwd.Z < 0f) { newFwd.Z = 0.08f; hitWall = true; } }
+            else if (p.Z > maxZ) { p.Z = maxZ; if (newFwd.Z > 0f) { newFwd.Z = -0.08f; hitWall = true; } }
+            if (nearContour && _hasContourGrid)
             {
                 float postSdf = SampleContourSdfFast(p.X, p.Z, out Vector2 pGrad) - wallMargin;
                 if (postSdf < 0f)
                 {
-                    p.X += pGrad.X * (-postSdf + 0.05f);
-                    p.Z += pGrad.Y * (-postSdf + 0.05f);
+                    p.X += pGrad.X * (-postSdf + 0.002f);
+                    p.Z += pGrad.Y * (-postSdf + 0.002f);
+                    float dotOut = newFwd.X * pGrad.X + newFwd.Z * pGrad.Y;
+                    if (dotOut < 0f)
+                    {
+                        newFwd.X -= pGrad.X * (dotOut - 0.08f);
+                        newFwd.Z -= pGrad.Y * (dotOut - 0.08f);
+                        hitWall = true;
+                    }
                 }
             }
+            if (hitWall && newFwd.LengthSquared() > 1e-5f)
+                newFwd = newFwd.Normalized();
 
             b.Pos[i] = p;
             b.Fwd[i] = newFwd;
             b.Vel[i] = newFwd * spd;
             b.BurstTimer[i] = burst;
+            b.NextAgitation[i] = curAg;
+            agSum += curAg;
 
             float speedRatio = spd / MathF.Max(0.1f, b.CruiseSpeed);
-            b.SwimPhase[i] = (b.SwimPhase[i] + dt * b.SwimFreqBase * (0.65f + 0.55f * speedRatio)) % (MathF.Tau * 64f);
-            b.Shimmer[i] = Math.Clamp(MathF.Abs(b.BankRoll[i]) * 1.6f + (burst > 0f ? 0.85f : 0f), 0f, 1.5f);
+            b.SwimPhase[i] = (b.SwimPhase[i] + dt * b.SwimFreqBase * (0.52f + 0.56f * burstEnv) * (0.72f + 0.42f * speedRatio)) % (MathF.Tau * 64f);
+            b.Shimmer[i] = Math.Clamp(MathF.Abs(b.BankRoll[i]) * 1.25f + curAg * 0.72f + (burst > 0f ? 0.25f : 0f), 0f, 1.0f);
         }
+
+        // Swap double-buffered agitation wave array & update macro shoal agitation state
+        (b.Agitation, b.NextAgitation) = (b.NextAgitation, b.Agitation);
+        b.BatchAgitation = n > 0 ? Math.Clamp(agSum / n, 0f, 1f) : 0f;
 
         WriteMultiMeshBuffer(b);
     }
 
-    private static void EvaluateOrbitPoint(SchoolBatch b, float phase, out Vector3 pos, out Vector3 dir)
+    private bool ShouldUseRingOrbit(Vector3 center, float rx, float rz, float yMin, float yMax)
     {
-        // Sweeping panoramic figure-8 / lemniscate path in front-mid sunlit corridor!
-        float s = MathF.Sin(phase);
-        float c = MathF.Cos(phase);
-        float s2 = MathF.Sin(phase * 2f);
-        float c2 = MathF.Cos(phase * 2f);
-
-        float x = b.OrbitCenter.X + c * b.OrbitRx * b.SwirlSign;
-        float z = b.OrbitCenter.Z + s2 * (b.OrbitRz * 0.52f) + s * (b.OrbitRz * 0.48f);
-        float yMid = (b.OrbitYMin + b.OrbitYMax) * 0.5f;
-        float yAmp = (b.OrbitYMax - b.OrbitYMin) * 0.42f;
-        float y = yMid + MathF.Sin(phase * 1.5f + 0.6f) * yAmp;
-        pos = new Vector3(x, y, z);
-
-        float dx = -s * b.OrbitRx * b.SwirlSign;
-        float dz = 2f * c2 * (b.OrbitRz * 0.52f) + c * (b.OrbitRz * 0.48f);
-        float dy = 1.5f * MathF.Cos(phase * 1.5f + 0.6f) * yAmp;
-        Vector3 d = new Vector3(dx, dy * 0.35f, dz);
-        dir = d.LengthSquared() > 1e-5f ? d.Normalized() : Vector3.Right;
+        if (_props.Length == 0) return false;
+        float yMid = (yMin + yMax) * 0.5f;
+        Vector3 mid = new Vector3(center.X, yMid, center.Z);
+        float d = SampleHardPropSdf(mid, out _);
+        if (d < MathF.Min(rx, rz) * 0.55f + 0.6f)
+            return true;
+        return false;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private float SampleHardPropSdf(Vector3 p, out Vector3 grad)
+    {
+        float minSdf = float.MaxValue;
+        grad = Vector3.Up;
+        for (int k = 0; k < _props.Length; k++)
+        {
+            ref readonly var obs = ref _props[k];
+            Vector3 rel = p - obs.Center;
+            float quick = obs.BoundingRadius + 1.4f;
+            if (rel.LengthSquared() > quick * quick && minSdf < 1.0f) continue;
+
+            float lx = rel.Dot(obs.AxisX);
+            float ly = rel.Dot(obs.AxisY);
+            float lz = rel.Dot(obs.AxisZ);
+            float qx = MathF.Abs(lx) - obs.HalfExtents.X;
+            float qy = MathF.Abs(ly) - obs.HalfExtents.Y;
+            float qz = MathF.Abs(lz) - obs.HalfExtents.Z;
+
+            float ox = MathF.Max(qx, 0f);
+            float oy = MathF.Max(qy, 0f);
+            float oz = MathF.Max(qz, 0f);
+            float outLen = MathF.Sqrt(ox * ox + oy * oy + oz * oz);
+            float inMax = MathF.Min(MathF.Max(qx, MathF.Max(qy, qz)), 0f);
+            float dist = outLen + inMax;
+            if (dist < minSdf)
+            {
+                minSdf = dist;
+                Vector3 localG;
+                if (outLen > 1e-5f)
+                {
+                    localG = new Vector3(
+                        (lx >= 0f ? 1f : -1f) * (ox / outLen),
+                        (ly >= 0f ? 1f : -1f) * (oy / outLen),
+                        (lz >= 0f ? 1f : -1f) * (oz / outLen));
+                }
+                else if (qx >= qy && qx >= qz)
+                {
+                    localG = new Vector3(lx >= 0f ? 1f : -1f, 0f, 0f);
+                }
+                else if (qy >= qz)
+                {
+                    localG = new Vector3(0f, ly >= 0f ? 1f : -1f, 0f);
+                }
+                else
+                {
+                    localG = new Vector3(0f, 0f, lz >= 0f ? 1f : -1f);
+                }
+                grad = (obs.AxisX * localG.X + obs.AxisY * localG.Y + obs.AxisZ * localG.Z).Normalized();
+            }
+        }
+        return minSdf;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Vector3 PushOutsideProps(Vector3 p, float margin)
+    {
+        if (_props.Length == 0) return p;
+        for (int iter = 0; iter < 3; iter++)
+        {
+            float d = SampleHardPropSdf(p, out Vector3 grad) - margin;
+            if (d >= 0f) break;
+            p += grad * (-d + 0.002f);
+        }
+        return p;
+    }
+
+    private void BakeBatchOrbit(SchoolBatch b)
+    {
+        float tankSpan = MathF.Max(0.5f, MathF.Min(_box.Size.X, _box.Size.Y));
+        float wallMargin = MathF.Min(MathF.Max(b.LengthM * 2.0f + b.BaitballRadius * 0.55f, 0.45f), tankSpan * 0.20f);
+        float propClear = MathF.Max(b.LengthM * 1.6f + b.BaitballRadius * 0.55f, 0.45f);
+        int n = SchoolBatch.OrbitSamples;
+        for (int k = 0; k < n; k++)
+        {
+            float ph = (k / (float)n) * MathF.Tau;
+            EvaluateRawParametricOrbit(b, ph, out Vector3 pt, out _);
+            pt = ClampInsideTank(pt, wallMargin);
+            if (_props.Length > 0)
+                pt = PushOutsideProps(pt, propClear);
+            pt = ClampInsideTank(pt, wallMargin);
+            b.OrbitPts[k] = pt;
+        }
+        // 5 passes of cyclic Laplacian smoothing + obstacle projection so the baked ribbon curves smoothly around back cliffs
+        Span<Vector3> tmp = stackalloc Vector3[SchoolBatch.OrbitSamples];
+        for (int iter = 0; iter < 5; iter++)
+        {
+            for (int k = 0; k < n; k++)
+            {
+                Vector3 sm = b.OrbitPts[(k + n - 1) % n] * 0.22f + b.OrbitPts[k] * 0.56f + b.OrbitPts[(k + 1) % n] * 0.22f;
+                if (_props.Length > 0)
+                    sm = PushOutsideProps(sm, propClear);
+                tmp[k] = ClampInsideTank(sm, wallMargin);
+            }
+            for (int k = 0; k < n; k++)
+                b.OrbitPts[k] = tmp[k];
+        }
+        for (int k = 0; k < n; k++)
+        {
+            Vector3 d = b.OrbitPts[(k + 1) % n] - b.OrbitPts[(k + n - 1) % n];
+            b.OrbitDirs[k] = d.LengthSquared() > 1e-5f ? d.Normalized() : Vector3.Right;
+        }
+        b.HasBakedOrbit = true;
+    }
+
+    private static void EvaluateOrbitPoint(SchoolBatch b, float phase, out Vector3 pos, out Vector3 dir)
+    {
+        if (b.HasBakedOrbit)
+        {
+            float u = (phase % MathF.Tau);
+            if (u < 0f) u += MathF.Tau;
+            float fIdx = (u / MathF.Tau) * SchoolBatch.OrbitSamples;
+            int i0 = ((int)MathF.Floor(fIdx)) % SchoolBatch.OrbitSamples;
+            int i1 = (i0 + 1) % SchoolBatch.OrbitSamples;
+            float t = fIdx - MathF.Floor(fIdx);
+            pos = b.OrbitPts[i0].Lerp(b.OrbitPts[i1], t);
+            Vector3 d = b.OrbitDirs[i0].Lerp(b.OrbitDirs[i1], t);
+            dir = d.LengthSquared() > 1e-5f ? d.Normalized() : Vector3.Right;
+            return;
+        }
+        EvaluateRawParametricOrbit(b, phase, out pos, out dir);
+    }
+
+    private static void EvaluateRawParametricOrbit(SchoolBatch b, float phase, out Vector3 pos, out Vector3 dir)
+    {
+        float s = MathF.Sin(phase);
+        float c = MathF.Cos(phase);
+        float yMid = (b.OrbitYMin + b.OrbitYMax) * 0.5f;
+        float yAmp = (b.OrbitYMax - b.OrbitYMin) * 0.36f;
+        float y = yMid + MathF.Sin(phase * 1.5f + 0.6f) * yAmp;
+        float dy = 1.5f * MathF.Cos(phase * 1.5f + 0.6f) * yAmp;
+
+        if (b.RingOrbit)
+        {
+            // Clean elliptical ring orbit around central reef/kelp/coral spire!
+            float x = b.OrbitCenter.X + c * b.OrbitRx * b.SwirlSign;
+            float z = b.OrbitCenter.Z + s * b.OrbitRz;
+            pos = new Vector3(x, y, z);
+            Vector3 d = new Vector3(-s * b.OrbitRx * b.SwirlSign, dy * 0.30f, c * b.OrbitRz);
+            dir = d.LengthSquared() > 1e-5f ? d.Normalized() : Vector3.Right;
+            return;
+        }
+
+        // Smooth panoramic elliptical-wave path (eliminates figure-8 hairpin bunching!)
+        float s2 = MathF.Sin(phase * 2f);
+        float c2 = MathF.Cos(phase * 2f);
+        float x2 = b.OrbitCenter.X + c * b.OrbitRx * b.SwirlSign;
+        float z2 = b.OrbitCenter.Z + s * (b.OrbitRz * 0.78f) + s2 * (b.OrbitRz * 0.22f);
+        pos = new Vector3(x2, y, z2);
+
+        float dx2 = -s * b.OrbitRx * b.SwirlSign;
+        float dz2 = c * (b.OrbitRz * 0.78f) + 2f * c2 * (b.OrbitRz * 0.22f);
+        Vector3 d2 = new Vector3(dx2, dy * 0.32f, dz2);
+        dir = d2.LengthSquared() > 1e-5f ? d2.Normalized() : Vector3.Right;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void WriteMultiMeshBuffer(SchoolBatch b)
     {
         float[] buf = b.GpuBuffer;
@@ -661,9 +1141,11 @@ public partial class FishMegaSchoolSolver : RefCounted
             buf[o + 4] = bx.Y;  buf[o + 5] = by.Y;  buf[o + 6] = bz.Y;  buf[o + 7] = p.Y;
             buf[o + 8] = bx.Z;  buf[o + 9] = by.Z;  buf[o + 10] = bz.Z; buf[o + 11] = p.Z;
 
-            // INSTANCE_CUSTOM (swim_phase, tail_amp, turn_bend, shimmer_boost)
+            // INSTANCE_CUSTOM (swim_phase, tail_amp with Burst-and-Coast + Powered Turning + Agitation, turn_bend, shimmer_boost)
             float spd = b.Vel[i].Length();
-            float amp = Math.Clamp(0.055f + (spd / MathF.Max(0.1f, b.CruiseSpeed)) * 0.048f, 0.045f, 0.14f);
+            float turnDrive = Math.Clamp(MathF.Abs(b.TurnBend[i]) * 6.5f, 0f, 0.55f);
+            float coastEnv = b.Agitation[i] > 0.25f ? 1.0f : MathF.Max(0.58f + 0.42f * MathF.Sin(b.GaitPhase[i]), 0.58f + turnDrive);
+            float amp = Math.Clamp((0.024f + (spd / MathF.Max(0.1f, b.CruiseSpeed)) * 0.044f) * coastEnv * (1.0f + 0.25f * b.Agitation[i] + 0.25f * turnDrive), 0.018f, 0.092f);
             buf[o + 12] = b.SwimPhase[i];
             buf[o + 13] = amp;
             buf[o + 14] = b.TurnBend[i];
@@ -682,8 +1164,10 @@ public partial class FishMegaSchoolSolver : RefCounted
 
     private Vector3 ClampInsideTank(Vector3 p, float margin)
     {
-        float m = MathF.Min(margin, MathF.Min(_box.Size.X, _box.Size.Y) * 0.38f);
-        float yPad = MathF.Min(0.8f, MathF.Max(0.15f, (_waterline - _sandY) * 0.28f));
+        float tankSpan = MathF.Max(0.5f, MathF.Min(_box.Size.X, _box.Size.Y));
+        float waterH = MathF.Max(0.30f, _waterline - _sandY);
+        float m = MathF.Min(margin, tankSpan * 0.16f);
+        float yPad = MathF.Min(0.24f, MathF.Max(0.10f, waterH * 0.15f));
         Vector3 q = new Vector3(
             SafeClamp(p.X, _box.Position.X + m, _box.End.X - m),
             SafeClamp(p.Y, _sandY + yPad, _waterline - yPad),

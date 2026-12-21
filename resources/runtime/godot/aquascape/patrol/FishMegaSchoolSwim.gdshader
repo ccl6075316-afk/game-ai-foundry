@@ -23,6 +23,7 @@ uniform float scale_metallic = 0.16;
 uniform float silver_flash_gain = 0.42;
 
 // Tank water environment sync
+uniform float tank_origin_y = 0.0;
 uniform float waterline = 21.8;
 uniform float sand_y = 0.14;
 uniform float clock = 0.0;
@@ -50,7 +51,12 @@ void vertex() {
 	float wave = sin(phase - u * 5.6) * amp * (body_mask - head_recoil);
 	float curve = turn_bend * (u * u);
 
+	// Zero-bandwidth 3D dorsoventral pitch arch derived directly from world-space forward pitch!
+	vec3 fwd_w = normalize((MODEL_MATRIX * vec4(head_sign, 0.0, 0.0, 0.0)).xyz);
+	float pitch_arch = -clamp(fwd_w.y, -0.50, 0.50) * 0.13 * (u * u);
+
 	VERTEX.z += wave + curve;
+	VERTEX.y += pitch_arch;
 
 	// Inverse-transpose Jacobian shear normal sway (signed by NORMAL.z so both flanks tilt accurately!)
 	float d_wave = cos(phase - u * 5.6) * amp * (-5.6 * body_mask) + turn_bend * 2.0 * u;
@@ -94,13 +100,14 @@ void fragment() {
 	if (!FRONT_FACING) {
 		n_w = -n_w;
 	}
-	float depth_m = max(0.0, waterline - v_world_pos.y);
+	float local_y = v_world_pos.y - tank_origin_y;
+	float depth_m = max(0.0, waterline - local_y);
 	float col_h = max(1.0, waterline - sand_y);
 	float depth_t = clamp(depth_m / col_h, 0.0, 1.0);
 	float top_facing = clamp(n_w.y * 0.5 + 0.5, 0.0, 1.0);
 
 	// Overhead caustic shimmer + silver lateral glint when fish bank in sunbeams
-	float caust = fast_caustic(v_world_pos.xz, clock) * caustic_strength * (1.0 - depth_t * 0.62) * smoothstep(0.20, 0.92, top_facing);
+	float caust = fast_caustic(v_world_pos.xz, clock) * caustic_strength * (1.0 - depth_t * 0.52) * smoothstep(0.20, 0.92, top_facing);
 	vec3 view_w = normalize(CAMERA_POSITION_WORLD - v_world_pos);
 	float ndv = clamp(abs(dot(n_w, view_w)), 0.0, 1.0);
 	float flank_flash = pow(1.0 - ndv, 2.3) * (0.45 + 0.55 * top_facing) * silver_flash_gain * (0.60 + v_shimmer * 0.65);
@@ -110,11 +117,11 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.22, 0.92);
 	METALLIC = clamp(metal, 0.0, 0.55);
 	SPECULAR = wet_specular;
-	AO = ao * clamp(ambient_base_gain, 0.0, 1.0);
+	AO = ao * clamp(max(ambient_base_gain, light_gain * 0.65), 0.0, 1.0);
 	AO_LIGHT_AFFECT = 0.0;
 
-	// Neutral aquatic bounce + metallic flank flash (strictly 0 when tank lights are off; zero artificial blue stain near glass!)
-	vec3 neutral_fill = mix(vec3(0.28, 0.32, 0.36), vec3(0.56, 0.60, 0.62), top_facing * 0.72) * (0.42 + 0.34 * (1.0 - depth_t)) * mix(0.72, 1.0, clamp(ambient_base_gain, 0.0, 1.0));
-	vec3 top_rim = mix(vec3(0.80), top_water_light, 0.30) * (0.16 + 0.22 * (1.0 - depth_t)) * (0.38 + 0.62 * top_facing);
-	EMISSION = (base_col * (neutral_fill + top_rim) + mix(vec3(0.95), caustic_color, 0.35) * (caust * 0.30 + flank_flash * 0.58)) * clamp(light_gain, 0.0, 1.8);
+	// Neutral 360-degree underwater volumetric bounce + metallic flank flash (strictly 0 when tank lights are off!)
+	vec3 neutral_fill = mix(vec3(0.46, 0.50, 0.54), vec3(0.74, 0.78, 0.80), top_facing * 0.72) * (0.58 + 0.34 * (1.0 - depth_t)) * mix(0.88, 1.0, clamp(ambient_base_gain, 0.0, 1.0));
+	vec3 top_rim = mix(vec3(0.84), top_water_light, 0.32) * (0.22 + 0.26 * (1.0 - depth_t)) * (0.42 + 0.58 * top_facing);
+	EMISSION = (base_col * (neutral_fill + top_rim) + mix(vec3(0.95), caustic_color, 0.35) * (caust * 0.34 + flank_flash * 0.58)) * clamp(light_gain, 0.0, 1.8);
 }

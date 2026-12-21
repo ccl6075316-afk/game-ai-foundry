@@ -344,7 +344,7 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 		entry.center = Vector3(p.x, clampf(spawn_y, minf(safe_min_y, safe_max_y), maxf(safe_min_y, safe_max_y)), p.y)
 		entry.radius = minf(Interior.clearance(p, path) - entry.length * .61, entry.length * 1.4)
 		if entry.has("optics"):
-			FishOptics.sync_tank_water(entry.optics, water_config, wl, sand_y, water_clock, global_position, half_xz, Color("d8d0b8"), eff_gain, base_light_on)
+			FishOptics.sync_tank_water(entry.optics, water_config, wl, sand_y, water_clock, global_position, half_xz, Color("d8d0b8"), eff_gain, base_light_on, global_basis)
 
 	var patrol_wl := maxf(sand_y + 0.15, wl - tank_wave_amp_cache * 0.65)
 	_sync_patrol(path, box, bed, route, patrol_wl, full_wl, sand_y)
@@ -423,6 +423,7 @@ func _sync_patrol(path: PackedVector2Array, box: Rect2, bed: Dictionary, route: 
 			"species": str(entry.item.id),
 			"length_m": float(entry.length),
 			"ventral_m": float(entry.get("ventral_m", float(entry.length) * 0.11)),
+			"dorsal_m": float(entry.get("dorsal_m", float(entry.length) * 0.16)),
 			"nose_m": float(entry.get("nose_m", float(entry.length) * 0.10)),
 			"tail_m": float(entry.get("tail_m", float(entry.length) * 0.88)),
 			"half_width_m": float(entry.get("half_width_m", clampf(0.025 + float(entry.length) * 0.125, 0.032, 3.40))),
@@ -506,15 +507,17 @@ func _sync_mega_schools(path: PackedVector2Array, box: Rect2, bed: Dictionary, w
 	var deep_col := WaterProfile.as_color(water_config.get("deep_scatter", "052e8c"))
 	var c_col := WaterProfile.as_color(water_config.get("caustic_color", "a4dcff"))
 	var c_str := float(water_config.get("caustics", 0.62)) if bool(water_config.get("enabled", true)) else 0.0
+	var mega_lg := pow(clampf(eff_gain, 0.0, 2.2), 0.58) if eff_gain > 0.0001 else 0.0
 	for sm in mega_school_mats:
 		if sm != null:
+			sm.set_shader_parameter("tank_origin_y", global_position.y if is_inside_tree() else 0.0)
 			sm.set_shader_parameter("waterline", wl)
 			sm.set_shader_parameter("sand_y", sand_y)
-			sm.set_shader_parameter("top_water_light", Vector3(top_col.r, top_col.g, top_col.b))
-			sm.set_shader_parameter("side_water_ambient", Vector3(deep_col.r, deep_col.g, deep_col.b))
-			sm.set_shader_parameter("caustic_color", Vector3(c_col.r, c_col.g, c_col.b))
+			sm.set_shader_parameter("top_water_light", top_col)
+			sm.set_shader_parameter("side_water_ambient", deep_col)
+			sm.set_shader_parameter("caustic_color", c_col)
 			sm.set_shader_parameter("caustic_strength", c_str)
-			sm.set_shader_parameter("light_gain", clampf(eff_gain, 0.0, 2.2) if not base_light_on else clampf(0.05 + eff_gain * 0.95, 0.05, 2.2))
+			sm.set_shader_parameter("light_gain", mega_lg if not base_light_on else clampf(0.05 + mega_lg * 0.95, 0.05, 2.2))
 			sm.set_shader_parameter("ambient_base_gain", 1.0 if base_light_on else 0.0)
 
 func _add_mega_school(spec: Dictionary, box: Rect2, wl: float, sand_y: float) -> void:
@@ -650,6 +653,19 @@ func make_prop(item: Dictionary) -> Dictionary:
 	var is_rooted := asset.has("rooted_current")
 	for child: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		child.layers = light_layer | 1
+		var cname := child.name.to_lower()
+		if cname.contains("lod0"):
+			child.visibility_range_begin = 0.0
+			child.visibility_range_end = 26.0
+			child.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		elif cname.contains("lod1"):
+			child.visibility_range_begin = 26.0
+			child.visibility_range_end = 54.0
+			child.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		elif cname.contains("lod2"):
+			child.visibility_range_begin = 54.0
+			child.visibility_range_end = 200.0
+			child.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 		if is_rooted:
 			Current.apply(child, asset.rooted_current)
 			child.set_instance_shader_parameter("current_speed", water_speed)
@@ -790,26 +806,6 @@ static func _measure_vertical_extents(rig: Dictionary, length_m: float) -> Vecto
 	var dorsal_m := maxf(0.035, length_m * 0.16) if (not is_finite(max_y) or max_y <= 0.0) else clampf(max_y * 1.06, 0.03, length_m * 0.45)
 	return Vector2(ventral_m, dorsal_m)
 
-func _clamp_fish_in_water(pos: Vector3, entry: Dictionary) -> Vector3:
-	var wl := tank_waterline_cache
-	var fy := tank_sand_y_cache
-	if not tank_bed_cache.is_empty() and tank_box_cache.size.x > 0.05 and tank_box_cache.size.y > 0.05:
-		var uv := Vector2(
-			clampf((pos.x - tank_box_cache.position.x) / tank_box_cache.size.x, 0.0, 1.0),
-			clampf((pos.z - tank_box_cache.position.y) / tank_box_cache.size.y, 0.0, 1.0)
-		)
-		fy = Interior.floor_y(uv, tank_bed_cache, tank_height_cache)
-	var v_m := float(entry.get("ventral_m", float(entry.length) * 0.11))
-	var d_m := float(entry.get("dorsal_m", float(entry.length) * 0.16))
-	var wave_trough := tank_wave_amp_cache * 0.65
-	var max_y := wl - wave_trough - d_m - 0.045
-	var min_y := fy + v_m + 0.015
-	if min_y > max_y:
-		pos.y = lerpf(minf(fy, wl - wave_trough - 0.03), wl - wave_trough - 0.02, 0.48)
-	else:
-		pos.y = clampf(pos.y, min_y, max_y)
-	return pos
-
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
@@ -843,6 +839,7 @@ func _process(delta: float) -> void:
 			for sm in mega_school_mats:
 				if sm != null:
 					sm.set_shader_parameter("clock", water_clock)
+					sm.set_shader_parameter("tank_origin_y", global_position.y)
 		return
 
 	if patrol_solver != null and step_dt > 0.0:
@@ -858,19 +855,27 @@ func _process(delta: float) -> void:
 	if has_mega:
 		var hero_lens := PackedFloat32Array()
 		var hero_hws := PackedFloat32Array()
+		var hero_noses := PackedFloat32Array()
+		var hero_tails := PackedFloat32Array()
 		hero_lens.resize(positions.size())
 		hero_hws.resize(positions.size())
+		hero_noses.resize(positions.size())
+		hero_tails.resize(positions.size())
 		for entry in swimmers:
 			var hi := int(entry.get("patrol_index", -1))
 			if hi >= 0 and hi < positions.size():
-				hero_lens[hi] = float(entry.length)
-				hero_hws[hi] = float(entry.get("half_width_m", float(entry.length) * 0.14))
-		mega_solver.SetHeroObstacles(positions, forwards, hero_lens, hero_hws)
+				var l := float(entry.length)
+				hero_lens[hi] = l
+				hero_hws[hi] = float(entry.get("half_width_m", l * 0.14))
+				hero_noses[hi] = float(entry.get("nose_m", l * 0.10))
+				hero_tails[hi] = float(entry.get("tail_m", l * 0.88))
+		mega_solver.SetHeroObstaclesDetailed(positions, forwards, hero_lens, hero_hws, hero_noses, hero_tails)
 		if step_dt > 0.0:
 			mega_solver.Step(step_dt)
 		for sm in mega_school_mats:
 			if sm != null:
 				sm.set_shader_parameter("clock", water_clock)
+				sm.set_shader_parameter("tank_origin_y", global_position.y)
 
 	if is_instance_valid(water_particles) and step_dt > 0.0:
 		_fish_skim_ripples = water_particles.emit_fish_wake_bubbles(swimmers, positions, velocities, forwards, bank_rolls, gait_drives, tank_waterline_cache, step_dt)
@@ -879,26 +884,26 @@ func _process(delta: float) -> void:
 	for entry in swimmers:
 		if entry.has("optics"):
 			FishOptics.set_clock(entry.optics, water_clock)
-			FishOptics.set_tank_origin(entry.optics, global_position)
+			FishOptics.set_tank_origin(entry.optics, global_position, global_basis)
 		var idx := int(entry.get("patrol_index", -1))
 		if idx >= 0 and idx < positions.size():
-			var pos := _clamp_fish_in_water(positions[idx], entry)
+			var pos := positions[idx]
 			var vel := velocities[idx]
 			var fwd := forwards[idx]
 			var bank := bank_rolls[idx]
 			var drive := gait_drives[idx]
 			var rest_f := rest_factors[idx] if idx < rest_factors.size() else 0.0
-			# Flatten upward pitch whenever fish approaches the lowered water surface so dorsal/nose stay underwater
-			var top_limit := tank_waterline_cache - tank_wave_amp_cache * 0.65 - float(entry.get("dorsal_m", float(entry.length) * 0.14)) - 0.055
-			if pos.y >= top_limit and vel.y > 0.0:
-				vel.y = 0.0
-				fwd.y = minf(fwd.y, 0.0)
-				if fwd.length_squared() > 0.0001:
-					fwd = fwd.normalized()
 			var adapter = entry.get("adapter")
 			if adapter != null:
 				if step_dt > 0.0:
-					var obs_vel := vel if vel.length_squared() > 0.0001 else fwd * 0.002
+					# Couple visual stroke cadence to real displacement so a temporarily turning/cornered fish never flaps on a treadmill!
+					var prev_p: Vector3 = entry.get("last_path_pos", pos)
+					var real_spd := pos.distance_to(prev_p) / step_dt
+					entry["last_path_pos"] = pos
+					var rep_spd := vel.length()
+					var obs_dir := (vel / rep_spd) if rep_spd > 0.0001 else fwd
+					var eff_spd := minf(rep_spd, maxf(real_spd * 1.15, rep_spd * 0.25)) if rep_spd > 0.05 else rep_spd
+					var obs_vel := obs_dir * maxf(eff_spd, 0.002)
 					var true_cruise: float = cruise_speeds[idx] if idx < cruise_speeds.size() else float(entry.get("cruise_speed", 0.45))
 					adapter.observe(obs_vel, step_dt, bank, drive, true_cruise, rest_f)
 				adapter.step(step_dt, 0.85)
