@@ -89,6 +89,10 @@ func update_current_tank_bed(patch: Dictionary, _remember: bool = true) -> void:
     for k in patch:
         interior[k] = patch[k]
     row.data["interior"] = interior
+    if patch.has("substrate") or patch.has("depth_cm"):
+        var shell_mi := row.node.get_node_or_null("Shell") as MeshInstance3D if is_instance_valid(row.node) else null
+        if shell_mi != null:
+            shell_mi.mesh = preload("../tank_design/FinishedShell.gd").build(row.data)
     var contents: Node3D = row.node.get_node_or_null("Shell/Contents") if is_instance_valid(row.node) else null
     if contents != null and contents.has_method("sync"):
         contents.sync(row.data, interior)

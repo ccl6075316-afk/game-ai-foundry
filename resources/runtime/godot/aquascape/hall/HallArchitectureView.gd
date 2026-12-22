@@ -4,6 +4,15 @@ const Storeys=preload("HallStoreys.gd")
 const Architecture=preload("HallArchitecture.gd")
 var projection: RefCounted
 var materials: Array[Material]=[]
+var _ceiling_paint: StandardMaterial3D
+
+func _dark_ceiling_material() -> StandardMaterial3D:
+    if _ceiling_paint == null:
+        _ceiling_paint = StandardMaterial3D.new()
+        _ceiling_paint.albedo_color = Color(0.032, 0.044, 0.062)
+        _ceiling_paint.roughness = 0.92
+        _ceiling_paint.metallic = 0.04
+    return _ceiling_paint
 
 func rebuild(layout: Dictionary,source: RefCounted,floor_paint: Material) -> void:
     projection=source
@@ -28,7 +37,7 @@ func rebuild(layout: Dictionary,source: RefCounted,floor_paint: Material) -> voi
                 var holder := Node3D.new();holder.set_meta("level",int(key.x));holder.set_meta("ceiling",field=="ceilings");add_child(holder)
                 var ceiling: bool=field=="ceilings"
                 var y := Storeys.elevation(int(key.x))+(key.z+.08 if ceiling else .0025)
-                var paint: Material=source.wall_paint if ceiling else _finish_material(int(key.z))
+                var paint: Material=_dark_ceiling_material() if ceiling else _finish_material(int(key.z))
                 var size := Vector3(width,.16 if ceiling else .004,1)
                 var strip: MeshInstance3D = source._box(holder,Vector3(start+width*.5,y,key.y+.5),size,paint)
                 if not ceiling:

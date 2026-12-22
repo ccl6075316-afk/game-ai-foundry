@@ -88,7 +88,7 @@ void fragment() {
 	vec2 proj_xz = tank_pos.xz + (light_tilt.xz / max(light_tilt.y, 0.25)) * depth_below;
 	float c_soft = fish_soft_caustics(proj_xz + vec2(0.0, tank_pos.y * 0.22), clock);
 	float dorsal_wrap = smoothstep(-0.18, 0.72, dot(n_w, l_dir));
-	float depth_atten = exp(-depth_below * 0.045);
+	float depth_atten = fish_depth_attenuation(depth_below, waterline);
 
 	float c_active = (1.0 - eye_w) * clamp(caustic_strength * reflection_strength, 0.0, 1.2);
 	float dapple_mod = mix(1.0, mix(0.88, 1.18, clamp(c_soft, 0.0, 1.0)), dorsal_wrap * c_active);

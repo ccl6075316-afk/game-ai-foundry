@@ -104,9 +104,13 @@ void fragment() {
 	float depth_vignette = mix(1.0 - 0.38 * vig, 1.0, smoothstep(0.0, 0.55, rz));
 	float corner_soft = clamp(side_fade * depth_vignette, mix(0.92, 0.28, vig), 1.0);
 
-	float top_band = smoothstep(0.58, 0.88, h) * (1.0 - smoothstep(0.88, 0.94, h));
-	float shimmer = 0.5 + 0.5 * sin(tank_local.x * 1.15 + tank_local.z * 0.9 + clock * 0.48);
-	grad += upper_color * top_band * shimmer * 0.14 * side_fade;
+	float top_band = smoothstep(0.45, 0.90, h) * (1.0 - smoothstep(0.90, 0.98, h));
+	float cloud_a = 0.5 + 0.5 * sin(tank_local.x * 0.24 + cos(tank_local.y * 0.32 + clock * 0.14) * 1.2 + tank_local.z * 0.18);
+	float cloud_b = 0.5 + 0.5 * cos(tank_local.x * 0.42 - tank_local.y * 0.26 - clock * 0.11 + 1.4);
+	float uneven_bg = mix(0.58, 1.18, smoothstep(0.14, 0.88, cloud_a * 0.62 + cloud_b * 0.38));
+	grad *= mix(1.0, uneven_bg, smoothstep(7.0, 14.0, half_xz.x));
+	float shimmer = 0.5 + 0.5 * sin(tank_local.x * 0.85 + tank_local.z * 0.7 + clock * 0.42);
+	grad += upper_color * top_band * shimmer * 0.22 * side_fade;
 	// Subtle upward sand-bounce scatter glow right above the bright bed (anchors water depth without washing dark backplates)
 	float bed_bounce = exp(-max(h - 0.04, 0.0) / 0.13) * smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(0.18, 0.85, rx));
 	grad += mix(mid_color, upper_color, 0.45) * bed_bounce * 0.16;

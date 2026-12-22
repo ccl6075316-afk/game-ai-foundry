@@ -61,10 +61,10 @@ static func species_profile(species: String) -> Dictionary:
 	if SPECIES_OVERRIDES.has(species):
 		return SPECIES_OVERRIDES[species]
 	if species in SHARK_SPECIES:
-		return {"roughness": 0.88, "specular": 0.08, "metallic": 0.0, "sheen": 0.02, "fin_sss": 0.16}
+		return {"roughness": 0.74, "specular": 0.18, "metallic": 0.02, "sheen": 0.11, "fin_sss": 0.20}
 	if species in SILVERY_MARINE_SPECIES:
-		return {"roughness": 0.65, "specular": 0.19, "metallic": 0.04, "sheen": 0.22, "fin_sss": 0.30}
-	return {"roughness": 0.74, "specular": 0.14, "metallic": 0.02, "sheen": 0.12, "fin_sss": 0.26}
+		return {"roughness": 0.56, "specular": 0.28, "metallic": 0.08, "sheen": 0.30, "fin_sss": 0.34}
+	return {"roughness": 0.68, "specular": 0.18, "metallic": 0.03, "sheen": 0.16, "fin_sss": 0.28}
 
 static func get_tier(species: String) -> String:
 	return str(Translucency.get_species_config(species).get("tier", "T3_fleshy_opaque"))

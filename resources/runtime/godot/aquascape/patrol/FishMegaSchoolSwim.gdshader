@@ -120,8 +120,10 @@ void fragment() {
 	AO = ao * clamp(max(ambient_base_gain, light_gain * 0.65), 0.0, 1.0);
 	AO_LIGHT_AFFECT = 0.0;
 
-	// Neutral 360-degree underwater volumetric bounce + metallic flank flash (strictly 0 when tank lights are off!)
-	vec3 neutral_fill = mix(vec3(0.46, 0.50, 0.54), vec3(0.74, 0.78, 0.80), top_facing * 0.72) * (0.58 + 0.34 * (1.0 - depth_t)) * mix(0.88, 1.0, clamp(ambient_base_gain, 0.0, 1.0));
-	vec3 top_rim = mix(vec3(0.84), top_water_light, 0.32) * (0.22 + 0.26 * (1.0 - depth_t)) * (0.42 + 0.58 * top_facing);
-	EMISSION = (base_col * (neutral_fill + top_rim) + mix(vec3(0.95), caustic_color, 0.35) * (caust * 0.34 + flank_flash * 0.58)) * clamp(light_gain, 0.0, 1.8);
+	// Neutral 360-degree underwater volumetric bounce + uneven water-shaft sweep + metallic flank flash (strictly 0 when tank lights are off!)
+	float shaft_w = 0.5 + 0.5 * sin(v_world_pos.x * 0.32 + v_world_pos.z * 0.14 + clock * 0.14);
+	float shaft_mod = mix(0.68, 1.48, smoothstep(0.18, 0.92, shaft_w));
+	vec3 neutral_fill = mix(vec3(0.40, 0.46, 0.52), vec3(0.90, 0.95, 0.98), top_facing * 0.78) * (0.60 + 0.36 * (1.0 - depth_t)) * mix(0.88, 1.0, clamp(ambient_base_gain, 0.0, 1.0));
+	vec3 top_rim = mix(vec3(0.92), top_water_light, 0.28) * (0.28 + 0.32 * (1.0 - depth_t)) * (0.35 + 0.65 * top_facing) * shaft_mod;
+	EMISSION = (base_col * (neutral_fill + top_rim) + mix(vec3(0.98), caustic_color, 0.35) * (caust * 0.48 + flank_flash * 0.74) * shaft_mod) * clamp(light_gain, 0.0, 1.8);
 }

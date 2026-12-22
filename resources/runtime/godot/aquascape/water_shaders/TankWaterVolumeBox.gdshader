@@ -205,17 +205,35 @@ float skylight_envelope(vec2 xz_m, vec2 half_xz_m, vec4 light_focus) {
 	return clamp(edge_x * edge_z * 1.04, 0.80, 1.12);
 }
 
-// Pure-analytic ZERO-texture, ZERO-pow, band-limited silky volumetric god-ray curtains (wavelength >= 7.3m -> zero dots at 8 steps, 10x faster!)
+// Smooth 3D heterogeneous water medium density (drifting underwater turbidity, micro-bubble clouds & clarity pockets;
+// band-limited to wavelength >= 7m -> zero step-dot aliasing at 8 raymarch steps, eliminates flat "uniform Jell-O" CG feel!)
+float water_medium_cloud(vec3 p_m, float t) {
+	vec3 q = p_m * 0.18 + vec3(t * 0.032, -t * 0.016, t * 0.022);
+	float c1 = sin(q.x * 1.35 + cos(q.z * 1.15 + q.y * 0.85));
+	float c2 = cos(q.z * 1.65 - sin(q.x * 1.05 - q.y * 1.25) + t * 0.05);
+	float c3 = sin((q.x - q.z) * 0.92 + q.y * 1.55 - t * 0.04);
+	float raw = 0.5 + 0.5 * (c1 * 0.48 + c2 * 0.32 + c3 * 0.20);
+	return mix(0.46, 1.30, smoothstep(0.14, 0.88, raw));
+}
+
+// Asymmetric, non-repetitive heterogeneous underwater light-curtain & skylight-bank field (replaces uniform parallel stripes!)
 float silky_shaft_curtain(vec2 p, float t) {
-	float warp = sin(p.y * 0.18 + t * 0.18) * 0.85;
-	float r1 = 0.5 + 0.5 * sin(p.x * 0.52 + p.y * 0.14 + warp + t * 0.12);
-	float r2 = 0.5 + 0.5 * sin(p.x * 0.86 - p.y * 0.18 - warp * 0.50 - t * 0.15 + 2.1);
-	float z_mod = 0.5 + 0.5 * sin(p.y * 0.38 + p.x * 0.15 - t * 0.11 + 0.7);
-	float s1 = smoothstep(0.30, 0.96, r1);
-	float s2 = smoothstep(0.36, 0.97, r2);
-	float sheet_hero = (s1 * s1) * mix(0.45, 1.0, z_mod);
-	float sheet_mid = (s2 * s2 * s2) * mix(0.40, 1.0, 1.0 - z_mod * 0.5);
-	return clamp(sheet_hero * 0.95 + sheet_mid * 0.62, 0.0, 1.50) * 1.65;
+	// Broad asymmetric overhead skylight-bank pools separated by deep cobalt shadow valleys
+	float bank_warp = sin(p.y * 0.14 + t * 0.10) * 1.4;
+	float bank_a = 0.5 + 0.5 * sin(p.x * 0.21 + p.y * 0.09 + bank_warp + 0.6);
+	float bank_b = 0.5 + 0.5 * sin(p.x * 0.37 - p.y * 0.16 - t * 0.08 + 2.3);
+	float macro_pool = mix(0.32, 1.35, smoothstep(0.18, 0.90, bank_a * 0.62 + bank_b * 0.38));
+
+	// Organic meandering refracted light curtains within the bright pools
+	float warp = sin(p.y * 0.20 + p.x * 0.08 + t * 0.18) * 1.15;
+	float r1 = 0.5 + 0.5 * sin(p.x * 0.44 + p.y * 0.16 + warp + t * 0.13);
+	float r2 = 0.5 + 0.5 * sin(p.x * 0.78 - p.y * 0.22 - warp * 0.55 - t * 0.17 + 2.1);
+	float z_mod = 0.5 + 0.5 * sin(p.y * 0.34 + p.x * 0.13 - t * 0.11 + 0.9);
+	float s1 = smoothstep(0.24, 0.96, r1);
+	float s2 = smoothstep(0.32, 0.97, r2);
+	float sheet_hero = (s1 * s1) * mix(0.38, 1.0, z_mod);
+	float sheet_mid = (s2 * s2 * s2) * mix(0.35, 1.0, 1.0 - z_mod * 0.5);
+	return clamp((sheet_hero * 0.92 + sheet_mid * 0.64) * macro_pool, 0.0, 1.85) * 1.65;
 }
 
 void fragment() {
@@ -418,7 +436,7 @@ void fragment() {
 	if (wet_len >= 0.0005) {
 		float seg_span = max(segment.y - segment.x, 0.0001);
 		float wet_ratio = clamp(wet_len / seg_span, 0.0, 1.0);
-		float eff_wet = (wet_len * 1.32) / (1.0 + wet_len * 0.042);
+		float eff_wet = opt_effective_wet_len(wet_len);
 		float wet_compress = eff_wet / max(wet_len, 0.0001);
 		vec3 step_ext = extinction_rgb * sigma_t * absorption_strength + vec3(sigma_s * 0.85);
 		bool has_shafts = (shaft_strength > 0.001 && shaft_view_mask > 0.004 && (custom_light_count > 0 || surface_glow > 0.001));
@@ -478,30 +496,42 @@ void fragment() {
 				vec3 beam_lit = (u_seg < 0.5) ? mix(lit0, lit1, u_seg * 2.0) : mix(lit1, lit2, (u_seg - 0.5) * 2.0);
 
 				vec3 local_scatter = vec3(0.0);
+				float cloud_d = water_medium_cloud(s_pos_m, tank_clock);
+				vec2 surf_xz = s_pos_m.xz + tilt_proj * s_depth;
+				float light_bank = 0.5 + 0.5 * sin(surf_xz.x * 0.21 + surf_xz.y * 0.09 + sin(surf_xz.y * 0.14 + tank_clock * 0.10) * 1.4 + 0.6);
+				float uneven_irrad = mix(0.48, 1.28, smoothstep(0.16, 0.88, light_bank));
+				float cloud_norm = clamp((cloud_d - 0.46) / 0.84, 0.0, 1.0);
 				if (has_fog) {
-					float h = clamp(s_pos_m.y / max(half_m.y, 0.1), 0.0, 1.0);
-					float down_light = mix(down_floor, 1.0, exp(-s_depth * vertical_decay));
-					vec3 water_col = mix(max(deep_scatter, shallow_scatter * mix(0.42, 0.16, vd_contrast)), shallow_scatter, sqrt(h));
-					local_scatter += (water_col * down_light * lum_gain) * fog_strength * sigma_t * 1.05;
+					float h = clamp(s_pos_m.y / min(max(half_m.y, 0.1), 11.0), 0.0, 1.0);
+					float tall_k = max(1.0, half_m.y / 11.0);
+					float down_light = mix(down_floor, 1.0, exp(-s_depth * (vertical_decay / tall_k)));
+					// Dense pockets scatter saturated luminous azure wisps; clear valleys deepen into rich royal-cobalt!
+					vec3 clear_pocket_col = mix(max(deep_scatter, shallow_scatter * mix(0.32, 0.12, vd_contrast)), shallow_scatter, sqrt(h));
+					vec3 cloud_wisp_col = mix(shallow_scatter * 1.15, shaft_color * 0.72, 0.16 * h);
+					vec3 water_col = mix(clear_pocket_col, cloud_wisp_col, cloud_norm * 0.38 * uneven_irrad);
+					local_scatter += (water_col * down_light * uneven_irrad * cloud_d * lum_gain) * fog_strength * sigma_t * 0.96;
 				}
 				if (custom_light_count > 0) {
 					float beam_clear = smoothstep(0.15, 1.20, t_s - segment.x);
-					float beam_turb = max(fog_strength, 0.14) * sigma_t;
-					local_scatter += beam_lit * mix(shallow_scatter, shaft_color, 0.24) * beam_turb * 0.28 * beam_clear;
+					float beam_turb = max(fog_strength, 0.12) * sigma_t * mix(0.62, 1.24, cloud_norm);
+					// Soft-compress high-energy white lamps & tint strictly through water scatter so clear water NEVER turns milky white!
+					vec3 beam_soft = beam_lit / (vec3(1.0) + beam_lit * 0.88);
+					local_scatter += beam_soft * mix(deep_scatter * 0.62, shallow_scatter * 1.02, 0.74) * beam_turb * 0.17 * beam_clear;
 				}
 				if (has_shafts) {
-					vec2 surf_xz = s_pos_m.xz + tilt_proj * s_depth;
 					float inside_top = smoothstep(half_m.x + 0.35, half_m.x - pad_x, abs(surf_xz.x))
 									 * smoothstep(half_m.z + 0.25, half_m.z - pad_z, abs(surf_xz.y));
-					float ray_val = silky_shaft_curtain(surf_xz, tank_clock) * env_mid * inside_top;
+					float ray_val = silky_shaft_curtain(surf_xz, tank_clock) * env_mid * inside_top * mix(0.68, 1.26, cloud_norm);
+					vec3 beam_shaft = beam_lit / (vec3(1.0) + beam_lit * 0.85);
 					vec3 shaft_col_step = (custom_light_count > 0)
-						? (shaft_base_tint * ((beam_lit / (vec3(1.0) + beam_lit * 0.28)) * 1.95))
-						: (shaft_base_tint * clamp(surface_glow, 0.0, 1.8));
+						? (mix(shallow_scatter * 1.22, shaft_base_tint, 0.50) * (beam_shaft * 1.28))
+						: (mix(shallow_scatter * 1.15, shaft_base_tint, 0.58) * clamp(surface_glow, 0.0, 1.6));
 					float surface_entry_fade = smoothstep(entry_lo, entry_hi, s_depth);
-					float ray_depth_fade = exp(-s_depth * shaft_decay * 0.50) * surface_entry_fade * smoothstep(0.0, 0.22, s_pos_m.y);
+					float tall_s = max(1.0, half_m.y / 11.0);
+					float ray_depth_fade = exp(-s_depth * (shaft_decay / tall_s) * 0.52) * surface_entry_fade * smoothstep(0.0, 0.22, s_pos_m.y);
 					float glass_clearance = smoothstep(0.06, 0.55, t_s - segment.x);
-					float far_shaft_soft = mix(1.0, 0.52, smoothstep(18.0, 48.0, segment.x));
-					local_scatter += shaft_col_step * (ray_val * ray_depth_fade * glass_clearance * mie_phase * shaft_view_mask * shaft_strength * 0.84 * far_shaft_soft);
+					float far_shaft_soft = mix(1.0, 0.54, smoothstep(18.0, 48.0, segment.x));
+					local_scatter += shaft_col_step * (ray_val * ray_depth_fade * glass_clearance * mie_phase * shaft_view_mask * shaft_strength * 0.72 * far_shaft_soft);
 				}
 
 				total_scatter += run_trans * (local_scatter * s_integ);
@@ -509,16 +539,20 @@ void fragment() {
 			}
 		}
 
-		// Physical Multiple In-Scattering Equilibrium + Upper-Water Skylight Canopy (softened cleanly in high-angle overview views!)
+		// Physical Multiple In-Scattering Equilibrium modulated by 3D heterogeneous water clouds & skylight pools!
 		vec3 entry_m_eq = vec3((p.x + d.x * segment.x) * scale_x, (p.y + d.y * segment.x) * scale_y, (p.z + d.z * segment.x) * scale_z);
 		vec3 exit_m_eq = vec3((p.x + d.x * segment.y) * scale_x, (p.y + d.y * segment.y) * scale_y, (p.z + d.z * segment.y) * scale_z);
-		float mid_y_m = 0.5 * (entry_m_eq.y + exit_m_eq.y);
+		vec3 mid_m_eq = 0.5 * (entry_m_eq + exit_m_eq);
+		float mid_y_m = mid_m_eq.y;
+		float eq_cloud = water_medium_cloud(mid_m_eq, tank_clock);
+		float eq_pool = 0.5 + 0.5 * sin(mid_m_eq.x * 0.21 + mid_m_eq.z * 0.09 + sin(mid_m_eq.z * 0.14 + tank_clock * 0.10) * 1.4 + 0.6);
+		float eq_hetero = mix(0.50, 1.16, clamp((eq_cloud - 0.46) / 0.84, 0.0, 1.0) * 0.58 + eq_pool * 0.42);
 		float overview_clarity = (1.0 - 0.52 * top_down) * mix(1.0, 0.65, smoothstep(22.0, 56.0, segment.x));
 		total_scatter += opt_water_inscatter(
 			wet_len, mid_y_m, dynamic_top_m, half_m.y, total_trans,
 			shallow_scatter, deep_scatter, shaft_color,
 			vertical_decay, absorption_strength, surface_glow
-		) * overview_clarity;
+		) * overview_clarity * mix(1.0, eq_hetero, smoothstep(2.5, 10.0, wet_len));
 	}
 
 	// 4) Single-pass exact physical output!
@@ -535,11 +569,22 @@ void fragment() {
 		ALPHA = 1.0;
 	} else {
 		float t_avg = clamp(dot(total_trans, vec3(0.28, 0.46, 0.26)), 0.0, 1.0);
-		float a_ext = clamp(1.0 - t_avg, 0.0, 0.92);
+		float a_ext = clamp(1.0 - t_avg, 0.0, 0.99);
 		float a_lum = clamp(dot(added_lin, vec3(0.30, 0.55, 0.15)) * 1.4, 0.0, 0.85);
 		float out_a = max(a_ext, a_lum);
-		if (out_a < 0.002) discard;
-		ALBEDO = max(added_lin / max(out_a, 0.02), vec3(0.0));
-		ALPHA = clamp(out_a, 0.0, 0.94);
+		// Deep pelagic underwater TIR (Snell's Law, elevation < 42 deg looking up through >10m of absorbing water):
+		// seamlessly seals the open water top with luminous upper-ocean water (zero dark lid, zero exterior ceiling leak,
+		// and cleanly disabled when absorption_strength == 0 air-clear water!)
+		float tir_seal = smoothstep(10.0, 20.0, wet_len) * smoothstep(0.005, 0.06, d_m_dir.y) * (1.0 - smoothstep(0.56, 0.78, d_m_dir.y)) * smoothstep(0.0, 0.14, absorption_strength);
+		float final_a = mix(clamp(out_a, 0.0, 0.94), 1.0, tir_seal);
+		if (final_a < 0.002) discard;
+		vec3 raw_col = max(added_lin / max(out_a, 0.02), vec3(0.0));
+		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+			vec3 tir_zenith = max(added_lin + shallow_scatter * clamp(surface_glow, 0.0, 2.0) * 0.56 * total_trans, vec3(0.0));
+		#else
+			vec3 tir_zenith = max(added_lin + shallow_scatter * clamp(surface_glow, 0.0, 2.0) * 0.84 * total_trans, vec3(0.0));
+		#endif
+		ALBEDO = mix(raw_col, tir_zenith, tir_seal);
+		ALPHA = final_a;
 	}
 }

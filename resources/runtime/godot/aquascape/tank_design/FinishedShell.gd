@@ -3,9 +3,14 @@ extends RefCounted
 const Design = preload("ShellDesign.gd")
 const BEDS = {
 	"fine_sand": ["细沙", preload("res://assets/aquascape-sand-v1/fine-sand.png")],
+	"quartz_white": ["白石英", preload("res://assets/aquascape-substrates-v2/quartz_white.png")],
+	"coral_coarse_sand": ["粗颗粒珊瑚砂", preload("res://assets/aquascape-substrates-v2/coral_coarse_sand.png")],
+	"crushed_shell_sand": ["碎贝壳海沙", preload("res://assets/aquascape-substrates-v2/crushed_shell_sand.png")],
+	"reef_rock_bed": ["深海礁岩碎底", preload("res://assets/aquascape-substrates-v2/reef_rock_bed.png")],
+	"white_sand_reef_mix": ["白沙混碎礁", preload("res://assets/aquascape-substrates-v2/white_sand_reef_mix.png")],
+	"white_sand_shell_mix": ["白沙混碎贝", preload("res://assets/aquascape-substrates-v2/white_sand_shell_mix.png")],
 	"river_gravel": ["河砾", preload("res://assets/aquascape-substrates-v2/river_gravel.png")],
 	"aquasoil_dark": ["深色底泥", preload("res://assets/aquascape-substrates-v2/aquasoil_dark.png")],
-	"quartz_white": ["白石英", preload("res://assets/aquascape-substrates-v2/quartz_white.png")],
 	"bare": ["裸缸底（无沙）", null]
 }
 const Interior = preload("ShellInterior.gd")

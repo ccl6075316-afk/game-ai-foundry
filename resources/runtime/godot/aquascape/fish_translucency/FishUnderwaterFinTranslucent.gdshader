@@ -123,7 +123,7 @@ void fragment() {
 
 	float c_soft = fast_fin_shimmer(tank_pos.xz, clock);
 	float dorsal_wrap = smoothstep(-0.18, 0.72, dot(n_w, l_dir));
-	float depth_atten = exp(-depth_below * 0.045);
+	float depth_atten = fish_depth_attenuation(depth_below, waterline);
 
 	// Automatic Fin-Ray vs Membrane vs Pigment separation (evaluate perceptual luma/sat in sRGB under Forward+!)
 	#if CURRENT_RENDERER != RENDERER_COMPATIBILITY

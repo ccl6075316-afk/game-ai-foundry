@@ -44,29 +44,60 @@ void fragment() {
 	float wet = clamp(sub_mask * wetness, 0.0, 1.0);
 	float turb = clamp(water_turbidity, 0.0, 1.0) * sub_mask;
 
-	// High-turbidity muddy water softens sharp sand-grain micro-contrast via mip bias (zero blur in clear water!)
-	vec3 dry_col = use_texture ? texture(albedo_tex, UV, turb * 2.8).rgb : base_color;
-	if (turb > 0.01) {
-		vec3 avg_sand = use_texture ? textureLod(albedo_tex, UV, 6.0).rgb : base_color;
-		dry_col = mix(dry_col, avg_sand, turb * 0.55);
-	}
-
 	// Vertical sand cross-section pressed flush against the glass walls.
 	float side_wall = 1.0 - smoothstep(0.18, 0.58, abs(world_normal.y));
 
-	// Organic multi-scale natural sandbed variation (±6% broad 0.65m drift + ±3.5% medium 16cm ripple + subtle mineral warmth)
-	// eliminates uniform flat-sheet CG feel on bright white/fine sandbeds.
-	if (side_wall < 0.95) {
-		float n_broad = sand_vnoise(local_pos.xz * 1.55 + vec2(3.1, 1.7));
-		float n_med = sand_vnoise(local_pos.xz * 6.20 - vec2(2.4, 4.9));
-		float n_warm = sand_vnoise(local_pos.xz * 2.45 + vec2(9.2, 6.1));
-		float lum_var = 0.94 + 0.12 * n_broad + 0.07 * (n_med - 0.5);
-		vec3 mineral_tint = mix(vec3(0.97, 0.99, 1.02), vec3(1.04, 1.00, 0.92), n_warm);
-		dry_col *= mix(mineral_tint * lum_var, vec3(1.0), side_wall);
+	// High-turbidity muddy water softens sharp sand-grain micro-contrast via mip bias (zero blur in clear water!).
+	// On top faces, blend two rotated multi-scale UV layers via world noise to eliminate repeating tile grids on 48m mega-tanks!
+	vec3 dry_col = base_color;
+	if (use_texture) {
+		vec3 tex_a = texture(albedo_tex, UV, turb * 2.8).rgb;
+		if (side_wall < 0.95) {
+			mat2 rot_uv = mat2(vec2(0.80, -0.60), vec2(0.60, 0.80));
+			vec2 uv_b = (rot_uv * (UV * 0.67)) + vec2(0.37, 0.61);
+			vec3 tex_b = texture(albedo_tex, uv_b, turb * 2.8).rgb;
+			float blend_w = smoothstep(0.24, 0.76, sand_vnoise(local_pos.xz * 0.42 + vec2(5.7, 2.3)));
+			dry_col = mix(tex_a, tex_b, blend_w * (1.0 - side_wall));
+		} else {
+			dry_col = tex_a;
+		}
+		if (turb > 0.01) {
+			vec3 avg_sand = textureLod(albedo_tex, UV, 6.0).rgb;
+			dry_col = mix(dry_col, avg_sand, turb * 0.55);
+		}
 	}
 
-	// Pure physical index-matching darkening (n_air=1.0 -> n_water=1.333) + turbidity pore infusion (no hardcoded color heuristics!)
+	// Organic multi-scale natural seabed variation (±10% broad drift + ±4% medium ripple + subtle mineral warmth)
+	// plus subtle screen-space micro-grain relief so coarse gravel, shells & reef rock crevices feel tactile.
+	if (side_wall < 0.95) {
+		float n_broad = sand_vnoise(local_pos.xz * 0.55 + vec2(3.1, 1.7));
+		float n_med = sand_vnoise(local_pos.xz * 2.85 - vec2(2.4, 4.9));
+		float n_warm = sand_vnoise(local_pos.xz * 1.45 + vec2(9.2, 6.1));
+		float lum_var = 0.90 + 0.18 * n_broad + 0.08 * (n_med - 0.5);
+		vec3 mineral_tint = mix(vec3(0.95, 0.98, 1.03), vec3(1.04, 1.00, 0.93), n_warm);
+		dry_col *= mix(mineral_tint * lum_var, vec3(1.0), side_wall);
+		if (use_texture && turb < 0.65) {
+			float grain_h = dot(dry_col, vec3(0.30, 0.55, 0.15));
+			vec3 dpdx = dFdx(VERTEX);
+			vec3 dpdy = dFdy(VERTEX);
+			vec3 tx_raw = dpdx - NORMAL * dot(dpdx, NORMAL);
+			vec3 ty_raw = dpdy - NORMAL * dot(dpdy, NORMAL);
+			float lx = length(tx_raw);
+			float ly = length(ty_raw);
+			if (lx > 1e-6 && ly > 1e-6) {
+				vec3 t_x = tx_raw / lx;
+				vec3 t_y = ty_raw / ly;
+				vec3 bump = t_x * clamp(-dFdx(grain_h) * 2.2, -0.45, 0.45) + t_y * clamp(-dFdy(grain_h) * 2.2, -0.45, 0.45);
+				NORMAL = normalize(NORMAL + bump * 0.24 * (1.0 - side_wall) * (1.0 - turb));
+			}
+		}
+	}
+
+	// Pure physical index-matching darkening (n_air=1.0 -> n_water=1.333) + turbidity pore infusion + deep-column downward irradiance attenuation
 	vec3 wet_col = pow(max(dry_col, vec3(0.001)), vec3(mix(1.0, 1.30, wet))) * mix(1.0, 0.78, wet);
+	float depth_below_wl = max(0.0, waterline_y - local_pos.y);
+	float deep_floor_atten = exp(-max(depth_below_wl - 5.5, 0.0) * 0.072);
+	wet_col *= mix(1.0, deep_floor_atten, sub_mask);
 	float dye_amt = clamp(turb * 0.58 + side_wall * 0.08, 0.0, 0.68);
 	wet_col *= mix(vec3(1.0), clamp(wet_tint * 1.25 + vec3(0.12), vec3(0.18), vec3(1.0)), dye_amt * wet);
 

@@ -14,6 +14,11 @@ float opt_wave_height(vec2 xz_m, float t, float amp_m, float ripple_amt) {
 	return dy;
 }
 
+// Shared progressive camera-ray distance curve: crystal-clear at 0..1.5m, unchanged 0..16m, true exponential deep-ocean fade 16..48m.
+float opt_effective_wet_len(float wet_len) {
+	return (wet_len * 1.32) / (1.0 + wet_len * 0.042) + max(wet_len - 16.0, 0.0) * 0.65;
+}
+
 // Camera-distance-first physical Beer-Lambert transmittance:
 // - `wet_len` (exact camera-to-object underwater path) drives spectral absorption so near-glass fish (0..1.5m)
 //   preserve ~95-100% of their true natural colors even in deep 10m tanks!
@@ -31,8 +36,7 @@ vec3 opt_water_transmittance(
 	vec3 ext = extinction_rgb * inv_vis * max(absorption_strength, 0.0);
 	vec3 ext_total = ext + vec3(sigma_s * 0.85);
 
-	// Progressive camera-ray distance curve: crystal-clear at 0..0.8m, rich deep ocean absorption over 3..28m
-	float eff_wet = (wet_len * 1.32) / (1.0 + wet_len * 0.042);
+	float eff_wet = opt_effective_wet_len(wet_len);
 	vec3 view_trans = exp(-ext_total * eff_wet);
 
 	// Gentle downward overhead attenuation (luminance-biased so deep near-glass fish stay color-true!)
@@ -63,14 +67,15 @@ vec3 opt_water_inscatter(
 	if (absorption_strength <= 0.001 || surface_glow <= 0.001 || wet_len <= 0.001) {
 		return vec3(0.0);
 	}
-	float mid_h = clamp(mid_y_m / max(half_y_m, 0.1), 0.0, 1.0);
+	float tall_scale = max(1.0, half_y_m / 11.0);
+	float mid_h = clamp(mid_y_m / min(max(half_y_m, 0.1), 11.0), 0.0, 1.0);
 	float depth_mid = max(0.0, dynamic_top_m - mid_y_m);
 	// Distance gate starts at 1.4m so near-glass fish (0..1.4m) have ZERO hazy blue veil over them!
 	float dist_gate = smoothstep(1.4, 9.5, wet_len);
-	float down_irrad = mix(0.46, 1.0, exp(-depth_mid * max(vertical_decay, 0.05) * 0.45));
+	float down_irrad = mix(0.46, 1.0, exp(-depth_mid * max(vertical_decay, 0.05) * (0.45 / tall_scale)));
 	vec3 eq_col = mix(max(deep_scatter, shallow_scatter * 0.30), shallow_scatter * 1.52, pow(mid_h, 0.48));
-	// Upper sunlit skylight canopy (concentrated in top 0..4.5m so deep coral sandbeds never clip!)
-	float canopy_depth = exp(-depth_mid * 0.34) * smoothstep(0.02, 0.28, mid_h);
+	// Upper sunlit skylight canopy (normalizes gracefully above 11m so 18m+ ocean tanks glow brightly!)
+	float canopy_depth = exp(-depth_mid * (0.34 / tall_scale)) * smoothstep(0.02, 0.28, mid_h);
 	float canopy_dist = smoothstep(1.8, 7.5, wet_len);
 	vec3 top_sun_boost = mix(shallow_scatter * 1.65, shaft_color * 1.25, 0.48) * canopy_depth * canopy_dist * 1.12;
 	vec3 light_mod = mix(vec3(1.0), clamp(shaft_color * 1.15, vec3(0.25), vec3(1.35)), 0.34);

@@ -347,7 +347,7 @@ void fragment() {
             float hit_conf = 0.0;
             float in_screen_occl = 0.0;
             vec3 ssr_col = vec3(0.0);
-            vec3 occl_fill_col = mix(deep_tint * 0.92, shallow_tint * 1.05, 0.62);
+            vec3 occl_fill_col = mix(deep_tint * 0.72, shallow_tint * 1.16, 0.74);
 
             bool is_perspective = abs(PROJECTION_MATRIX[2].w) > 0.5;
             if (is_perspective && tir_w > 0.02 && horizon_fade > 0.01) {
@@ -583,22 +583,25 @@ void fragment() {
             float bright = clamp(surface_brightness, 0.0, 2.2) * under_hdr_scale;
             float spec_total = soft_sheen + crisp_glint;
 
-            // Blend true underwater mirror reflection (where SSR hits in TIR zone) with clean airy water sheen fallback
+            // Blend true underwater mirror reflection (where SSR hits in TIR zone) with clean airy water sheen fallback.
+            // Beyond 11..23m of intervening ocean water (mega-tanks like Tank 19), physically dissolve the foreground
+            // water-surface pass into TankWaterVolumeBox's seamless TIR ocean canopy (zero dark lid, zero rounded corner seam!).
+            float sb = clamp(surface_brightness, 0.0, 2.2);
+            float far_dissolve = 1.0 - smoothstep(11.0, 23.0, cam_dist);
             float mirror_mix = clamp(hit_conf * tir_w, 0.0, 1.0);
             float occl_mix = clamp(in_screen_occl * tir_w * (1.0 - mirror_mix), 0.0, 1.0);
             vec3 sheen_col = (fallback_tint + silver * spec_total) * bright;
             vec3 mirror_col = ssr_col * mix(0.86, 0.98, tir_w) + silver * spec_total * bright * 0.45;
-            vec3 occl_col = occl_fill_col * bright + silver * spec_total * bright * 0.35;
+            vec3 canopy_col = mix(shallow_tint * 1.18, mix(shallow_tint, highlight_tint, 0.22) * 1.38, 0.45) * sb * (under_hdr_scale * 1.95);
+            vec3 occl_col = mix(occl_fill_col * bright * 1.30, canopy_col, 0.65) + silver * spec_total * bright * 0.28;
             vec3 col = mix(sheen_col, occl_col, occl_mix);
             col = mix(col, mirror_col, mirror_mix);
             col = mix(col, vec3(0.94, 0.98, 1.0) * bright, foam * 0.40);
 
             ALBEDO = col;
-            // Where real TIR mirror reflects the underwater tank: crisp high-reflectivity liquid mirror (~84-90%).
-            // Where transitioning steeply overhead (exited screen / high elev): stays airy & transparent (~7-24%), never a blue tarp!
             float fallback_a = mix(0.06, 0.22, grazing) + ripple_facet * mix(0.05, 0.09, grazing);
-            float mirror_a = mix(fallback_a, 0.92, max(mirror_mix, occl_mix * 0.94));
-            ALPHA = clamp((mirror_a + spec_total * 0.24 + foam * 0.34) * mix(0.45, 1.0, horizon_fade), 0.05, 0.95);
+            float mirror_a = mix(fallback_a, 0.94, max(mirror_mix, occl_mix * 0.94));
+            ALPHA = clamp((mirror_a + spec_total * 0.24 + foam * 0.34) * mix(0.45, 1.0, horizon_fade) * far_dissolve, 0.0, 0.96);
         }
     } else {
         // === OPTICAL AQUARIUM GLASS WALL: Waterline Step + 360-deg Capillary Meniscus + Grazing TIR + Thick Edge ===
@@ -680,12 +683,37 @@ void fragment() {
         base_col += vec3(0.92, 0.97, 1.0) * outer_spec;
         base_alpha += outer_spec * 0.18;
 
+        // Ultra-subtle thick-acrylic vertical bonding seams on giant public aquarium windows (width > 14m, glass_style == 2 "厚亚克力"):
+        // gives authentic Okinawa Churaumi / Zhuhai Chimelong 60cm-thick acrylic scale without obstructing view!
+        if (water_enabled && FRONT_FACING && glass_style > 1.5 && glass_style < 2.5) {
+            float tank_w = tank_bounds.z - tank_bounds.x;
+            if (tank_w > 14.0 && abs(n_world.z) > 0.72) {
+                float seam_pitch = 3.8;
+                float u_seam = fract((local_position.x + seam_pitch * 0.5) / seam_pitch) * seam_pitch - seam_pitch * 0.5;
+                float dist_s = abs(u_seam);
+                float end_guard = smoothstep(0.8, 2.2, min(abs(local_position.x - tank_bounds.x), abs(local_position.x - tank_bounds.z)));
+                float seam_core = exp(-pow(dist_s / 0.011, 2.0));
+                float seam_glint = exp(-pow((u_seam - 0.014) / 0.010, 2.0));
+                float seam_cam_fade = smoothstep(42.0, 14.0, length(CAMERA_POSITION_WORLD - world_position));
+                float seam_w = wet_mask * end_guard * seam_cam_fade * smoothstep(0.0, 0.08, surface_brightness);
+                if (seam_w > 0.01) {
+                    float seam_sb = clamp(surface_brightness, 0.0, 1.5);
+                    vec3 seam_dark = mix(deep_tint * 0.65, edge_tint_col * 0.85, 0.55) * seam_sb;
+                    vec3 seam_bright = mix(shallow_tint * 1.15, highlight_tint, 0.58) * seam_sb;
+                    float s_a = (seam_core * 0.16 + seam_glint * 0.12) * seam_w;
+                    vec3 s_col = mix(seam_dark, seam_bright, clamp(seam_glint / max(seam_core + seam_glint, 0.001), 0.0, 1.0));
+                    base_col = mix(base_col, s_col, clamp(s_a * 2.2, 0.0, 0.72));
+                    base_alpha = max(base_alpha, s_a);
+                }
+            }
+        }
+
         // Ultra-subtle lower-edge glass condensation micro-mist & hairline specular (keeps center glass 100% crystal clear, fades smoothly at distance)
         if (water_enabled && style_vis > 0.4) {
             float glass_cam_dist = length(CAMERA_POSITION_WORLD - world_position);
             float mist_dist_fade = smoothstep(16.0, 5.0, glass_cam_dist);
             if (mist_dist_fade > 0.01) {
-                float low_mist_band = smoothstep(0.36, 0.0, h_frac) * wet_mask * face_vis * mist_dist_fade;
+                float low_mist_band = smoothstep(0.55, 0.0, local_position.y - bed_y) * wet_mask * face_vis * mist_dist_fade;
                 float m_n = fract(sin(dot(floor(world_position.xy * 18.0 + world_position.z * 7.0), vec2(127.1, 311.7))) * 43758.5453);
                 float m_smooth = 0.5 + 0.5 * sin(world_position.x * 3.7 + world_position.y * 5.1) * cos(world_position.z * 4.3 - world_position.y * 2.9);
                 float micro_mist = low_mist_band * m_smooth * (0.012 + 0.006 * m_n) * clamp(edge_amt, 0.2, 1.0);

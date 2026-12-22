@@ -91,6 +91,8 @@ var _inspect_lights_btn: Button
 var observe_light_panel: PanelContainer
 var observe_light_editor: VBoxContainer
 var observe_water_editor: PanelContainer
+var _observe_substrate_box: VBoxContainer
+var _observe_substrate_btns: Dictionary = {}
 var _observe_sub_mode := "lights"
 var _observe_light_tank_id := ""
 var dirty_badge: PanelContainer
@@ -803,6 +805,43 @@ func _build_observe_light_panel(host: Control) -> void:
     observe_light_editor.setup(host.tank_session.light_proxy, null)
     content_box.add_child(observe_light_editor)
 
+    var finished_cls := preload("../tank_design/FinishedShell.gd")
+    _observe_substrate_box = VBoxContainer.new()
+    _observe_substrate_box.visible = false
+    _observe_substrate_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _observe_substrate_box.add_theme_constant_override("separation", 5)
+    var sub_lbl := label(_observe_substrate_box, "底床沙种（实时切换 · 含白沙与新海洋沙种）", 12)
+    sub_lbl.add_theme_color_override("font_color", Style.INK)
+    var sub_grid := GridContainer.new()
+    sub_grid.columns = 2
+    sub_grid.add_theme_constant_override("h_separation", 5)
+    sub_grid.add_theme_constant_override("v_separation", 5)
+    sub_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _observe_substrate_box.add_child(sub_grid)
+    _observe_substrate_btns.clear()
+    for sid in finished_cls.BEDS:
+        var sb := Button.new()
+        sb.text = str(finished_cls.BEDS[sid][0])
+        sb.toggle_mode = true
+        sb.focus_mode = Control.FOCUS_NONE
+        sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        sb.add_theme_font_size_override("font_size", 11)
+        var bed_id: String = str(sid)
+        sb.pressed.connect(func():
+            var row: Dictionary = host.tank_session.current_tank_row()
+            if row.is_empty(): return
+            var cur_bed: Dictionary = row.data.get("interior", {})
+            var patch: Dictionary = {"substrate": bed_id}
+            if bed_id == "bare":
+                patch["depth_cm"] = 0
+                patch["heights"] = []
+            elif int(cur_bed.get("depth_cm", 0)) <= 0:
+                patch["depth_cm"] = 12
+            host.tank_session.update_current_tank_bed(patch, true))
+        sub_grid.add_child(sb)
+        _observe_substrate_btns[bed_id] = sb
+    content_box.add_child(_observe_substrate_box)
+
     var water_profile_cls := preload("../TankWaterProfile.gd")
     observe_water_editor = preload("../TankWaterPanel.gd").new()
     observe_water_editor.embedded = true
@@ -834,6 +873,8 @@ func _sync_observe_light_panel(host: Control) -> void:
         _inspect_lights_btn.set_pressed_no_signal(observe_light_panel.visible)
     if observe_light_panel.visible:
         observe_light_editor.visible = (_observe_sub_mode == "lights")
+        if is_instance_valid(_observe_substrate_box):
+            _observe_substrate_box.visible = (_observe_sub_mode == "water")
         if is_instance_valid(observe_water_editor):
             observe_water_editor.visible = (_observe_sub_mode == "water")
         var row: Dictionary = host.tank_session.current_tank_row()
@@ -844,6 +885,12 @@ func _sync_observe_light_panel(host: Control) -> void:
                 observe_light_editor.selected_index = -1
             var bed: Dictionary = row.data.get("interior", {})
             observe_light_editor.sync(bed)
+            if is_instance_valid(_observe_substrate_box) and _observe_substrate_box.visible:
+                var cur_sub := str(bed.get("substrate", "fine_sand"))
+                for sid in _observe_substrate_btns:
+                    var btn: Button = _observe_substrate_btns[sid]
+                    if is_instance_valid(btn):
+                        btn.set_pressed_no_signal(sid == cur_sub)
             if is_instance_valid(observe_water_editor) and observe_water_editor.visible:
                 var water_profile_cls := preload("../TankWaterProfile.gd")
                 observe_water_editor.bind(water_profile_cls.from_shell_interior(bed), "")

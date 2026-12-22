@@ -227,11 +227,13 @@ func _sync_custom_lights(raw_lights: Array, box: Rect2, height: float, base_brig
 	var shadow_used := 0
 	var is_hdr := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	# Calibrated for physical 0m-clear Beer-Lambert water + ACES tonemapping:
-	# gentle height compensation (matches spot_attenuation 0.30..0.55) prevents mega-tanks from blowing out into chalky white!
-	var dist_scale := clampf(pow(maxf(height, 1.5) / 2.5, 0.34), 0.88, 1.80)
+	# gentle height compensation for standard tanks (<=11.5m untouched!), plus tall mega-tank compensation (>11.5m)
+	# so overhead spotlights hung 16-20m up still illuminate mid-water fish & reefs cleanly!
+	var tall_boost := 1.0 + pow(maxf(height - 11.5, 0.0) / 7.0, 1.25) * 0.90
+	var dist_scale := clampf(pow(maxf(height, 1.5) / 2.5, 0.34), 0.88, 1.80) * tall_boost
 	var base_curve := pow(clampf(base_bright / 1.5, 0.0, 2.0), 1.15) * 1.15
 	var local_gain := base_curve * lerpf(0.90, 1.15, glow_t) * dist_scale * (16.0 if is_hdr else 14.0)
-	var dir_gain := base_curve * lerpf(0.90, 1.15, glow_t) * (2.6 if is_hdr else 2.2)
+	var dir_gain := base_curve * lerpf(0.90, 1.15, glow_t) * (3.8 if is_hdr else 3.1)
 
 	for i in lights.size():
 		var item: Dictionary = lights[i]

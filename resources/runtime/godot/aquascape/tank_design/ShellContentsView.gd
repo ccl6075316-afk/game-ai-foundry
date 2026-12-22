@@ -239,8 +239,8 @@ func _sync_water_surface_materials(surf_glow: float, eff_gain: float, wl: float,
 		if sm.shader == finished_cls.GLASS_SHADER:
 			finished_cls.apply_glass_water_params(sm, water_config, wl, bed_y, ceil_bright, tank_height_cache)
 			sm.set_shader_parameter("wave_clock", water_clock)
+			sm.set_shader_parameter("tank_bounds", Vector4(tank_box_cache.position.x, tank_box_cache.position.y, tank_box_cache.end.x, tank_box_cache.end.y))
 			if bool(sm.get_shader_parameter("water")):
-				sm.set_shader_parameter("tank_bounds", Vector4(tank_box_cache.position.x, tank_box_cache.position.y, tank_box_cache.end.x, tank_box_cache.end.y))
 				if not packed_lights.is_empty():
 					sm.set_shader_parameter("custom_light_count", int(packed_lights.count))
 					sm.set_shader_parameter("custom_light_pos", packed_lights.pos)
@@ -333,6 +333,12 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 	var bed_top := sand_y
 	for h in bed.get("heights", []):
 		bed_top = maxf(bed_top, sand_y + float(h) * full_wl)
+	var sub_kind := str(bed.get("substrate", "fine_sand"))
+	var bed_bounce_col := Color("d8d0b8")
+	if sub_kind in ["reef_rock_bed", "aquasoil_dark"]:
+		bed_bounce_col = Color("2e4458")
+	elif sub_kind in ["coral_coarse_sand", "crushed_shell_sand", "white_sand_reef_mix", "river_gravel"]:
+		bed_bounce_col = Color("b2ae9c")
 	for entry in swimmers:
 		var p := box.position + box.size * Vector2(entry.item.u, entry.item.v)
 		var local_fy := Interior.floor_y(Vector2(entry.item.u, entry.item.v), bed, height)
@@ -340,11 +346,12 @@ func sync(data: Dictionary, bed: Dictionary) -> void:
 		var v_m := float(entry.get("ventral_m", entry.length * 0.11))
 		var safe_max_y := wl - d_m - 0.025
 		var safe_min_y := local_fy + v_m + 0.015
-		var spawn_y := lerpf(minf(bed_top, safe_max_y), safe_max_y, 0.54) if safe_min_y <= safe_max_y else lerpf(local_fy, wl, 0.50)
+		var custom_yf := float(entry.item.get("y_frac", -1.0))
+		var spawn_y := lerpf(safe_min_y, safe_max_y, clampf(custom_yf, 0.05, 0.92)) if (custom_yf >= 0.0 and safe_min_y <= safe_max_y) else (lerpf(minf(bed_top, safe_max_y), safe_max_y, 0.54) if safe_min_y <= safe_max_y else lerpf(local_fy, wl, 0.50))
 		entry.center = Vector3(p.x, clampf(spawn_y, minf(safe_min_y, safe_max_y), maxf(safe_min_y, safe_max_y)), p.y)
 		entry.radius = minf(Interior.clearance(p, path) - entry.length * .61, entry.length * 1.4)
 		if entry.has("optics"):
-			FishOptics.sync_tank_water(entry.optics, water_config, wl, sand_y, water_clock, global_position, half_xz, Color("d8d0b8"), eff_gain, base_light_on, global_basis)
+			FishOptics.sync_tank_water(entry.optics, water_config, wl, sand_y, water_clock, global_position, half_xz, bed_bounce_col, eff_gain, base_light_on, global_basis)
 
 	var patrol_wl := maxf(sand_y + 0.15, wl - tank_wave_amp_cache * 0.65)
 	_sync_patrol(path, box, bed, route, patrol_wl, full_wl, sand_y)
@@ -461,6 +468,11 @@ func _sync_mesh_layers(base_light_on: bool) -> void:
 	if is_instance_valid(mega_school_root):
 		for mmi: MultiMeshInstance3D in mega_school_root.find_children("*", "MultiMeshInstance3D", true, false):
 			mmi.layers = target_mask
+	if is_instance_valid(bubble_view):
+		for e in bubble_view.entries:
+			if e.has("hardware") and is_instance_valid(e.hardware):
+				for mi: MeshInstance3D in e.hardware.find_children("*", "MeshInstance3D", true, false):
+					mi.layers = target_mask
 
 func _sync_mega_schools(path: PackedVector2Array, box: Rect2, bed: Dictionary, wl: float, sand_y: float, eff_gain: float = 1.0, base_light_on: bool = true) -> void:
 	var specs: Array = bed.get("mega_schools", [])

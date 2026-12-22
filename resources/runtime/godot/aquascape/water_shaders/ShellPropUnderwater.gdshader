@@ -101,9 +101,11 @@ void fragment() {
 		float splash_band = (1.0 - smoothstep(0.0, 0.14 + wave_amp_m * 0.65, dy)) * smoothstep(-0.02, 0.015, dy);
 		float total_wet = clamp(max(sub_mask, splash_band * 0.85), 0.0, 1.0) * wet_w;
 
-		// Pure physical optical index-matching darkening when wet (no hardcoded red-vs-blue dye heuristics!)
+		// Pure physical optical index-matching darkening when wet + deep-column downward sunlight attenuation (>5.5m depth)
 		vec3 wet_col = pow(max(col, vec3(0.001)), vec3(1.14)) * 0.92;
 		col = mix(col, wet_col, total_wet * 0.62);
+		float deep_prop_atten = exp(-max(max(0.0, wl_dyn - tank_pos.y) - 5.5, 0.0) * 0.068);
+		col *= mix(1.0, deep_prop_atten, sub_mask);
 
 		// Splash band in air has strong glossy water film; submerged rock has moderated wet sheen
 		rough = mix(rough, clamp(rough * 0.62, 0.22, 0.76), sub_mask * wet_w);
