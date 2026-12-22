@@ -1,6 +1,7 @@
 extends RefCounted
 
 const PAINT = preload("RootedCurrent.gdshader")
+const PAINT_PBR = preload("RootedCurrentPbr.gdshader")
 static var materials: Dictionary = {}
 
 static func apply(mesh: MeshInstance3D, options: Dictionary) -> void:
@@ -14,11 +15,18 @@ static func apply(mesh: MeshInstance3D, options: Dictionary) -> void:
         if source == null or source.albedo_texture == null:
             continue
         var cutoff := source.alpha_scissor_threshold if source.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else 0.0
-        var key := [source.albedo_texture, low, size, amplitude, cutoff]
+        var is_pbr := source.normal_enabled and source.normal_texture != null
+        var key := [source.albedo_texture, source.normal_texture if is_pbr else null, low, size, amplitude, cutoff]
         if not materials.has(key):
             var paint := ShaderMaterial.new()
-            paint.shader = PAINT
+            paint.shader = PAINT_PBR if is_pbr else PAINT
             paint.set_shader_parameter("artwork", source.albedo_texture)
+            if is_pbr:
+                paint.set_shader_parameter("normal_map", source.normal_texture)
+                paint.set_shader_parameter("normal_scale", source.normal_scale)
+                var orm := source.roughness_texture if source.roughness_texture != null else source.ao_texture
+                if orm != null:
+                    paint.set_shader_parameter("orm_map", orm)
             paint.set_shader_parameter("anchor_min", low)
             paint.set_shader_parameter("anchor_size", size)
             paint.set_shader_parameter("amplitude", amplitude)

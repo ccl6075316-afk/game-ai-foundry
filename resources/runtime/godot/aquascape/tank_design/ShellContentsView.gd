@@ -668,14 +668,14 @@ func make_prop(item: Dictionary) -> Dictionary:
 		var cname := child.name.to_lower()
 		if cname.contains("lod0"):
 			child.visibility_range_begin = 0.0
-			child.visibility_range_end = 26.0
+			child.visibility_range_end = 12.0
 			child.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 		elif cname.contains("lod1"):
-			child.visibility_range_begin = 26.0
-			child.visibility_range_end = 54.0
+			child.visibility_range_begin = 12.0
+			child.visibility_range_end = 28.0
 			child.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 		elif cname.contains("lod2"):
-			child.visibility_range_begin = 54.0
+			child.visibility_range_begin = 28.0
 			child.visibility_range_end = 200.0
 			child.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 		if is_rooted:
