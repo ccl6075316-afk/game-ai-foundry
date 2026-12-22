@@ -133,7 +133,9 @@ void vertex() {
 
 		float base_diam = (kind > 1.5 && kind < 2.5) ? 0.038 : ((kind > 2.5) ? 0.095 : 0.072);
 		float diam = base_diam * size_scale * sub_scale * (0.74 + 0.52 * cycle) * plume_boost;
-		diam = max(diam, dist * 0.0038 * clamp(size_scale, 0.45, 1.3));
+		// Keep true physical bubble scale at far distances (never swell into beach balls on zoom-out!):
+		// only a tiny sub-pixel floor capped at 10m prevents close/mid micro-mist from aliasing out.
+		diam = max(diam, min(dist, 10.0) * 0.0016 * clamp(size_scale, 0.45, 1.25));
 
 		float big_w = smoothstep(0.04, 0.11, diam);
 		float wobble_sq = 1.0 + 0.085 * big_w * sin(clock * 8.2 + seed * 51.0);
@@ -143,13 +145,15 @@ void vertex() {
 		float pop_flash = smoothstep(0.91, 0.96, cycle) * (1.0 - smoothstep(0.96, 1.0, cycle));
 		float end_fade = smoothstep(0.0, 0.06, cycle) * (1.0 - smoothstep(0.95, 1.0, cycle));
 		float cam_collapse = smoothstep(0.24, 0.78, dist);
+		// Smooth far-distance dissolution (full strength through mega-tank viewing distance, dissolves cleanly in hall overview)
+		float far_fade = smoothstep(78.0, 34.0, dist);
 
 		vec3 view_dir = normalize((INV_VIEW_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
 		float top_soft = mix(1.0, 0.65, smoothstep(0.68, 0.96, abs(view_dir.y)));
 		vec3 ambient_col = light_tint * clamp(light_gain * 0.44, 0.0, 0.68);
 		float beam_alpha_boost = clamp(direct_luma * 0.65 + light_gain * 0.56, 0.0, 1.25);
 
-		v_alpha = clamp(end_fade * cam_collapse * top_soft * mix(0.72, 1.0, big_w) * clamp(0.55 + density * 0.45, 0.4, 1.0) * beam_alpha_boost, 0.0, 1.0);
+		v_alpha = clamp(end_fade * cam_collapse * far_fade * top_soft * mix(0.72, 1.0, big_w) * clamp(0.55 + density * 0.45, 0.4, 1.0) * beam_alpha_boost, 0.0, 1.0);
 		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 			vec3 e_col_lin = pow(max(e_col, vec3(1e-5)), vec3(2.2));
 		#else
