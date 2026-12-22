@@ -30,7 +30,6 @@ public partial class FishMegaSchoolSolver : RefCounted
         public Vector3 AxisZ;
         public Vector3 HalfExtents;
         public float BoundingRadius;
-        public bool Soft;
     }
 
     private struct ExternalForce
@@ -202,7 +201,6 @@ public partial class FishMegaSchoolSolver : RefCounted
                     AxisZ = colZ / sz,
                     HalfExtents = halfExt,
                     BoundingRadius = halfExt.Length(),
-                    Soft = false,
                 });
             }
             _props = list.ToArray();
@@ -446,7 +444,7 @@ public partial class FishMegaSchoolSolver : RefCounted
 
     public void Step(float dt)
     {
-        if (_schools.Count == 0 || dt <= 0f) return;
+        if (_schools.Count == 0 || !float.IsFinite(dt) || dt <= 0f) return;
         float stepDt = Math.Min(dt, 0.045f);
         long t0 = Stopwatch.GetTimestamp();
 

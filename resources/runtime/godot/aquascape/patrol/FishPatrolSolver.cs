@@ -72,7 +72,6 @@ public partial class FishPatrolSolver : RefCounted
     private struct GroupState
     {
         public string Id;
-        public string ProfileName;
         public Vector3 AnchorPos;
         public Vector3 AnchorVel;
         public Vector3 AnchorTarget;
@@ -136,7 +135,6 @@ public partial class FishPatrolSolver : RefCounted
     // Per-fish SOA data
     private int _count = 0;
     private int _capacity = 0;
-    private string[] _species = Array.Empty<string>();
     private ulong[] _tags = Array.Empty<ulong>();
     private string[][] _tagNames = Array.Empty<string[]>();
     private bool[] _isSchoolUnit = Array.Empty<bool>();
@@ -178,6 +176,7 @@ public partial class FishPatrolSolver : RefCounted
     private int[] _homePropIdx = Array.Empty<int>();
     private int[] _lastPropIdx = Array.Empty<int>();
     private Vector3[] _homePropOffset = Array.Empty<Vector3>();
+    private int _propsChangedFrame = -99;
     private float[] _hoverPitchTarget = Array.Empty<float>();
     private bool[] _isAirBreather = Array.Empty<bool>();
     private bool[] _isObligateRam = Array.Empty<bool>();
@@ -247,7 +246,7 @@ public partial class FishPatrolSolver : RefCounted
     // Unified registry of all FleeSphere emitters (predators) & Yield emitters (gentle giants)
     private int[] _threatIndices = Array.Empty<int>();
     private int _threatCount = 0;
-    // Large-body registry (length >= 0.70m) so large benthic/pelagic fish NEVER fall through the 1.15m hash grid!
+    // Large-body registry (length >= LargeFishThresholdM = 0.75m) so large benthic/pelagic fish NEVER fall through the hash grid!
     private int[] _largeFishIndices = Array.Empty<int>();
     private int _largeFishCount = 0;
     private readonly int[] _pass1HitI = new int[256];
@@ -475,65 +474,71 @@ public partial class FishPatrolSolver : RefCounted
         if (propList == null || propList.Count == 0)
         {
             _props = Array.Empty<PropObstacle>();
-            if (_tankConfigured)
-                RebuildNavigableCircuit();
-            return;
         }
-        var list = new List<PropObstacle>(propList.Count);
-        foreach (Variant v in propList)
+        else
         {
-            if (v.VariantType != Variant.Type.Dictionary) continue;
-            var d = v.AsGodotDictionary();
-            Transform3D xform = d.ContainsKey("transform") ? d["transform"].AsTransform3D() : Transform3D.Identity;
-            Aabb localBounds = d.ContainsKey("bounds") ? d["bounds"].AsAabb() : new Aabb(-Vector3.One * 0.5f, Vector3.One);
-            bool soft = d.ContainsKey("soft") && d["soft"].AsBool();
-            if (!xform.IsFinite() || !localBounds.IsFinite()) continue;
-
-            Vector3 localCenter = localBounds.Position + localBounds.Size * 0.5f;
-            Vector3 worldCenter = xform * localCenter;
-            Vector3 colX = xform.Basis.X;
-            Vector3 colY = xform.Basis.Y;
-            Vector3 colZ = xform.Basis.Z;
-            float sx = colX.Length();
-            float sy = colY.Length();
-            float sz = colZ.Length();
-            if (sx < 1e-4f || sy < 1e-4f || sz < 1e-4f) continue;
-
-            // Compact OBB shrink factor (0.86) avoids boxy air pockets around organic rocks/corals
-            float shrink = soft ? 0.72f : 0.86f;
-            Vector3 halfExt = new Vector3(
-                MathF.Max(0.03f, localBounds.Size.X * 0.5f * sx * shrink),
-                MathF.Max(0.03f, localBounds.Size.Y * 0.5f * sy * shrink),
-                MathF.Max(0.03f, localBounds.Size.Z * 0.5f * sz * shrink)
-            );
-            list.Add(new PropObstacle
+            var list = new List<PropObstacle>(propList.Count);
+            foreach (Variant v in propList)
             {
-                Center = worldCenter,
-                AxisX = colX / sx,
-                AxisY = colY / sy,
-                AxisZ = colZ / sz,
-                HalfExtents = halfExt,
-                BoundingRadius = halfExt.Length(),
-                Soft = soft
-            });
+                if (v.VariantType != Variant.Type.Dictionary) continue;
+                var d = v.AsGodotDictionary();
+                Transform3D xform = d.ContainsKey("transform") ? d["transform"].AsTransform3D() : Transform3D.Identity;
+                Aabb localBounds = d.ContainsKey("bounds") ? d["bounds"].AsAabb() : new Aabb(-Vector3.One * 0.5f, Vector3.One);
+                bool soft = d.ContainsKey("soft") && d["soft"].AsBool();
+                if (!xform.IsFinite() || !localBounds.IsFinite()) continue;
+
+                Vector3 localCenter = localBounds.Position + localBounds.Size * 0.5f;
+                Vector3 worldCenter = xform * localCenter;
+                Vector3 colX = xform.Basis.X;
+                Vector3 colY = xform.Basis.Y;
+                Vector3 colZ = xform.Basis.Z;
+                float sx = colX.Length();
+                float sy = colY.Length();
+                float sz = colZ.Length();
+                if (sx < 1e-4f || sy < 1e-4f || sz < 1e-4f) continue;
+
+                // Compact OBB shrink factor (0.86) avoids boxy air pockets around organic rocks/corals
+                float shrink = soft ? 0.72f : 0.86f;
+                Vector3 halfExt = new Vector3(
+                    MathF.Max(0.03f, localBounds.Size.X * 0.5f * sx * shrink),
+                    MathF.Max(0.03f, localBounds.Size.Y * 0.5f * sy * shrink),
+                    MathF.Max(0.03f, localBounds.Size.Z * 0.5f * sz * shrink)
+                );
+                list.Add(new PropObstacle
+                {
+                    Center = worldCenter,
+                    AxisX = colX / sx,
+                    AxisY = colY / sy,
+                    AxisZ = colZ / sz,
+                    HalfExtents = halfExt,
+                    BoundingRadius = halfExt.Length(),
+                    Soft = soft
+                });
+            }
+            _props = list.ToArray();
         }
-        _props = list.ToArray();
+        _propsChangedFrame = _frame;
         if (_tankConfigured)
             RebuildNavigableCircuit();
 
-        // Live prop-follow sync: when a player drags a coral/reef prop, loyal reef dwellers & reef-crest clouds
-        // immediately update their perch anchor to track their moving coral home!
+        // Live prop-follow sync: when a player drags or clears coral/reef props, loyal reef dwellers & reef-crest clouds
+        // immediately update or clear their perch anchors so no stale indices remain!
         for (int g = 0; g < _groups.Count; g++)
         {
             var grp = _groups[g];
-            if (grp.PropMode == PropModeSchoolMigrate && _props.Length > 0)
+            if (grp.PropMode == PropModeSchoolMigrate)
             {
-                if (grp.ReefAnchorPropIdx < 0 || grp.ReefAnchorPropIdx >= _props.Length || _props[grp.ReefAnchorPropIdx].Soft)
+                if (_props.Length == 0)
                 {
-                    grp.ReefAnchorPropIdx = FindBestHardPropIndex(grp.AnchorPos);
+                    grp.ReefAnchorPropIdx = -1;
                 }
-                if (grp.ReefAnchorPropIdx >= 0)
-                    grp.AnchorTarget = ComputeReefCrestTarget(grp.ReefAnchorPropIdx, ref grp.Rng);
+                else
+                {
+                    if (grp.ReefAnchorPropIdx < 0 || grp.ReefAnchorPropIdx >= _props.Length || _props[grp.ReefAnchorPropIdx].Soft)
+                        grp.ReefAnchorPropIdx = FindBestHardPropIndex(grp.AnchorPos);
+                    if (grp.ReefAnchorPropIdx >= 0)
+                        grp.AnchorTarget = ComputeReefCrestTarget(grp.ReefAnchorPropIdx, ref grp.Rng);
+                }
                 _groups[g] = grp;
             }
         }
@@ -578,7 +583,6 @@ public partial class FishPatrolSolver : RefCounted
     {
         if (needed <= _capacity) return;
         int next = Math.Max(32, Math.Max(_capacity * 2, needed));
-        Array.Resize(ref _species, next);
         Array.Resize(ref _tags, next);
         Array.Resize(ref _tagNames, next);
         Array.Resize(ref _isSchoolUnit, next);
@@ -861,8 +865,8 @@ public partial class FishPatrolSolver : RefCounted
         // Colossal gentle giants (9~25m whales & whale sharks) glide with serene, weighty aquarium cruise speed (~1.05~1.35 m/s)
         float giantCruiseScale = (isGiantGentle && lengthM >= 6.0f) ? 0.56f : 1.0f;
         float cruiseMs = Math.Clamp(meta.BlCruise * lengthM * giantCruiseScale, minCruiseFloor, MathF.Min(isGiantGentle && lengthM >= 6.0f ? 1.40f : 2.4f, tankScaleSpeedCap));
-        float minMs = canHold ? Math.Clamp(meta.BlMin * lengthM * giantCruiseScale, 0f, cruiseMs * 0.45f)
-                              : Math.Clamp(MathF.Max(meta.BlMin * lengthM * giantCruiseScale, cruiseMs * 0.55f), 0.10f, cruiseMs * 0.85f);
+        float minMs = canHold ? SafeClamp(meta.BlMin * lengthM * giantCruiseScale, 0f, cruiseMs * 0.45f)
+                              : SafeClamp(MathF.Max(meta.BlMin * lengthM * giantCruiseScale, cruiseMs * 0.55f), MathF.Min(0.10f, cruiseMs * 0.85f), cruiseMs * 0.85f);
         float burstMs = Math.Clamp(MathF.Max(meta.BlBurst * lengthM * giantCruiseScale, cruiseMs * 1.75f), cruiseMs * 1.35f, MathF.Min(isGiantGentle && lengthM >= 6.0f ? 2.4f : 4.2f, tankScaleSpeedCap * 2.0f));
 
         float ventralM = spec.ContainsKey("ventral_m") && (float)spec["ventral_m"].AsDouble() > 0.005f
@@ -924,7 +928,6 @@ public partial class FishPatrolSolver : RefCounted
         float rFleeSphere = hasFleeSphere ? Math.Clamp(0.22f + lengthM * 1.12f, 0.38f, 4.2f) : 0f;
         float rYield = (!hasFleeSphere && isGiantGentle) ? Math.Clamp(0.60f + lengthM * 0.70f, 0.95f, 14.0f) : 0f;
 
-        _species[i] = species;
         _tags[i] = tags;
         _tagNames[i] = tagNames;
         _isSchoolUnit[i] = isSchoolUnit;
@@ -1068,7 +1071,6 @@ public partial class FishPatrolSolver : RefCounted
             var grp = new GroupState
             {
                 Id = groupKey,
-                ProfileName = schoolProfileName,
                 AnchorPos = _pos[i],
                 AnchorVel = initFwd * _speedCruise[i] * 0.7f,
                 AnchorTarget = _pos[i],
@@ -1268,7 +1270,7 @@ public partial class FishPatrolSolver : RefCounted
         }
 
         // 4. Oriented 3D body-capsule fish-fish anti-clipping solver
-        ResolveFishCapsuleCollisions(dt, jitter, invCell);
+        ResolveFishCapsuleCollisions(jitter, invCell);
 
         // 5. Final hard SDF boundary/prop guard, stall-unwedge detector & NaN safety recovery
         for (int i = 0; i < _count; i++)

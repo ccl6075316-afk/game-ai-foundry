@@ -56,6 +56,23 @@ var _tail_phase := 0.0
 var _steering: Array = []
 
 func configure(controller, initial_velocity: Vector3) -> Dictionary:
+    error = ""
+    _history_capped = false
+    _back = Vector3.BACK
+    _yaw_rate = 0.0
+    _pitch_rate = 0.0
+    _current_pitch = 0.0
+    _smooth_pitch = 0.0
+    _turn_intensity = 0.0
+    _bank_roll = 0.0
+    _gait_drive = 1.0
+    _speed_ratio = 1.0
+    _prev_speed = -1.0
+    _accel_norm = 0.0
+    _rest_factor = 0.0
+    _dynamic_cadence = false
+    _tail_phase = 0.0
+    _steering.clear()
     native = controller
     if not native._ready or native._bones.size() < 4:
         return _fail("Factory controller/body chain is not ready")
@@ -375,10 +392,10 @@ func _update_dynamic_telemetry(speed: float, cruise_speed: float, delta: float) 
     _smooth_yaw_rate = lerpf(_smooth_yaw_rate, clampf(_yaw_rate, -2.5, 2.5), 1.0 - exp(-delta * 6.5))
     _smooth_pitch_rate = lerpf(_smooth_pitch_rate, clampf(_pitch_rate, -1.8, 1.8), 1.0 - exp(-delta * 8.0))
     _smooth_pitch = lerpf(_smooth_pitch, _current_pitch, 1.0 - exp(-delta * 11.0))
-    # Dimensionless body-length turning intensity so 9.5m giants (0.22 rad/s) and 15cm reef fish (1.1 rad/s)
-    # both trigger full powered-turn tail beats and hydrofoil banking!
-    var geom_turn := absf(_smooth_yaw_rate) * _spine_length_m / maxf(0.30, maxf(speed, ref_speed * 0.65) * 1.45)
-    _turn_intensity = clampf(maxf(absf(_smooth_yaw_rate) / 0.55, geom_turn), 0.0, 1.0)
+    # Dimensionless body-length turning intensity so 9.5m giants and 15cm reef fish respond proportionally
+    # without pinning serene sweeping turns to 100% intensity
+    var geom_turn := absf(_smooth_yaw_rate) * _spine_length_m / maxf(0.35, maxf(speed, ref_speed * 0.65) * 2.40)
+    _turn_intensity = clampf(maxf(absf(_smooth_yaw_rate) / 0.65, geom_turn), 0.0, 1.0)
 
     # PZ2-style IKHeadLook anticipation (HalfLife ~0.20s)
     var lead_active := 0.0 if _is_mobuliform else (1.0 - _rest_factor)
@@ -431,8 +448,8 @@ func _apply_hydrodynamic_cadence() -> void:
     var active := 1.0 - _rest_factor
     var speed_norm := clampf(_speed_ratio / 1.35, 0.0, 1.35)
     var accel_boost := clampf(_accel_norm * 0.45, -0.32, 0.58)
-    # Powered turning biomechanics: turning adds lateral drag, so caudal thrust BOOSTS rather than freezing!
-    var turn_power := lerpf(1.0, 1.24, _turn_intensity)
+    # Powered turning biomechanics: gentle hydrodynamic boost during turns without mechanical oversized thrashing
+    var turn_power := lerpf(1.0, 1.10, _turn_intensity)
 
     # Gravity-coupled propulsion & negative-buoyancy glide (Wilga & Lauder shark biomechanics):
     # Single-stage responsive hydrofoil control with pitch-rate anticipation (fins deflect slightly BEFORE body pitch follows!)
@@ -441,20 +458,20 @@ func _apply_hydrodynamic_cadence() -> void:
     var turn_norm := clampf(signf(_smooth_yaw_rate) * _turn_intensity, -1.0, 1.0)
     var glide_norm := clampf((-pitch_norm - 0.16) * 1.18, 0.0, 1.0) * clampf(_speed_ratio / 0.45, 0.0, 1.0) * active * (1.0 - _turn_intensity * 0.75)
     var climb_effort := maxf(0.0, pitch_norm - 0.14) * active
-    var pitch_amp_mult := (1.0 + climb_effort * 0.28) * (1.0 if _is_mobuliform else lerpf(1.0, 0.62, glide_norm))
-    var pitch_freq_mult := (1.0 + climb_effort * 0.18) * (1.0 if _is_mobuliform else lerpf(1.0, 0.72, glide_norm))
+    var pitch_amp_mult := (1.0 + climb_effort * 0.20) * (1.0 if _is_mobuliform else lerpf(1.0, 0.64, glide_norm))
+    var pitch_freq_mult := (1.0 + climb_effort * 0.14) * (1.0 if _is_mobuliform else lerpf(1.0, 0.74, glide_norm))
 
-    var drive := clampf(0.28 + 0.80 * _gait_drive, 0.25, 1.40)
+    var drive := clampf(0.32 + 0.72 * _gait_drive, 0.25, 1.18)
     var moving_turn_power := lerpf(1.0, turn_power, clampf((_speed_ratio - 0.22) / 0.25, 0.0, 1.0))
-    var raw_amp := (lerpf(0.30, 1.18, speed_norm) * drive + accel_boost) * moving_turn_power * pitch_amp_mult
+    var raw_amp := (lerpf(0.32, 1.04, speed_norm) * drive + accel_boost * 0.65) * moving_turn_power * pitch_amp_mult
     var swim_floor := 0.68 if _speed_ratio >= 0.32 else (0.16 if _speed_ratio < 0.22 else 0.30)
-    var body_amp := clampf(raw_amp, swim_floor, 1.48) * active
+    var body_amp := clampf(raw_amp, swim_floor, 1.15) * active
     # Authored GLB Swim clips ALREADY encode true biological stroke periods (e.g. whale_shark 3.23s vs sardine 0.45s);
     # NEVER double-slow giant fish frequency on top of their native clip!
-    var moving_turn_freq := _turn_intensity * 0.18 * clampf((_speed_ratio - 0.22) / 0.25, 0.0, 1.0)
-    var raw_freq := (0.60 + 0.48 * speed_norm) * clampf(0.72 + 0.36 * _gait_drive + maxf(0.0, accel_boost * 0.38) + moving_turn_freq, 0.68, 1.48) * pitch_freq_mult
+    var moving_turn_freq := _turn_intensity * 0.10 * clampf((_speed_ratio - 0.22) / 0.25, 0.0, 1.0)
+    var raw_freq := (0.64 + 0.40 * speed_norm) * clampf(0.76 + 0.30 * _gait_drive + maxf(0.0, accel_boost * 0.30) + moving_turn_freq, 0.70, 1.32) * pitch_freq_mult
     var freq_floor := 0.74 if _speed_ratio >= 0.32 else 0.30
-    var body_freq := lerpf(0.22, clampf(raw_freq, freq_floor, 1.95), active)
+    var body_freq := lerpf(0.22, clampf(raw_freq, freq_floor, 1.85), active)
     var fin_amp := lerpf(0.02, clampf(lerpf(1.08, 0.78, clampf((_speed_ratio - 0.8) * 0.8, 0.0, 1.0)) + _turn_intensity * 0.28, 0.72, 1.38), active)
     var fin_freq := lerpf(0.20, clampf(0.76 + 0.46 * speed_norm + _turn_intensity * 0.24, 0.45, 1.95), active)
     native.set_motion_controls({
@@ -470,10 +487,10 @@ func _compute_arc_length_bends(head_sign: float) -> Array:
     var bends: Array[Vector2] = []
     var total := 0.0
     var n_bones: int = native._bones.size()
-    # Cap effective arc-length lookback horizon (~2.8s of travel) on multi-meter giants so tails don't freeze
-    # in 9-second-old banana curves long after exiting a turn; small/medium fish keep exact 1:1 arc-length!
+    # Cap effective arc-length lookback horizon (~3.6s of travel) on multi-meter giants so tails follow sweeping
+    # turns cleanly without freezing into stale banana curves; small/medium fish keep exact 1:1 arc-length!
     var cur_spd := maxf(0.18, _prev_speed)
-    var lag_scale := clampf((cur_spd * 2.8) / maxf(0.15, _spine_length_m), 0.44, 1.0)
+    var lag_scale := clampf((cur_spd * 3.6) / maxf(0.15, _spine_length_m), 0.54, 1.0)
     var prev_sample := _sample_series(_arc_lengths, _arc_s - _rigid_anterior_skip_m * lag_scale) if _rigid_anterior_skip_m > 0.001 else Vector2(_yaws[-1], _pitches[-1])
     # Steady-state hydrofoil dorsoventral spine arch during climbs/dives so ascending sharks don't look like tilted rigid sticks
     var steady_arch_total := -clampf(_smooth_pitch, -0.32, 0.32) * (0.16 if _is_mobuliform else 0.34) * (1.0 - _rest_factor)
@@ -523,8 +540,9 @@ func _apply_spine_poses(delta: float, bends: Array[Vector2], total: float, head_
         _tail_phase = fposmod(_tail_phase + delta * wing_omega, TAU)
 
     _steering.clear()
-    # Powered turning: keep 100% of authored Swim tail beat alive during turns and STRENGTHEN travelling caudal wave!
-    var turn_wave_boost := lerpf(1.0, 1.60, _turn_intensity) if _dynamic_cadence else 1.0
+    # Authored GLB Swim clips ALREADY supply the full ~18-22% BL biological travelling wave; keep the extra
+    # procedural wave overlay subtle (0.28..0.55x) so turns never amplify into oversized mechanical tail thrashing!
+    var turn_wave_boost := lerpf(0.28, 0.55, _turn_intensity) if _dynamic_cadence else 1.0
     var bend_smooth_alpha := 1.0 - exp(-maxf(delta, 0.001) / 0.055)
 
     for i in native._bones.size():

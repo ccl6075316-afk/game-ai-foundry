@@ -99,6 +99,42 @@ func _prepare_jaw_track() -> void:
             jaw_name = bn
             break
     if jaw_bone < 0:
+        # Universal morph-target mouth fallback (e.g. whale shark SuctionIntake / BuccalPump blend shapes in JawOpen)
+        var anim_m := _player.get_animation("JawOpen")
+        var morph_targets: Array[Dictionary] = []
+        var root_node: Node = _player.get_node_or_null(_player.root_node)
+        if root_node == null:
+            root_node = _model
+        for t in anim_m.get_track_count():
+            if anim_m.track_get_type(t) != Animation.TYPE_BLEND_SHAPE:
+                continue
+            var p := anim_m.track_get_path(t)
+            var shape_name := str(p.get_subname(0)) if p.get_subname_count() >= 1 else ""
+            if shape_name.is_empty() or "seal" in shape_name.to_lower():
+                continue
+            var node_path := NodePath(p.get_concatenated_names())
+            var mi := root_node.get_node_or_null(node_path) as MeshInstance3D
+            if mi == null:
+                mi = _model.get_node_or_null(node_path) as MeshInstance3D
+            if mi == null:
+                continue
+            var bs_idx := mi.find_blend_shape_by_name(shape_name)
+            if bs_idx < 0:
+                continue
+            var peak_w := 0.0
+            for k in 24:
+                peak_w = maxf(peak_w, float(anim_m.blend_shape_track_interpolate(t, anim_m.length * float(k) / 24.0)))
+            if peak_w > 0.05:
+                morph_targets.append({"mesh": mi, "idx": bs_idx, "peak": minf(peak_w, 1.0)})
+        if not morph_targets.is_empty():
+            var meta_m: Dictionary = _profile.get("locomotion_meta", {})
+            var hz_m := clampf(float(meta_m.get("jaw_breath_hz", 0.31)), 0.15, 1.8)
+            _jaw_track = {
+                "morphs": morph_targets,
+                "base_t": 0.07,
+                "amp_t": 0.11,
+                "hz": hz_m,
+            }
         return
     var anim := _player.get_animation("JawOpen")
     var track := -1
@@ -212,6 +248,13 @@ func _pose_jaw() -> void:
     if not external_pose_mode or _jaw_track.is_empty():
         return
     var breath := float(_jaw_track.base_t) + float(_jaw_track.amp_t) * (0.5 + 0.5 * sin(_jaw_clock * TAU * float(_jaw_track.hz)))
+    if _jaw_track.has("morphs"):
+        var w := clampf(breath, 0.0, 0.24)
+        for m in _jaw_track.morphs:
+            var mi: MeshInstance3D = m.mesh
+            if is_instance_valid(mi):
+                mi.set_blend_shape_value(int(m.idx), w * float(m.peak))
+        return
     var jaw_q: Quaternion = (_jaw_track.closed as Quaternion).slerp(_jaw_track.open as Quaternion, clampf(breath, 0.0, 0.36)).normalized()
     if jaw_q.is_finite():
         _skeleton.set_bone_pose_rotation(int(_jaw_track.bone), jaw_q)
@@ -307,6 +350,13 @@ var _bone_overlay: Array[Dictionary] = []
 
 func configure(carrier: Node3D, model: Node3D, player: AnimationPlayer, skeleton: Skeleton3D, profile: Dictionary, tank_origin: Vector3 = Vector3.ZERO) -> Dictionary:
     _ready = false
+    external_pose_mode = false
+    _motion = {"body_amplitude": 1.0, "body_frequency": 1.0, "fin_amplitude": 1.0, "fin_frequency": 1.0}
+    _motion_target = _motion.duplicate()
+    _maneuver = {"pitch": 0.0, "turn": 0.0, "glide": 0.0}
+    _maneuver_target = _maneuver.duplicate()
+    _jaw_clock = 0.0
+    _jaw_track.clear()
     _carrier = carrier
     _model = model
     _player = player
@@ -489,6 +539,7 @@ func seek(seconds: float) -> void:
     _pending_restart = false
     _body_clock = _clip_time * float(_motion.body_frequency)
     _fin_clock = _clip_time * float(_motion.fin_frequency)
+    _jaw_clock = _time
     _restore_base()
     _player.seek(fposmod(_body_clock, _player.get_animation(_profile.base_clip).length), true)
     _player.advance(0.0)

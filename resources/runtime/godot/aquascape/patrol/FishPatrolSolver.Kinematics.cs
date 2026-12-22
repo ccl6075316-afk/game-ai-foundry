@@ -8,6 +8,38 @@ using System.Runtime.CompilerServices;
 /// </summary>
 public partial class FishPatrolSolver
 {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float SmoothStep01(float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    /// <summary>
+    /// Single source of truth for effective turning radii bounded by true navigable basin width (_navEffectiveSpan)
+    /// and crash-safe upper/lower bounds (never throws ArgumentException even in 100m+ mega-tanks where _tankSpan*0.135 > 6.2m).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ComputeEffectiveTurnRadii(int i, out float rMin, out float rCruise)
+    {
+        float navSpan = MathF.Max(0.6f, _navEffectiveSpan);
+        bool colossal = _isColossal[i];
+        float tankRMinCap = colossal
+            ? MathF.Max(0.12f, MathF.Min(6.2f, MathF.Max(navSpan * 0.19f, _tankSpan * 0.135f)))
+            : MathF.Max(0.12f, MathF.Max(_tankSpan * 0.16f, navSpan * 0.20f));
+        float tankRCruiseCap = MathF.Max(
+            tankRMinCap * 1.20f,
+            MathF.Max(_tankSpan * (colossal ? 0.21f : 0.25f), navSpan * (colossal ? 0.36f : 0.32f)));
+        rMin = MathF.Min(_turnRadiusMin[i], tankRMinCap);
+        rCruise = MathF.Max(rMin, MathF.Min(_turnRadiusCruise[i], tankRCruiseCap));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private float BenthicFloorClearance(int i) =>
+        (_state[i] == StateBenthicRest || _profile[i].FloorHug || _profile[i].BenthicRestWeight > 0f)
+            ? (_ventralM[i] + (_state[i] == StateBenthicRest ? 0.002f : 0.035f))
+            : -1f;
+
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void SteerAndIntegrate(int i, float dt)
     {
@@ -46,8 +78,9 @@ public partial class FishPatrolSolver
             ? MathF.Max(bodyWallBuf * 1.25f, MathF.Min(_turnRadiusCruise[i] * 0.78f + wallExtra * 0.65f, navSpan * 0.32f))
             : MathF.Max(clear * 1.35f, MathF.Min(_turnRadiusCruise[i] * 0.68f, navSpan * 0.24f));
         float vertWarnDist = MathF.Min(clear * 0.85f, waterCol * 0.18f);
+        ComputeEffectiveTurnRadii(i, out float rMinWallRef, out _);
         float wallTurnLawDist = wallExtra > 1e-3f
-            ? MathF.Min(MathF.Max(bodyWallBuf * 1.10f, _noseM[i] + MathF.Min(_turnRadiusMin[i], navSpan * 0.18f) * 0.70f + wallExtra * 0.55f), navSpan * 0.28f)
+            ? MathF.Min(MathF.Max(bodyWallBuf * 1.25f, _noseM[i] + rMinWallRef * 1.05f + bodyWallBuf * 0.45f), navSpan * 0.32f)
             : MathF.Min(MathF.Max(clear * 1.15f, _noseM[i] + MathF.Min(_turnRadiusMin[i], navSpan * 0.16f) * 0.62f), navSpan * 0.16f);
 
         float horizWallSdf = obsCurSdf;
@@ -88,8 +121,9 @@ public partial class FishPatrolSolver
 
     /// <summary>
     /// Universal Non-Holonomic Tail-Safe Departure Law (C1-smooth on rawSteerDir only — ZERO discontinuous _yawRate chop):
-    /// Caps inward departure angle near tank glass to arcsin((wallDist - margin) / tailM) whenever the tangent ahead
-    /// is clear of a corner, preventing sharp inward cuts from whipping the rear tail out through glass.
+    /// Checks BOTH the wall nearest the head AND the wall behind the predicted tail along rawSteerDir (eliminating the
+    /// corner single-wall blind spot where head is closer to a side wall while the tail sweeps out through front/back glass).
+    /// Caps inward departure angle to arcsin((wallDist - margin) / tailSpan) whenever the tangent ahead is clear of a corner.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Vector3 ApplyTailSafeDeparture(
@@ -99,36 +133,90 @@ public partial class FishPatrolSolver
         if (landingSand || st == StateBenthicRest || st == StateExternalTakeover || _isMobuliform[i] || _tailM[i] <= 0.45f)
             return rawSteerDir;
 
-        float rawWallDist = SampleContourSdfFast2D(new Vector2(pos.X, pos.Z), out Vector2 wN2);
         float tailSpan = _tailM[i] * 0.96f;
-        if (rawWallDist >= tailSpan || wN2.LengthSquared() <= 0.25f)
+        float safeMargin = MathF.Max(0.28f, _halfWidthM[i] * 0.44f);
+
+        // Pick the wall with the largest departure-angle violation among (1) head's nearest wall and
+        // (2) the wall threatening the predicted tail behind rawSteerDir (so a closer side wall we are
+        // turning INTO never masks a back/front glass wall we are departing FROM!).
+        Vector2 bestWN2 = Vector2.Zero;
+        float bestWallDist = float.MaxValue;
+        float bestExcess = 0f;
+
+        float headWallDist = SampleContourSdfFast2D(new Vector2(pos.X, pos.Z), out Vector2 headWN2);
+        if (headWallDist < tailSpan + safeMargin && headWN2.LengthSquared() > 0.25f)
+        {
+            Vector2 hN = headWN2.Normalized();
+            float hFwdIn = fwd.X * hN.X + fwd.Z * hN.Y;
+            float hSteerIn = rawSteerDir.X * hN.X + rawSteerDir.Z * hN.Y;
+            if (hFwdIn >= -0.22f && hSteerIn > 0.14f)
+            {
+                float hMaxSin = Math.Clamp((headWallDist - safeMargin) / MathF.Max(0.30f, tailSpan), 0.14f, 1.0f);
+                float hExcess = hSteerIn - hMaxSin;
+                if (hExcess > bestExcess)
+                {
+                    bestExcess = hExcess;
+                    bestWallDist = headWallDist;
+                    bestWN2 = hN;
+                }
+            }
+        }
+
+        Vector2 steerH2 = new Vector2(rawSteerDir.X, rawSteerDir.Z);
+        float steerHLenSq = steerH2.LengthSquared();
+        if (steerHLenSq > 1e-4f)
+        {
+            Vector2 steerH = steerH2 * (1f / MathF.Sqrt(steerHLenSq));
+            Vector2 candTailXZ = new Vector2(pos.X - steerH.X * tailSpan, pos.Z - steerH.Y * tailSpan);
+            float candTailSdf = SampleContourSdfFast2D(candTailXZ, out Vector2 tailWN2);
+            if (candTailSdf < safeMargin + 0.45f && tailWN2.LengthSquared() > 0.25f)
+            {
+                Vector2 tN = tailWN2.Normalized();
+                float tFwdIn = fwd.X * tN.X + fwd.Z * tN.Y;
+                float tSteerIn = rawSteerDir.X * tN.X + rawSteerDir.Z * tN.Y;
+                if (tFwdIn >= -0.22f && tSteerIn > 0.14f)
+                {
+                    float headToTailWall = candTailSdf + tailSpan * (steerH.X * tN.X + steerH.Y * tN.Y);
+                    float tMaxSin = Math.Clamp((headToTailWall - safeMargin) / MathF.Max(0.30f, tailSpan), 0.14f, 1.0f);
+                    float tExcess = tSteerIn - tMaxSin;
+                    if (tExcess > bestExcess)
+                    {
+                        bestExcess = tExcess;
+                        bestWallDist = headToTailWall;
+                        bestWN2 = tN;
+                    }
+                }
+            }
+        }
+
+        if (bestExcess <= 1e-4f || bestWallDist >= tailSpan + safeMargin)
             return rawSteerDir;
 
-        Vector3 nW = new Vector3(wN2.X, 0f, wN2.Y).Normalized();
+        Vector3 nW = new Vector3(bestWN2.X, 0f, bestWN2.Y);
         float fwdIn = fwd.X * nW.X + fwd.Z * nW.Z;
         float steerIn = rawSteerDir.X * nW.X + rawSteerDir.Z * nW.Z;
-        if (fwdIn < -0.22f || steerIn <= 0.14f)
-            return rawSteerDir;
+        float maxDepartSin = Math.Clamp((bestWallDist - safeMargin) / MathF.Max(0.30f, tailSpan), 0.14f, 1.0f);
 
-        float safeMargin = MathF.Max(0.20f, _halfWidthM[i] * 0.34f);
-        float maxDepartSin = Math.Clamp((rawWallDist - safeMargin) / MathF.Max(0.30f, tailSpan), 0.14f, 1.0f);
-        if (steerIn <= maxDepartSin)
+        Vector3 fwdTang = new Vector3(fwd.X - nW.X * fwdIn, 0f, fwd.Z - nW.Z * fwdIn);
+        Vector3 steerTang = new Vector3(rawSteerDir.X - nW.X * steerIn, 0f, rawSteerDir.Z - nW.Z * steerIn);
+        // If rawSteerDir is already turning away from an approaching corner wall (opposite to fwdTang),
+        // never override it back into that corner wall (eliminates 0.6s corner ping-pong!).
+        if (fwdTang.LengthSquared() >= 0.04f && steerTang.LengthSquared() >= 0.04f && fwdTang.Dot(steerTang) < -0.10f)
             return rawSteerDir;
-
-        Vector3 tang = new Vector3(fwd.X - nW.X * fwdIn, 0f, fwd.Z - nW.Z * fwdIn);
-        if (tang.LengthSquared() < 0.04f)
-            tang = new Vector3(rawSteerDir.X - nW.X * steerIn, 0f, rawSteerDir.Z - nW.Z * steerIn);
+        Vector3 tang = fwdTang.LengthSquared() >= 0.04f ? fwdTang : steerTang;
         if (tang.LengthSquared() <= 0.04f)
             return rawSteerDir;
 
         tang = tang.Normalized();
-        float cornerProbe = MathF.Min(MathF.Max(bodyWallBuf * 1.45f, _turnRadiusMin[i] * 1.10f), MathF.Max(clear * 1.8f, navSpan * 0.40f));
+        float cornerProbe = MathF.Min(MathF.Max(bodyWallBuf * 1.45f, _turnRadiusMin[i] * 0.85f), navSpan * 0.28f);
         Vector2 aheadPt = new Vector2(pos.X + tang.X * cornerProbe, pos.Z + tang.Z * cornerProbe);
         float aheadWall = SampleContourSdfFastDist2D(aheadPt);
-        if (aheadWall <= MathF.Max(clear * 0.95f, _halfWidthM[i] + 0.25f))
+        float minAhead = MathF.Max(clear * 1.05f, _halfWidthM[i] + 0.45f);
+        float cornerRoom = Math.Clamp((aheadWall - minAhead) / MathF.Max(1.2f, bodyWallBuf * 1.10f), 0f, 1f);
+        if (cornerRoom <= 0.02f)
             return rawSteerDir;
 
-        float blendW = Math.Clamp((fwdIn + 0.22f) / 0.28f, 0f, 1f);
+        float blendW = Math.Clamp((fwdIn + 0.22f) / 0.28f, 0f, 1f) * cornerRoom;
         float effMaxSin = steerIn + (maxDepartSin - steerIn) * blendW;
         float tangWeight = MathF.Sqrt(MathF.Max(0.01f, 1f - effMaxSin * effMaxSin));
         return new Vector3(
@@ -520,13 +608,10 @@ public partial class FishPatrolSolver
         float curSpeed, float targetSpeed, float curSdf, float clear, int st, bool landingSand, bool urgentWall, bool nearWall, Vector3 wallGrad)
     {
         bool colossal = _isColossal[i];
-        float tankRMinCap = MathF.Max(0.12f, _tankSpan * (colossal ? 0.135f : 0.16f));
-        float tankRCruiseCap = MathF.Max(0.18f, _tankSpan * (colossal ? 0.21f : 0.25f));
-        float rMin = MathF.Min(_turnRadiusMin[i], tankRMinCap);
-        float rCruise = MathF.Max(rMin, MathF.Min(_turnRadiusCruise[i], tankRCruiseCap));
+        ComputeEffectiveTurnRadii(i, out float rMin, out float rCruise);
         float wallProximity = 1f - Math.Clamp((curSdf - clear * 0.35f) / MathF.Max(0.45f, rCruise * 1.15f), 0f, 1f);
-        float smoothWallProx = wallProximity * wallProximity * (3f - 2f * wallProximity);
-        float avoidProximity = MathF.Max(smoothWallProx, MathF.Max(urgentWall ? MathF.Max(smoothWallProx, 0.92f) : 0f, Math.Clamp(_cachedAvoidUrgency[i] * 0.92f, 0f, 1f)));
+        float smoothWallProx = SmoothStep01(wallProximity);
+        float avoidProximity = MathF.Max(smoothWallProx, MathF.Max(urgentWall ? 0.92f : 0f, Math.Clamp(_cachedAvoidUrgency[i] * 0.92f, 0f, 1f)));
 
         float filterRate = st == StateExternalTakeover ? 6.0f : (3.6f + 3.8f * avoidProximity);
         Vector3 smoothTarget = _smoothSteerDir[i].Lerp(rawSteerDir, Math.Clamp(dt * filterRate, 0f, 1f));
@@ -584,9 +669,16 @@ public partial class FishPatrolSolver
         if (MathF.Abs(yawErr) > 2.95f && MathF.Abs(yawErr) <= MathF.PI + 0.01f)
             yawErr = MathF.PI * (_unwedgeTimer[i] > 0f ? _unwedgeTurnSign[i] : _passSide[i]);
 
-        // Non-holonomic real-fish turning law bounded by physical turn radius (zero turret pivots)
-        float turnBlend = avoidProximity * avoidProximity * (3f - 2f * avoidProximity);
+        // Non-holonomic real-fish turning law bounded by physical turn radius (zero turret pivots).
+        // If a colossal giant is ever pushed inside its own rMin wall buffer (e.g. spawn heading into wall or giant-vs-giant pass),
+        // smoothly tighten emergency turn radius to fit remaining wall clearance (still >= 0.58 * rMin, never pivoting in place!).
+        float turnBlend = SmoothStep01(avoidProximity);
         float effTurnRadius = st == StateExternalTakeover ? rMin : (rCruise + (rMin - rCruise) * turnBlend);
+        if (colossal && nearWall && curSdf < rMin + clear * 0.5f)
+        {
+            float emergencyR = MathF.Max(MathF.Max(clear * 1.35f, rMin * 0.58f), curSdf * 0.72f);
+            effTurnRadius = MathF.Min(effTurnRadius, emergencyR);
+        }
 
         float turnSlow = _canPectoralPivot[i]
             ? Math.Clamp(1.08f - (MathF.Abs(yawErr) / MathF.PI) * 0.62f, 0.54f, 1.08f)
@@ -642,13 +734,6 @@ public partial class FishPatrolSolver
         float cosP = MathF.Cos(_pitch[i]);
         Vector3 newFwd = new Vector3(MathF.Cos(_yaw[i]) * cosP, MathF.Sin(_pitch[i]), -MathF.Sin(_yaw[i]) * cosP).Normalized();
 
-        if (st == StateHover)
-            _gaitDrive[i] += (_profile[i].HoverGait - _gaitDrive[i]) * Math.Clamp(dt * 3.5f, 0f, 1f);
-        else if (st == StateBenthicRest)
-            _gaitDrive[i] += (0.04f - _gaitDrive[i]) * Math.Clamp(dt * 4.0f, 0f, 1f);
-        else if (st == StateExternalTakeover)
-            _gaitDrive[i] = 1.15f;
-
         _forward[i] = newFwd;
         _speed[i] = newSpeed;
         _vel[i] = newFwd * newSpeed;
@@ -701,9 +786,7 @@ public partial class FishPatrolSolver
     private void EvaluateObstacleContextSlots(int i, Vector3 pos, Vector3 fwd, Vector3 goalDir, float clear, float rLook, float probeNear, float probeFar, float horizWallSdf, Vector2 hWallG)
     {
         bool landingOnSand = (_state[i] == StateBenthicRest && _restSubPhase[i] == RestApproach);
-        float floorClear = (_state[i] == StateBenthicRest || _profile[i].FloorHug || _profile[i].BenthicRestWeight > 0f)
-            ? (_ventralM[i] + (_state[i] == StateBenthicRest ? 0.002f : 0.04f))
-            : -1f;
+        float floorClear = BenthicFloorClearance(i);
         float hereSdf = SampleWaterSdfInternal(pos, clear, false, out Vector3 hereGrad, true, false, floorClear, landingOnSand);
         float vClearHere = MathF.Min(clear * 0.65f, MathF.Max(0.04f, (_waterline - _baseFloorY) * 0.20f));
         float vTopClearHere = MathF.Max(vClearHere, SafeCeilingClearance(i));

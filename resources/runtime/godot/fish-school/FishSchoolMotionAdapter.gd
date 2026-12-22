@@ -22,6 +22,9 @@ var _history_capped := false
 var _bone_offsets_m: Array[float] = []
 var _bone_midpoints_m: Array[float] = []
 var _bone_flex_masks: Array[float] = []
+var _bone_max_yaw_rad: Array[float] = []
+var _bone_max_pitch_rad: Array[float] = []
+var _rigid_anterior_skip_m := 0.0
 var _smooth_bends: Array[Vector2] = []
 var _spine_length_m := 0.5
 var _head_anchor_x := Vector3.ZERO
@@ -37,6 +40,8 @@ var _yaw_rate := 0.0
 var _smooth_yaw_rate := 0.0
 var _pitch_rate := 0.0
 var _smooth_pitch_rate := 0.0
+var _current_pitch := 0.0
+var _smooth_pitch := 0.0
 var _turn_intensity := 0.0
 var _head_lead_yaw := 0.0
 var _head_lead_pitch := 0.0
@@ -51,6 +56,23 @@ var _tail_phase := 0.0
 var _steering: Array = []
 
 func configure(controller, initial_velocity: Vector3) -> Dictionary:
+    error = ""
+    _history_capped = false
+    _back = Vector3.BACK
+    _yaw_rate = 0.0
+    _pitch_rate = 0.0
+    _current_pitch = 0.0
+    _smooth_pitch = 0.0
+    _turn_intensity = 0.0
+    _bank_roll = 0.0
+    _gait_drive = 1.0
+    _speed_ratio = 1.0
+    _prev_speed = -1.0
+    _accel_norm = 0.0
+    _rest_factor = 0.0
+    _dynamic_cadence = false
+    _tail_phase = 0.0
+    _steering.clear()
     native = controller
     if not native._ready or native._bones.size() < 4:
         return _fail("Factory controller/body chain is not ready")
@@ -61,6 +83,8 @@ func configure(controller, initial_velocity: Vector3) -> Dictionary:
 
     var lmode := str(native._profile.get("locomotion_meta", {}).get("locomotion_mode", "")).to_lower()
     _is_mobuliform = "mobuliform" in lmode
+    if "external_pose_mode" in native:
+        native.external_pose_mode = true
     _measure_spine_geometry()
 
     _direction = initial_velocity.normalized() if initial_velocity.length_squared() > 0.000001 else Vector3.RIGHT
@@ -143,6 +167,7 @@ func observe(velocity: Vector3, delta: float, bank_roll: float = 0.0, gait_drive
 
     _yaw_rate = clampf((yaw - _yaws[-1]) / delta, -4.0, 4.0)
     _pitch_rate = clampf((pitch - _pitches[-1]) / delta, -3.0, 3.0)
+    _current_pitch = clampf(pitch, -0.85, 0.85)
     _bank_roll = bank_roll if is_finite(bank_roll) else 0.0
     _gait_drive = clampf(gait_drive, 0.0, 1.5) if is_finite(gait_drive) else 1.0
     _rest_factor = clampf(rest_factor, 0.0, 1.0) if is_finite(rest_factor) else 0.0
@@ -210,6 +235,9 @@ func _measure_spine_geometry() -> void:
     _bone_offsets_m.clear()
     _bone_midpoints_m.clear()
     _bone_flex_masks.clear()
+    _bone_max_yaw_rad.clear()
+    _bone_max_pitch_rad.clear()
+    _rigid_anterior_skip_m = 0.0
     _smooth_bends.clear()
     _head_lead_factor = 1.0
 
@@ -224,10 +252,83 @@ func _measure_spine_geometry() -> void:
             cum_m += (p - prev_p).length()
         _bone_offsets_m.append(cum_m)
         _bone_flex_masks.append(1.0)
+        _bone_max_yaw_rad.append(0.34)
+        _bone_max_pitch_rad.append(0.22)
         _smooth_bends.append(Vector2.ZERO)
         bone_xs.append(p.x * head_sign)
         prev_p = p
     _spine_length_m = maxf(cum_m, 0.02)
+
+    # Universal LBS anterior-overhang & long-cranium guard (purely from skeleton + skin geometry, zero species hardcoding):
+    # If an anterior spine bone sits far behind the snout (e.g. whale shark Head->Trunk = 36% of spine) and its skin
+    # weights extend far ahead of its pivot, bending that single joint 20+ deg causes severe Linear Blend Skinning
+    # cheek/forehead volume collapse ("dented/flattened front"). Measure actual anterior skin lever per bone and cap
+    # anterior joint bend so the rigid cranium stays full-volume while posterior spine joints carry the graceful turn arc.
+    var bone_index_to_chain := {}
+    for ci in native._bones.size():
+        bone_index_to_chain[native._bones[ci]] = ci
+    var anterior_overhang_m: Array[float] = []
+    anterior_overhang_m.resize(native._bones.size())
+    anterior_overhang_m.fill(0.0)
+    var skel_skin: Skeleton3D = native._skeleton
+    if skel_skin != null and native._model != null:
+        for node in native._model.find_children("*", "MeshInstance3D", true, false):
+            var mi := node as MeshInstance3D
+            if mi == null or mi.mesh == null or mi.skin == null:
+                continue
+            var m2c: Transform3D = native._carrier.global_transform.affine_inverse() * mi.global_transform
+            var skin: Skin = mi.skin
+            var bind_to_chain: Array[int] = []
+            for bi in skin.get_bind_count():
+                var sk_b := skin.get_bind_bone(bi)
+                if sk_b < 0:
+                    sk_b = skel_skin.find_bone(skin.get_bind_name(bi))
+                bind_to_chain.append(int(bone_index_to_chain.get(sk_b, -1)))
+            for surf in mi.mesh.get_surface_count():
+                var arrays := mi.mesh.surface_get_arrays(surf)
+                if arrays.size() <= Mesh.ARRAY_WEIGHTS:
+                    continue
+                var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+                var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+                var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+                if verts.is_empty() or joints.is_empty() or weights.is_empty():
+                    continue
+                var stride := joints.size() / verts.size()
+                if stride <= 0:
+                    continue
+                for vi in verts.size():
+                    var vx: float = (m2c * verts[vi]).x * head_sign
+                    for k in stride:
+                        var w := float(weights[vi * stride + k])
+                        if w < 0.08:
+                            continue
+                        var j_idx := int(joints[vi * stride + k])
+                        if j_idx < 0 or j_idx >= bind_to_chain.size():
+                            continue
+                        var ci := bind_to_chain[j_idx]
+                        if ci >= 1:
+                            # Positive when vertex sits AHEAD of bone[ci]'s pivot toward the snout
+                            var ahead_m := vx - bone_xs[ci]
+                            if ahead_m > anterior_overhang_m[ci]:
+                                anterior_overhang_m[ci] = ahead_m
+
+    for ci in range(1, native._bones.size()):
+        var overhang_ratio := anterior_overhang_m[ci] / _spine_length_m
+        if overhang_ratio > 0.14:
+            # Bound LBS lever sweep so cheek/forehead vertices ahead of the joint pivot never pinch or collapse
+            var yaw_cap := clampf(0.022 / overhang_ratio, 0.055, 0.34)
+            var pitch_cap := clampf(0.015 / overhang_ratio, 0.040, 0.22)
+            _bone_max_yaw_rad[ci] = minf(_bone_max_yaw_rad[ci], yaw_cap)
+            _bone_max_pitch_rad[ci] = minf(_bone_max_pitch_rad[ci], pitch_cap)
+
+    if _bone_offsets_m.size() >= 2:
+        var b1_frac := _bone_offsets_m[1] / _spine_length_m
+        if b1_frac > 0.22:
+            # Anterior rigid cranium/pectoral girdle should NOT dump 35-55% of total turn arc onto joint 1 alone
+            var skip_frac := clampf((b1_frac - 0.18) / 0.18, 0.0, 0.85)
+            _rigid_anterior_skip_m = _bone_offsets_m[1] * skip_frac
+            _bone_max_yaw_rad[1] = minf(_bone_max_yaw_rad[1], clampf(0.030 / b1_frac, 0.060, 0.20))
+            _bone_max_pitch_rad[1] = minf(_bone_max_pitch_rad[1], clampf(0.020 / b1_frac, 0.045, 0.14))
 
     # Universal anatomical rigid-cranium guard (purely from skeleton geometry, zero species hardcoding):
     # On sibling head/spine rigs (body_00 <- root, body_01 <- root), if jaw_lower sits behind body_00's
@@ -289,8 +390,12 @@ func _update_dynamic_telemetry(speed: float, cruise_speed: float, delta: float) 
     _accel_norm = lerpf(_accel_norm, clampf(raw_accel, -1.6, 2.0), 1.0 - exp(-delta * 6.0))
     _prev_speed = speed
     _smooth_yaw_rate = lerpf(_smooth_yaw_rate, clampf(_yaw_rate, -2.5, 2.5), 1.0 - exp(-delta * 6.5))
-    _smooth_pitch_rate = lerpf(_smooth_pitch_rate, clampf(_pitch_rate, -1.8, 1.8), 1.0 - exp(-delta * 6.0))
-    _turn_intensity = clampf(absf(_smooth_yaw_rate) / 0.55, 0.0, 1.0)
+    _smooth_pitch_rate = lerpf(_smooth_pitch_rate, clampf(_pitch_rate, -1.8, 1.8), 1.0 - exp(-delta * 8.0))
+    _smooth_pitch = lerpf(_smooth_pitch, _current_pitch, 1.0 - exp(-delta * 11.0))
+    # Dimensionless body-length turning intensity so 9.5m giants and 15cm reef fish respond proportionally
+    # without pinning serene sweeping turns to 100% intensity
+    var geom_turn := absf(_smooth_yaw_rate) * _spine_length_m / maxf(0.35, maxf(speed, ref_speed * 0.65) * 2.40)
+    _turn_intensity = clampf(maxf(absf(_smooth_yaw_rate) / 0.65, geom_turn), 0.0, 1.0)
 
     # PZ2-style IKHeadLook anticipation (HalfLife ~0.20s)
     var lead_active := 0.0 if _is_mobuliform else (1.0 - _rest_factor)
@@ -341,41 +446,65 @@ func _sample_series(axis: Array[float], target: float) -> Vector2:
 
 func _apply_hydrodynamic_cadence() -> void:
     var active := 1.0 - _rest_factor
-    var speed_norm := clampf(_speed_ratio / 1.45, 0.0, 1.35)
-    var accel_boost := clampf(_accel_norm * 0.48, -0.38, 0.62)
-    var turn_wag_suppress := lerpf(1.0, 0.34, _turn_intensity * _turn_intensity)
-    var drive := clampf(0.10 + 0.96 * _gait_drive, 0.08, 1.45)
-    var raw_amp := (lerpf(0.14, 1.15, speed_norm) * drive + accel_boost) * turn_wag_suppress
-    var hover_floor := 0.16 if _speed_ratio < 0.22 else 0.09
-    var body_amp := clampf(raw_amp, hover_floor, 1.50) * active
-    # Square-cube inertial tempo scaling from measured 3D spine length:
-    # 4cm~4m fish retain 1.0x crisp cadence, while 9.5m~25m ocean giants slow smoothly to hypnotic multi-ton strokes!
-    var giant_weight := clampf((_spine_length_m - 4.0) / 14.0, 0.0, 1.0)
-    var tempo_scale := lerpf(1.0, 0.48, giant_weight)
-    var raw_freq := (0.34 + 0.88 * speed_norm) * clampf(0.42 + 0.68 * _gait_drive + maxf(0.0, accel_boost * 0.55), 0.36, 1.55) * tempo_scale
-    var body_freq := lerpf(0.20, clampf(raw_freq, 0.24, 2.25), active)
-    var fin_amp := lerpf(0.02, clampf(lerpf(1.08, 0.72, clampf((_speed_ratio - 0.8) * 0.8, 0.0, 1.0)) + _turn_intensity * 0.25, 0.68, 1.35), active)
-    var fin_freq := lerpf(0.20, clampf((0.68 + 0.55 * speed_norm + _turn_intensity * 0.25) * lerpf(1.0, 0.52, giant_weight), 0.28, 1.95), active)
+    var speed_norm := clampf(_speed_ratio / 1.35, 0.0, 1.35)
+    var accel_boost := clampf(_accel_norm * 0.45, -0.32, 0.58)
+    # Powered turning biomechanics: gentle hydrodynamic boost during turns without mechanical oversized thrashing
+    var turn_power := lerpf(1.0, 1.10, _turn_intensity)
+
+    # Gravity-coupled propulsion & negative-buoyancy glide (Wilga & Lauder shark biomechanics):
+    # Single-stage responsive hydrofoil control with pitch-rate anticipation (fins deflect slightly BEFORE body pitch follows!)
+    var pitch_lead := _smooth_pitch + _smooth_pitch_rate * 0.12
+    var pitch_norm := clampf(pitch_lead / 0.22, -1.0, 1.0)
+    var turn_norm := clampf(signf(_smooth_yaw_rate) * _turn_intensity, -1.0, 1.0)
+    var glide_norm := clampf((-pitch_norm - 0.16) * 1.18, 0.0, 1.0) * clampf(_speed_ratio / 0.45, 0.0, 1.0) * active * (1.0 - _turn_intensity * 0.75)
+    var climb_effort := maxf(0.0, pitch_norm - 0.14) * active
+    var pitch_amp_mult := (1.0 + climb_effort * 0.20) * (1.0 if _is_mobuliform else lerpf(1.0, 0.64, glide_norm))
+    var pitch_freq_mult := (1.0 + climb_effort * 0.14) * (1.0 if _is_mobuliform else lerpf(1.0, 0.74, glide_norm))
+
+    var drive := clampf(0.32 + 0.72 * _gait_drive, 0.25, 1.18)
+    var moving_turn_power := lerpf(1.0, turn_power, clampf((_speed_ratio - 0.22) / 0.25, 0.0, 1.0))
+    var raw_amp := (lerpf(0.32, 1.04, speed_norm) * drive + accel_boost * 0.65) * moving_turn_power * pitch_amp_mult
+    var swim_floor := 0.68 if _speed_ratio >= 0.32 else (0.16 if _speed_ratio < 0.22 else 0.30)
+    var body_amp := clampf(raw_amp, swim_floor, 1.15) * active
+    # Authored GLB Swim clips ALREADY encode true biological stroke periods (e.g. whale_shark 3.23s vs sardine 0.45s);
+    # NEVER double-slow giant fish frequency on top of their native clip!
+    var moving_turn_freq := _turn_intensity * 0.10 * clampf((_speed_ratio - 0.22) / 0.25, 0.0, 1.0)
+    var raw_freq := (0.64 + 0.40 * speed_norm) * clampf(0.76 + 0.30 * _gait_drive + maxf(0.0, accel_boost * 0.30) + moving_turn_freq, 0.70, 1.32) * pitch_freq_mult
+    var freq_floor := 0.74 if _speed_ratio >= 0.32 else 0.30
+    var body_freq := lerpf(0.22, clampf(raw_freq, freq_floor, 1.85), active)
+    var fin_amp := lerpf(0.02, clampf(lerpf(1.08, 0.78, clampf((_speed_ratio - 0.8) * 0.8, 0.0, 1.0)) + _turn_intensity * 0.28, 0.72, 1.38), active)
+    var fin_freq := lerpf(0.20, clampf(0.76 + 0.46 * speed_norm + _turn_intensity * 0.24, 0.45, 1.95), active)
     native.set_motion_controls({
         "body_amplitude": body_amp,
         "body_frequency": body_freq,
         "fin_amplitude": fin_amp,
         "fin_frequency": fin_freq,
     }, false)
+    if native.has_method("set_maneuver_state"):
+        native.set_maneuver_state(pitch_norm * active, turn_norm * active, glide_norm)
 
 func _compute_arc_length_bends(head_sign: float) -> Array:
     var bends: Array[Vector2] = []
     var total := 0.0
-    var prev_sample := Vector2(_yaws[-1], _pitches[-1])
-    for i in native._bones.size():
+    var n_bones: int = native._bones.size()
+    # Cap effective arc-length lookback horizon (~3.6s of travel) on multi-meter giants so tails follow sweeping
+    # turns cleanly without freezing into stale banana curves; small/medium fish keep exact 1:1 arc-length!
+    var cur_spd := maxf(0.18, _prev_speed)
+    var lag_scale := clampf((cur_spd * 3.6) / maxf(0.15, _spine_length_m), 0.54, 1.0)
+    var prev_sample := _sample_series(_arc_lengths, _arc_s - _rigid_anterior_skip_m * lag_scale) if _rigid_anterior_skip_m > 0.001 else Vector2(_yaws[-1], _pitches[-1])
+    # Steady-state hydrofoil dorsoventral spine arch during climbs/dives so ascending sharks don't look like tilted rigid sticks
+    var steady_arch_total := -clampf(_smooth_pitch, -0.32, 0.32) * (0.16 if _is_mobuliform else 0.34) * (1.0 - _rest_factor)
+    var arch_denom := maxf(1.0, float(n_bones - 1))
+    for i in n_bones:
         var flex: float = _bone_flex_masks[i] if i < _bone_flex_masks.size() else 1.0
         var bend := Vector2.ZERO
         if i == 0:
             bend = Vector2(_head_lead_yaw, _head_lead_pitch) * flex
         elif flex > 0.01:
-            var cur_sample := _sample_series(_arc_lengths, _arc_s - _bone_midpoints_m[i])
+            var cur_sample := _sample_series(_arc_lengths, _arc_s - _bone_midpoints_m[i] * lag_scale)
             bend.x = (cur_sample.x - prev_sample.x) * flex
-            bend.y = (cur_sample.y - prev_sample.y) * head_sign * flex
+            var arch_w := (1.15 - 0.35 * (float(i) / arch_denom)) / arch_denom
+            bend.y = ((cur_sample.y - prev_sample.y) + steady_arch_total * arch_w) * head_sign * flex
             if i == 1 and _head_is_spine_parent:
                 bend.x -= _head_lead_yaw
                 bend.y -= _head_lead_pitch
@@ -400,7 +529,8 @@ func _compute_legacy_time_bends(head_sign: float) -> Array:
 func _apply_spine_poses(delta: float, bends: Array[Vector2], total: float, head_sign: float, steering_floor: float) -> Dictionary:
     var amplitude := float(native._motion.body_amplitude)
     var base_limit := float(native._profile.actions.Turn.bend_radians)
-    var limit := (0.78 if _is_mobuliform else maxf(base_limit * 3.4, 1.95)) if _dynamic_cadence else base_limit
+    # Cap static turn curvature to natural biomechanical range (~55-64 deg max) so static C-bend NEVER swallows active tail propulsion!
+    var limit := (0.78 if _is_mobuliform else minf(maxf(base_limit * 2.1, 0.92), 1.12)) if _dynamic_cadence else base_limit
     var steering_gain := (1.0 - _rest_factor * 0.92) if _dynamic_cadence else maxf(amplitude, clampf(steering_floor, 0.0, 1.0))
     var scale := minf(1.0, limit / maxf(total * steering_gain, 0.000001))
 
@@ -410,32 +540,40 @@ func _apply_spine_poses(delta: float, bends: Array[Vector2], total: float, head_
         _tail_phase = fposmod(_tail_phase + delta * wing_omega, TAU)
 
     _steering.clear()
-    var turn_clip_damp := lerpf(1.0, 0.35, _turn_intensity) if _dynamic_cadence else 1.0
-    var turn_wave_damp := lerpf(1.0, 0.28, _turn_intensity * _turn_intensity) if _dynamic_cadence else 1.0
+    # Authored GLB Swim clips ALREADY supply the full ~18-22% BL biological travelling wave; keep the extra
+    # procedural wave overlay subtle (0.28..0.55x) so turns never amplify into oversized mechanical tail thrashing!
+    var turn_wave_boost := lerpf(0.28, 0.55, _turn_intensity) if _dynamic_cadence else 1.0
     var bend_smooth_alpha := 1.0 - exp(-maxf(delta, 0.001) / 0.055)
 
     for i in native._bones.size():
         var target_bend: Vector2 = bends[i] * scale
         var bend: Vector2 = target_bend
+        var max_yaw: float = _bone_max_yaw_rad[i] if i < _bone_max_yaw_rad.size() else 0.34
+        var max_pitch: float = _bone_max_pitch_rad[i] if i < _bone_max_pitch_rad.size() else 0.22
         if _dynamic_cadence:
-            target_bend.x = clampf(target_bend.x, -0.34, 0.34)
-            target_bend.y = clampf(target_bend.y, -0.22, 0.22)
+            target_bend.x = clampf(target_bend.x, -max_yaw, max_yaw)
+            target_bend.y = clampf(target_bend.y, -max_pitch, max_pitch)
             if i < _smooth_bends.size():
                 _smooth_bends[i] = _smooth_bends[i].lerp(target_bend, bend_smooth_alpha)
                 bend = _smooth_bends[i]
             else:
                 bend = target_bend
         var flex: float = _bone_flex_masks[i] if i < _bone_flex_masks.size() else 1.0
-        var neutral: Quaternion = native._rest_rotations[i].slerp(native._base_rotations[i], float(native._profile.base_body_gain) * amplitude * turn_clip_damp * flex)
+        var clip_w := clampf(float(native._profile.base_body_gain) * amplitude * flex, 0.0, 1.0)
+        var neutral: Quaternion = native._rest_rotations[i].slerp(native._base_rotations[i], clip_w)
         var wave: float = native._bone_overlay[i].wave_radians
         var pitch_extra := 0.0
-        var wave_gain := amplitude * turn_wave_damp * flex
+        var wave_gain := amplitude * turn_wave_boost * flex
         if _is_mobuliform and _dynamic_cadence:
             wave_gain = amplitude * 0.06
             if i > 1:
                 var tail_frac := float(native._body_distances[i])
                 pitch_extra = sin(_tail_phase - tail_frac * 2.2) * 0.045 * (tail_frac * tail_frac) * head_sign
-        var pose: Quaternion = (neutral * Quaternion(native._yaw_axes[i], bend.x * steering_gain + wave * wave_gain) * Quaternion(native._pitch_axes[i], bend.y * steering_gain + pitch_extra)).normalized()
+        var yaw_overlay := bend.x * steering_gain + wave * wave_gain
+        if _dynamic_cadence and max_yaw < 0.25:
+            # Keep total combined turn + wave rotation on high-overhang anterior joints strictly within safe LBS volume bounds
+            yaw_overlay = clampf(yaw_overlay, -(max_yaw + 0.02), max_yaw + 0.02)
+        var pose: Quaternion = (neutral * Quaternion(native._yaw_axes[i], yaw_overlay) * Quaternion(native._pitch_axes[i], bend.y * steering_gain + pitch_extra)).normalized()
         if not pose.is_finite():
             return _fail("School body pose became nonfinite")
         native._skeleton.set_bone_pose_rotation(native._bones[i], pose)

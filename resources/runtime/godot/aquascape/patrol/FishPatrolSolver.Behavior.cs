@@ -163,7 +163,7 @@ public partial class FishPatrolSolver
 
         if (_state[i] == StateBenthicRest)
         {
-            UpdateBenthicRestLifecycle(i, dt, in prof, inGroup);
+            UpdateBenthicRestLifecycle(i, in prof, inGroup);
             return;
         }
 
@@ -281,7 +281,7 @@ public partial class FishPatrolSolver
             : RandRange(ref _rng[i], 10.0f, 19.0f);
     }
 
-    private void UpdateBenthicRestLifecycle(int i, float dt, in TagBehaviorProfile prof, bool inGroup)
+    private void UpdateBenthicRestLifecycle(int i, in TagBehaviorProfile prof, bool inGroup)
     {
         int sub = _restSubPhase[i];
         if (sub == RestApproach)
@@ -316,10 +316,7 @@ public partial class FishPatrolSolver
             if (hDist < MathF.Max(1.0f, _lengthM[i] * 0.85f) && heightAboveSand > 0.18f)
                 _homePos[i] = PickFlatSandSpot(i);
             if (_stateTimer[i] <= 0f)
-            {
-                _state[i] = StateCruise;
-                _stateTimer[i] = RandRange(ref _rng[i], 5.0f, 9.0f);
-            }
+                EnterCruiseOrSchool(i, in prof, inGroup);
         }
         else if (sub == RestSettled)
         {

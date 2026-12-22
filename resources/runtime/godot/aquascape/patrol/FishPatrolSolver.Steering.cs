@@ -26,21 +26,31 @@ public partial class FishPatrolSolver
 
         float relSpeedSq = relVel.LengthSquared();
         float closing = -sepVec.Dot(relVel);
-        if (closing > 0.02f && relSpeedSq > 1e-4f)
+        if (closing > 1e-3f && relSpeedSq > 1e-4f)
         {
-            float ttc = closing / relSpeedSq;
-            if (ttc > 0f && ttc < maxTtc)
+            float d = MathF.Sqrt(sepDistSq);
+            float closingRate = closing / MathF.Max(0.1f, d);
+            if (closingRate > 0.01f)
             {
-                Vector3 missVec = sepVec + relVel * ttc;
-                float clearBand = personalBand * clearMult;
-                float missSq = missVec.LengthSquared();
-                if (missSq < clearBand * clearBand)
+                float ttc = closing / relSpeedSq;
+                // True minimum gap-closure time prevents nearly-parallel peers (tiny closingRate) from reporting ttc -> 0!
+                float gapTtc = MathF.Max(0f, d - personalBand) / closingRate;
+                float effTtc = MathF.Max(ttc, gapTtc);
+                if (effTtc > 0f && effTtc < maxTtc)
                 {
-                    float tf = 1f - (ttc / maxTtc);
-                    float mf = 1f - MathF.Sqrt(missSq) / clearBand;
-                    // Smooth C1 ramp from 0 at clearBand/maxTtc boundary (eliminates bang-bang 0<->ttcFloor head-twitching!)
-                    float u = tf * mf;
-                    return Math.Clamp(u * u * 1.15f + u * (0.42f + ttcFloor * 0.45f), 0f, 0.95f);
+                    Vector3 missVec = sepVec + relVel * ttc;
+                    float clearBand = personalBand * clearMult;
+                    float missSq = missVec.LengthSquared();
+                    if (missSq < clearBand * clearBand)
+                    {
+                        float tf = 1f - (effTtc / maxTtc);
+                        float mf = 1f - MathF.Sqrt(missSq) / clearBand;
+                        // Body-scale-invariant C1 smoothstep on closing speed: crisp for slow benthic fish, smooth for parallel giants!
+                        float rampW = Math.Clamp(personalBand * 0.06f, 0.08f, 0.26f);
+                        float closeW = SmoothStep01((closingRate - 0.01f) / rampW);
+                        float u = tf * mf * closeW;
+                        return Math.Clamp(u * u * 1.15f + u * (0.42f + ttcFloor * 0.45f), 0f, 0.95f);
+                    }
                 }
             }
         }
@@ -298,7 +308,7 @@ public partial class FishPatrolSolver
             float d2 = diff.LengthSquared();
             if (d2 < 1e-8f) continue;
 
-            // Keep large pelagic schools (tuna_pack, hh_pack) cohesive even beyond the 1.15m spatial hash reach!
+            // Keep large pelagic schools (tuna_pack, hh_pack) cohesive even beyond the spatial hash cell reach!
             if (sameGroup && d2 > 4.0f && d2 <= perceptionSq)
             {
                 Vector3 headDiff = _pos[i] - _pos[j];
@@ -326,10 +336,11 @@ public partial class FishPatrolSolver
             Vector3 segDiff = cI - cJ;
             float segD2 = segDiff.LengthSquared();
             float physSpan = PhysicalBodyHalfWidth(i) + PhysicalBodyHalfWidth(j);
-            float rawBand = (_collisionRadius[i] + _collisionRadius[j]) * 1.25f + (_avoidRadius[i] + _avoidRadius[j]) * 1.10f;
+            // Take the envelope of physical span & avoidance radii (never sum collision + avoidance into a 2.5x force-field!)
+            float rawBand = MathF.Max((_collisionRadius[i] + _collisionRadius[j]) * 1.35f, (_avoidRadius[i] + _avoidRadius[j]) * 1.08f);
             float bodyBand = sameGroup
-                ? MathF.Max(physSpan * 1.32f + 0.35f, rawBand * 0.78f)
-                : MathF.Max(physSpan * 1.55f + 0.45f, rawBand * (yieldW > 1.05f ? 1.18f : 1.0f));
+                ? MathF.Max(physSpan * 1.30f + 0.35f, rawBand * 0.82f)
+                : MathF.Max(physSpan * 1.48f + 0.45f, rawBand * (yieldW > 1.05f ? 1.18f : 1.0f));
             float maxTtc = Math.Clamp(3.4f + lenSum * 0.45f, 3.4f, 15.0f);
 
             float urgency = ComputeTtcUrgency(segDiff, segD2, vi - _vel[j], bodyBand, maxTtc, 1.65f, 0.45f, 0.25f, out bool tight);
@@ -339,21 +350,49 @@ public partial class FishPatrolSolver
                 float aheadDot = (-away).Dot(fwd);
                 float fDotOther = fwd.Dot(_forward[j]);
                 bool headOn = aheadDot > 0.16f && fDotOther < 0.20f;
-                bool parallelSchoolPeer = sameGroup && fDotOther > 0.45f && !headOn;
-                if (parallelSchoolPeer && aheadDot > 0.25f)
-                    followBrake = MathF.Max(followBrake, MathF.Min(0.32f, urgency * 0.48f));
-                else if (!sameGroup && aheadDot > 0.25f && yieldW >= 0.35f)
-                    followBrake = MathF.Max(followBrake, MathF.Min(0.48f, urgency * 0.65f));
+
+                // C1-smooth parallel-peer & trailing-behind weights (eliminates binary step-jump limit cycles when
+                // two same-gyre giants curve around a basin at fDotOther ~ 0.45-0.60 or pass beside each other's tail!)
+                bool sameCircuitFlow = !sameGroup && _usesCircuit[i] && _usesCircuit[j] && (_circuitDir[i] * _circuitDir[j] > 0f);
+                float parLo = sameGroup ? 0.25f : (sameCircuitFlow ? 0.15f : 2.0f);
+                float parHi = sameGroup ? 0.65f : (sameCircuitFlow ? 0.55f : 2.1f);
+                float parallelW = headOn ? 0f : SmoothStep01((fDotOther - parLo) / (parHi - parLo));
+
+                Vector3 headToOther = _pos[j] - _pos[i];
+                float headDistSq = headToOther.LengthSquared();
+                float headAhead = headDistSq > 1e-6f ? (headToOther / MathF.Sqrt(headDistSq)).Dot(fwd) : aheadDot;
+                float behindW = SmoothStep01((fDotOther - 0.15f) / 0.35f) * SmoothStep01((0.05f - headAhead) / 0.40f);
+
+                if (sameGroup && fDotOther > 0.35f && !headOn && aheadDot > 0.22f)
+                    followBrake = MathF.Max(followBrake, MathF.Min(0.32f, urgency * 0.48f * parallelW));
+                else if (!sameGroup && aheadDot > 0.22f && yieldW >= 0.35f)
+                    followBrake = MathF.Max(followBrake, MathF.Min(0.48f, urgency * 0.65f * (1f - behindW)));
+
                 Vector3 lateral = ComputeLateralPassDir(i, j, fwd, away, verticalSplit: true);
                 bool peerSettled = (_state[i] != StateBenthicRest && _state[j] == StateBenthicRest && _restSubPhase[j] == RestSettled);
-                float sepGain = parallelSchoolPeer ? (tight ? 1.05f : 0.48f) : (peerSettled ? 2.45f : (tight ? 2.35f : 1.60f));
+                bool physClose = segD2 < (physSpan * 1.15f) * (physSpan * 1.15f);
+                float baseSepGain = peerSettled ? 2.45f : (tight ? 2.35f : 1.60f);
+                float parSepGain = tight ? 0.90f : 0.42f;
+                float sepGain = baseSepGain + (parSepGain - baseSepGain) * parallelW;
+                float behindSepGain = physClose ? 0.55f : 0.12f;
+                sepGain += (behindSepGain - sepGain) * behindW;
                 sepSum += lateral * (urgency * yieldW * sepGain);
+
                 bool skipBlock = (_state[i] == StateBenthicRest && (_state[j] == StateBenthicRest && _restSubPhase[j] == RestSettled));
                 bool sameHeadOn = sameGroup && aheadDot > 0.16f && fDotOther < -0.20f && (tight || urgency > 0.14f);
-                if (!skipBlock && ((!sameGroup && yieldW >= 0.35f && (aheadDot > -0.05f || tight)) || sameHeadOn))
+                if (!skipBlock)
                 {
-                    blockSum += (-away) * (urgency * yieldW * (tight ? 2.05f : 1.45f));
-                    peakUrg = MathF.Max(peakUrg, urgency * yieldW * (tight ? 1.45f : 1.15f));
+                    float blockW = sameHeadOn ? 1f : ((!sameGroup && yieldW >= 0.35f) ? (1f - parallelW) * (1f - behindW) : 0f);
+                    if (blockW > 0.01f)
+                    {
+                        float ahLo = tight ? -0.35f : -0.15f;
+                        float effBlockW = blockW * (sameHeadOn ? 1f : SmoothStep01((aheadDot - ahLo) / 0.35f));
+                        if (effBlockW > 0.01f)
+                        {
+                            blockSum += (-away) * (urgency * yieldW * (tight ? 2.05f : 1.45f) * effBlockW);
+                            peakUrg = MathF.Max(peakUrg, urgency * yieldW * (tight ? 1.45f : 1.15f) * effBlockW);
+                        }
+                    }
                 }
             }
         }
@@ -366,6 +405,7 @@ public partial class FishPatrolSolver
 
         if (st == StateExternalTakeover)
         {
+            _gaitDrive[i] = 1.15f;
             if (_scareTimer[i] > 0f && _scareVec[i].LengthSquared() > 1e-5f)
             {
                 goalDir = _scareVec[i].Normalized();
@@ -511,7 +551,8 @@ public partial class FishPatrolSolver
         }
 
         // Advance along the closed circuit in _circuitDir[i] (+1 CCW or -1 CW) by velocity & span-scaled lookahead
-        float lookahead = Math.Clamp(_bodySpanM[i] * 0.85f + _speedCruise[i] * 2.6f, 1.8f, _circuitPerimeter * 0.24f);
+        float maxLook = MathF.Max(0.5f, _circuitPerimeter * 0.24f);
+        float lookahead = SafeClamp(_bodySpanM[i] * 0.85f + _speedCruise[i] * 2.6f, MathF.Min(1.8f, maxLook), maxLook);
         int dir = _circuitDir[i] >= 0f ? 1 : -1;
         int seg = bestSeg;
         Vector2 curPt = _circuitPts[seg].Lerp(_circuitPts[(seg + 1) % CircuitCount], bestT);
@@ -533,25 +574,54 @@ public partial class FishPatrolSolver
         }
 
         // Add subtle safe lateral lane offset inside the navigable corridor so co-inhabiting sharks/mantas stratify,
-        // and pull colossal giants smoothly inward if the outer track sits tighter than their wingspan/nose margin!
-        Vector2 tang = _circuitPts[(seg + 1) % CircuitCount] - _circuitPts[seg];
+        // and reserve exact geometric tail-outswing clearance on curved turn arcs so long-tailed giants never sweep tails out of glass!
+        Vector2 segA = _circuitPts[seg];
+        Vector2 segB = _circuitPts[(seg + 1) % CircuitCount];
+        Vector2 segVec = segB - segA;
+        float segLenSq = segVec.LengthSquared();
+        float segT = segLenSq > 1e-6f ? Math.Clamp((curPt - segA).Dot(segVec) / segLenSq, 0f, 1f) : 0f;
+        Vector2 tang = segVec;
         if (dir < 0) tang = -tang;
         float tLen = tang.Length();
         if (tLen > 1e-4f)
         {
             tang /= tLen;
             Vector2 perp = new Vector2(-tang.Y, tang.X);
-            float localClear = MathF.Min(_circuitClear[seg], SampleContourSdfFastDist2D(curPt));
-            float rMinCap = MathF.Min(_turnRadiusMin[i], _tankSpan * (_isColossal[i] ? 0.135f : 0.16f));
-            float turnRoomBudget = MathF.Max(clear * 1.05f, (_navEffectiveSpan - rMinCap * 2.0f) * 0.46f);
-            float straightClear = MathF.Max(clear * 1.15f, MathF.Max(_halfWidthM[i] * 1.22f + 0.35f, _noseM[i] + 0.45f));
-            float wantTrackClear = MathF.Min(straightClear, MathF.Min(_navMaxClearance * 0.72f, MathF.Max(clear * 1.15f, turnRoomBudget)));
+            int nextSeg = (seg + 1) % CircuitCount;
+            float interpClear = _circuitClear[seg] + (_circuitClear[nextSeg] - _circuitClear[seg]) * segT;
+            float localClear = MathF.Min(interpClear, SampleContourSdfFastDist2D(curPt));
+            float navSpan = MathF.Max(0.6f, _navEffectiveSpan);
+            ComputeEffectiveTurnRadii(i, out float rMinCap, out float rCruiseCap);
+            float turnRoomBudget = MathF.Max(clear * 1.05f, (navSpan - rMinCap * 2.0f) * 0.46f);
+
+            // Smoothly interpolated circuit curvature (eliminates discrete segment-step wobble along straight legs!)
+            float cw0 = SampleCircuitCurvatureWeight(seg);
+            float cw1 = SampleCircuitCurvatureWeight(nextSeg);
+            float curveWeight = cw0 + (cw1 - cw0) * segT;
+
+            // Geometric tail outswing on a circular turn of radius R: sqrt(R^2 + T^2 - 2*R*T*sin(alpha)) - R
+            float tailEff = _tailM[i] * 0.96f;
+            float rTurnEst = MathF.Max(0.5f, 0.5f * (rMinCap + rCruiseCap));
+            float tailSweepExtra = 0f;
+            if (tailEff > 1.2f && curveWeight > 0.05f)
+            {
+                float sinAlpha = _isColossal[i] ? 0.22f : 0.30f;
+                float sweptR = MathF.Sqrt(MathF.Max(0.1f, rTurnEst * rTurnEst + tailEff * tailEff - 2f * rTurnEst * tailEff * sinAlpha));
+                tailSweepExtra = MathF.Max(0f, sweptR - rTurnEst) * curveWeight;
+            }
+
+            // Reserve generous turn-entry & wingtip margin in spacious basins so colossal giants never overshoot into outer glass
+            float turnEntryMargin = _isColossal[i] ? (rMinCap * 0.72f + _halfWidthM[i] * 1.35f) : 0f;
+            float straightClear = MathF.Max(clear * 1.15f, MathF.Max(_halfWidthM[i] * 1.32f + 0.45f, MathF.Max(_noseM[i] + 0.45f, turnEntryMargin)));
+            float curvedClear = straightClear + tailSweepExtra;
+            float maxSafeTrackClear = _navMaxClearance * (tailSweepExtra > 0.5f ? 0.88f : 0.72f);
+            float wantTrackClear = MathF.Min(curvedClear, MathF.Min(maxSafeTrackClear, MathF.Max(straightClear, MathF.Max(turnRoomBudget, curvedClear * 0.92f))));
             if (localClear < wantTrackClear)
             {
                 Vector2 toSafe = _navSafeCenter - curPt;
                 float tsLen = toSafe.Length();
                 if (tsLen > 0.2f)
-                    curPt += (toSafe / tsLen) * MathF.Min((wantTrackClear - localClear) * 1.05f, tsLen * 0.75f);
+                    curPt += (toSafe / tsLen) * MathF.Min((wantTrackClear - localClear) * 1.10f, tsLen * 0.82f);
             }
             else
             {
@@ -576,6 +646,19 @@ public partial class FishPatrolSolver
 
         Vector3 toAim = new Vector3(curPt.X - pos.X, (targetY - pos.Y) * 0.55f, curPt.Y - pos.Z);
         return toAim.LengthSquared() > 1e-4f ? toAim.Normalized() : fwd;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private float SampleCircuitCurvatureWeight(int idx)
+    {
+        int prevIdx = (idx + CircuitCount - 2) % CircuitCount;
+        int nextIdx = (idx + 2) % CircuitCount;
+        Vector2 tPrev = _circuitPts[idx] - _circuitPts[prevIdx];
+        Vector2 tNext = _circuitPts[nextIdx] - _circuitPts[idx];
+        if (tPrev.LengthSquared() <= 1e-4f || tNext.LengthSquared() <= 1e-4f)
+            return 0f;
+        float dotT = Math.Clamp(tPrev.Normalized().Dot(tNext.Normalized()), -1f, 1f);
+        return Math.Clamp((1f - dotT) * 3.2f, 0f, 1f);
     }
 
     private void ComputeCruiseOrSchoolGoal(int i, float dt, Vector3 pos, Vector3 fwd, int st, out Vector3 goalDir, out float targetSpeed)

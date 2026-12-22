@@ -226,7 +226,7 @@ public partial class FishPatrolSolver
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void ResolveFishCapsuleCollisions(float dt, float jitter, float invCell)
+    private void ResolveFishCapsuleCollisions(float jitter, float invCell)
     {
         int hitCount = 0;
 
@@ -292,7 +292,7 @@ public partial class FishPatrolSolver
         }
     }
 
-    private void ApplyWallGlance(int i, Vector3 wallNormal, float dt)
+    private void ApplyWallGlance(int i, Vector3 wallNormal)
     {
         if (_state[i] == StateBenthicRest || _unwedgeTimer[i] > 0f) return;
         Vector3 nH = new Vector3(wallNormal.X, 0f, wallNormal.Z);
@@ -427,9 +427,7 @@ public partial class FishPatrolSolver
     {
         float clear = HardClearance(i);
         float hardSkin = MathF.Min(clear, Math.Clamp(PhysicalBodyHalfWidth(i) * 0.55f, 0.04f, 0.55f));
-        float floorClear = (_state[i] == StateBenthicRest || _profile[i].FloorHug || _profile[i].BenthicRestWeight > 0f)
-            ? (_ventralM[i] + (_state[i] == StateBenthicRest ? 0.002f : 0.03f))
-            : -1f;
+        float floorClear = BenthicFloorClearance(i);
         float sdf = SampleWaterSdfInternal(_pos[i], clear, false, out Vector3 grad, false, false, floorClear);
         if (sdf < 0.015f)
             sdf = SampleWaterSdfInternal(_pos[i], clear, false, out grad, false, true, floorClear);
@@ -439,7 +437,7 @@ public partial class FishPatrolSolver
 
         bool isSettledRest = _state[i] == StateBenthicRest && _restSubPhase[i] == RestSettled;
         ApplyBodyExtremitySteeringGuards(i, dt, clear, floorClear, sdf, isSettledRest);
-        EnforceOuterGlassContainment(i, dt, hardSkin, floorClear, isSettledRest);
+        EnforceOuterGlassContainment(i, dt, clear, hardSkin, floorClear, isSettledRest);
         EnforceWaterlineCeiling(i);
         RecoverNonFinitePose(i, clear);
     }
@@ -447,7 +445,7 @@ public partial class FishPatrolSolver
     private void ResolveHardSkinOverlap(int i, float dt, float clear, float hardSkin, float floorClear, ref float sdf, ref Vector3 grad)
     {
         if (MathF.Abs(grad.Y) < 0.72f)
-            ApplyWallGlance(i, grad, dt);
+            ApplyWallGlance(i, grad);
         if (_unwedgeTimer[i] <= 0f)
         {
             Vector3 hintG = _state[i] == StateBenthicRest ? new Vector3(grad.X, 0f, grad.Z) : grad;
@@ -479,6 +477,7 @@ public partial class FishPatrolSolver
             hardSdf = MathF.Min(hardSdf, floorDist - MathF.Max(0.01f, _ventralM[i] * 0.5f));
         if (hardSdf >= 0f) return;
 
+        Vector3 posBeforePush = _pos[i];
         Vector3 hGrad = grad;
         if (_state[i] == StateBenthicRest && _restSubPhase[i] == RestSettled && MathF.Abs(hGrad.Y) < 0.7f)
         {
@@ -530,6 +529,16 @@ public partial class FishPatrolSolver
                 _pos[i] = dLen > 0.35f ? _pos[i] + delta * (0.35f / dLen) : safePt;
             }
         }
+        // Cap single-frame recovery push during normal swimming so steep prop seams never cause a >0.55m teleport pop
+        // (left uncapped on the frame immediately following SetProps so live-dropped rocks expel buried fish cleanly!)
+        if (_frame > _propsChangedFrame + 1)
+        {
+            Vector3 totalPush = _pos[i] - posBeforePush;
+            float maxFramePush = MathF.Max(0.45f, _lengthM[i] * 0.16f);
+            float pushLenSq = totalPush.LengthSquared();
+            if (pushLenSq > maxFramePush * maxFramePush)
+                _pos[i] = posBeforePush + totalPush * (maxFramePush / MathF.Sqrt(pushLenSq));
+        }
     }
 
     private void ApplyBodyExtremitySteeringGuards(int i, float dt, float clear, float floorClear, float sdf, bool isSettledRest)
@@ -548,7 +557,7 @@ public partial class FishPatrolSolver
                     if (pushH.LengthSquared() > 1e-8f)
                     {
                         pushH = pushH.Normalized();
-                        ApplyWallGlance(i, pushH, dt);
+                        ApplyWallGlance(i, pushH);
                         if (_unwedgeTimer[i] <= 0f && _state[i] != StateBenthicRest)
                         {
                             float noseInto = _forward[i].X * pushH.X + _forward[i].Z * pushH.Z;
@@ -560,21 +569,13 @@ public partial class FishPatrolSolver
             }
         }
 
-        // 2. Curved-tail rear-overhang guard
+        // 2. Curved-tail rear-overhang guard (matched to real FishSchoolMotionAdapter spine curvature — never under-predicts tail reach!)
         if (_tailM[i] > clear + 0.10f)
         {
-            float effSpeed = MathF.Max(0.35f, _speed[i]);
-            float turnArc = isSettledRest ? 0f : Math.Clamp(_yawRate[i] * (_tailM[i] / effSpeed) * 0.55f, -1.25f, 1.25f);
-            float halfArc = turnArc * 0.5f;
-            float chordScale = MathF.Abs(halfArc) > 0.05f ? (MathF.Sin(halfArc) / halfArc) : 1.0f;
-            float tailReach = _tailM[i] * (isSettledRest ? 0.96f : MathF.Max(0.72f, chordScale * 0.95f));
+            Vector3 tailPt = ComputePredictedTailTip(i, isSettledRest, out float tailReach);
             float tailSkin = Math.Clamp(PhysicalBodyHalfWidth(i) * 0.36f, 0.05f, 0.65f);
-            if (sdf < tailReach + tailSkin + 0.15f)
+            if (sdf < tailReach + tailSkin + 0.20f)
             {
-                Vector3 f = _forward[i];
-                float ca = MathF.Cos(halfArc), sa = MathF.Sin(halfArc);
-                Vector3 tailDir = new Vector3(-f.X * ca + f.Z * sa, -f.Y, -f.Z * ca - f.X * sa);
-                Vector3 tailPt = _pos[i] + tailDir * tailReach;
                 if (SampleWaterSdfDistOnly(tailPt, tailSkin, false, -1f) < 0f)
                 {
                     float tSdf = SampleWaterSdfInternal(tailPt, tailSkin, false, out Vector3 tGrad, false, true, -1f);
@@ -595,7 +596,7 @@ public partial class FishPatrolSolver
                             else if ((_forward[i].X * pushH.X + _forward[i].Z * pushH.Z) < 0.08f)
                             {
                                 // Rear-overhang law: never yank head perpendicular when already departing (avoids 1.25Hz limit cycle)
-                                ApplyWallGlance(i, pushH, dt);
+                                ApplyWallGlance(i, pushH);
                             }
                         }
                     }
@@ -634,7 +635,7 @@ public partial class FishPatrolSolver
                             if (wH.LengthSquared() > 1e-4f)
                             {
                                 wH = wH.Normalized();
-                                ApplyWallGlance(i, wH, dt);
+                                ApplyWallGlance(i, wH);
                                 if (_unwedgeTimer[i] <= 0f && _state[i] != StateBenthicRest)
                                 {
                                     float wingInto = _forward[i].X * wH.X + _forward[i].Z * wH.Z;
@@ -655,24 +656,71 @@ public partial class FishPatrolSolver
         }
     }
 
-    private void EnforceOuterGlassContainment(int i, float dt, float hardSkin, float floorClear, bool isSettledRest)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Vector3 ComputePredictedTailTip(int i, bool isSettledRest, out float tailReach)
+    {
+        float effSpeed = MathF.Max(0.35f, _speed[i]);
+        // Match FishSchoolMotionAdapter's real spine lag_scale (floor 0.54) & rigid-cranium curvature cap!
+        float lagScale = Math.Clamp((effSpeed * 3.6f) / MathF.Max(0.25f, _tailM[i] * 0.78f), 0.54f, 1.0f);
+        float maxStaticArc = _isColossal[i] ? 0.50f : 0.75f;
+        float turnArc = isSettledRest ? 0f : Math.Clamp(_yawRate[i] * (_tailM[i] * lagScale / effSpeed) * 0.45f, -maxStaticArc, maxStaticArc);
+        float halfArc = turnArc * 0.5f;
+        float chordScale = MathF.Abs(halfArc) > 0.05f ? (MathF.Sin(halfArc) / halfArc) : 1.0f;
+        tailReach = _tailM[i] * (isSettledRest ? 0.98f : MathF.Max(0.86f, chordScale * 0.99f));
+        Vector3 f = _forward[i];
+        float ca = MathF.Cos(halfArc), sa = MathF.Sin(halfArc);
+        Vector3 tailDir = new Vector3(-f.X * ca + f.Z * sa, -f.Y, -f.Z * ca - f.X * sa);
+        return _pos[i] + tailDir * tailReach;
+    }
+
+    private void EnforceOuterGlassContainment(int i, float dt, float clear, float hardSkin, float floorClear, bool isSettledRest)
     {
         if (isSettledRest) return;
+
+        // 1. Nose & lateral wingspan outer-glass containment (includes curved pectoral swing pad)
         float rawGlass = SampleContourSdfFast2D(new Vector2(_pos[i].X, _pos[i].Z), out Vector2 gN2);
-        if (gN2.LengthSquared() <= 0.25f) return;
+        if (gN2.LengthSquared() > 0.25f)
+        {
+            Vector2 gN = gN2.Normalized();
+            float cWall = _forward[i].X * gN.X + _forward[i].Z * gN.Y;
+            float sWall = MathF.Sqrt(MathF.Max(0f, 1f - cWall * cWall));
+            float wingReach = _halfWidthM[i] * (_isColossal[i] ? 1.16f : 1.00f) + (_isColossal[i] ? 0.25f : 0.02f);
+            float exactReach = MathF.Max(0f, -cWall) * (_noseM[i] + 0.04f) + sWall * wingReach;
+            float glassSkin = MathF.Max(hardSkin, MathF.Min(exactReach, _navEffectiveSpan * 0.30f));
+            if (rawGlass < glassSkin)
+            {
+                float step = MathF.Min(glassSkin - rawGlass, MathF.Min(0.11f, MathF.Max(0.035f, _speed[i] * dt * 1.8f)));
+                Vector3 cand = new Vector3(_pos[i].X + gN.X * step, _pos[i].Y, _pos[i].Z + gN.Y * step);
+                if (SampleWaterSdfDistOnly(cand, 0.005f, false, floorClear) >= 0f)
+                    _pos[i] = cand;
+                ApplyWallGlance(i, new Vector3(gN.X, 0f, gN.Y));
+            }
+        }
 
-        Vector2 gN = gN2.Normalized();
-        float cWall = _forward[i].X * gN.X + _forward[i].Z * gN.Y;
-        float sWall = MathF.Sqrt(MathF.Max(0f, 1f - cWall * cWall));
-        float exactReach = MathF.Max(0f, -cWall) * (_noseM[i] + 0.04f) + sWall * (_halfWidthM[i] * 0.96f);
-        float glassSkin = MathF.Max(hardSkin, MathF.Min(exactReach, _navEffectiveSpan * 0.30f));
-        if (rawGlass >= glassSkin) return;
-
-        float step = MathF.Min(glassSkin - rawGlass, MathF.Min(0.11f, MathF.Max(0.035f, _speed[i] * dt * 1.8f)));
-        Vector3 cand = new Vector3(_pos[i].X + gN.X * step, _pos[i].Y, _pos[i].Z + gN.Y * step);
-        if (SampleWaterSdfDistOnly(cand, 0.005f, false, floorClear) >= 0f)
-            _pos[i] = cand;
-        ApplyWallGlance(i, new Vector3(gN.X, 0f, gN.Y), dt);
+        // 2. Outer-glass tail containment (purely forward-aligned speed boost / gentle glass barrier — ZERO sideways crab-slide!)
+        if (_tailM[i] > 0.65f && rawGlass < _tailM[i] + 0.40f)
+        {
+            Vector3 tailPt = ComputePredictedTailTip(i, false, out _);
+            float tailGlass = SampleContourSdfFast2D(new Vector2(tailPt.X, tailPt.Z), out Vector2 tN2);
+            if (tailGlass < 0.05f && tN2.LengthSquared() > 0.25f)
+            {
+                Vector2 tN = tN2.Normalized();
+                float fwdDotN = _forward[i].X * tN.X + _forward[i].Z * tN.Y;
+                if (fwdDotN > 0.25f)
+                {
+                    // Moving away from this wall: advance cleanly along _forward[i] (0 deg slip!) while keeping full SDF clearance
+                    float forwardPull = MathF.Min((0.08f - tailGlass) / fwdDotN, MathF.Max(0.015f, _speed[i] * dt * 0.65f));
+                    Vector3 cand = _pos[i] + new Vector3(_forward[i].X, 0f, _forward[i].Z) * forwardPull;
+                    if (SampleWaterSdfDistOnly(cand, clear, false, floorClear) >= 0f)
+                        _pos[i] = cand;
+                }
+                else
+                {
+                    // Sweeping parallel/oblique along glass: apply wall-glance steering without sliding sideways
+                    ApplyWallGlance(i, new Vector3(tN.X, 0f, tN.Y));
+                }
+            }
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
