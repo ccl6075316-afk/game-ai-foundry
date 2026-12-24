@@ -23,6 +23,13 @@
     "model": "google/gemini-3.1-flash-image",
     "bulk_provider": "custom",
     "bulk_model": "your/bulk-image-model",
+    "routes": {
+      "signage": "gemini-nano-banana-3",
+      "character": "gemini-nano-banana-3",
+      "ui": "seedream-v5.5",
+      "icon": "seedream-v5.5",
+      "clay_lock": "gpt-image-2.6-sunburst"
+    },
     "api_base": "https://openrouter.ai/api/v1",
     "style_img2img_strength": 0.25,
     "constraints": {

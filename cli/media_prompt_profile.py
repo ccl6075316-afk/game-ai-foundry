@@ -146,7 +146,7 @@ def resolve_media_prompt_profile(
     if modality == "image":
         if "gpt-image" in normalized or "gptimage" in normalized:
             return GPT_IMAGE
-        if "gemini" in normalized and "image" in normalized:
+        if ("gemini" in normalized and "image" in normalized) or "nano-banana" in normalized:
             return GEMINI_IMAGE
         if "seedream" in normalized:
             return VOLC_IMAGE

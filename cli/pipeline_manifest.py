@@ -347,7 +347,11 @@ def _icon_kit_item_tasks(
 ) -> None:
     """Expand icon_kit into per-item single-object generate + post (no slice)."""
     from brief import should_use_kit_style_img2img, unique_kit_item_slugs
-    from image_model_route import effective_generate_tier, resolve_image_model_for_tier
+    from image_model_route import (
+        effective_generate_tier,
+        infer_image_route_key,
+        resolve_image_model_for_tier,
+    )
 
     if not spec.items:
         raise ValueError(f"icon_kit '{spec.name}' requires an 'items' list.")
@@ -359,7 +363,12 @@ def _icon_kit_item_tasks(
         generate_tier=spec.generate_tier or None,
         for_icon_kit_item=True,
     )
-    model = resolve_image_model_for_tier(config, tier)
+    route_key = infer_image_route_key(
+        asset_type=spec.type or "icon_kit",
+        usage=spec.usage_description or spec.usage,
+        prompt=spec.description,
+    )
+    model = resolve_image_model_for_tier(config, tier, route_key=route_key)
     model_flag = f" --model {model}" if model else ""
     tier_flag = f" --tier {tier}"
     kit_style = should_use_kit_style_img2img(spec)
@@ -615,11 +624,18 @@ def _static_asset_tasks(
             ref_raw = _find_artifacts_for_asset(tasks, anchor_name)["output"]
             ref_flag = f" --reference-image {ref_raw}"
 
+    from image_model_route import infer_image_route_key
+
     tier = effective_generate_tier(
         generate_tier=spec.generate_tier or None,
         for_icon_kit_item=False,
     )
-    model = resolve_image_model_for_tier(config, tier)
+    route_key = infer_image_route_key(
+        asset_type=spec.type or None,
+        usage=spec.usage_description or spec.usage,
+        prompt=spec.description,
+    )
+    model = resolve_image_model_for_tier(config, tier, route_key=route_key)
     model_flag = f" --model {model}" if model else ""
     tier_flag = f" --tier {tier}"
 

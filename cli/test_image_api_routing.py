@@ -50,6 +50,11 @@ class ImageApiRoutingTests(unittest.TestCase):
     def test_dedicated_detection(self) -> None:
         self.assertTrue(uses_dedicated_images_api("openai/gpt-image-2"))
         self.assertTrue(uses_dedicated_images_api("gpt-image-1-mini"))
+        self.assertTrue(uses_dedicated_images_api("gpt-image-2.6-sunburst"))
+        self.assertTrue(uses_dedicated_images_api("gpt-image-2.6-flare"))
+        self.assertTrue(uses_dedicated_images_api("gemini-nano-banana-3"))
+        self.assertTrue(uses_dedicated_images_api("seedream-v5.5"))
+        self.assertTrue(uses_dedicated_images_api("qwen-image-3.0-pro"))
         self.assertFalse(uses_dedicated_images_api("openai/gpt-5.4-image-2"))
         self.assertFalse(uses_dedicated_images_api("google/gemini-3.1-flash-image"))
 

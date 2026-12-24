@@ -6,6 +6,7 @@ import unittest
 
 from image_model_route import (
     effective_generate_tier,
+    infer_image_route_key,
     resolve_image_credentials,
     resolve_image_model_for_tier,
     resolve_image_provider_id,
@@ -108,6 +109,66 @@ class ImageModelRouteTests(unittest.TestCase):
             "image": {"proxy": "http://legacy:2"},
         }
         self.assertEqual(config_proxy_value(cfg), "http://127.0.0.1:7897")
+
+    def test_dynamic_scene_routes_and_inference(self) -> None:
+        cfg = {
+            "image": {
+                "provider": "custom",
+                "model": "gpt-image-2.6-sunburst",
+                "bulk_model": "gpt-image-2.6-flare",
+                "routes": {
+                    "signage": "gemini-nano-banana-3",
+                    "character": "gemini-nano-banana-3",
+                    "ui": "seedream-v5.5",
+                    "icon": "seedream-v5.5",
+                    "clay_lock": "gpt-image-2.6-sunburst",
+                },
+            },
+            "provider_accounts": {
+                "custom": {"api_key": "sk-c", "api_base": "https://api.apilio.ai/v1"},
+            },
+        }
+        # Core 3D fish stays on default model (no accidental style drift)
+        self.assertIsNone(
+            infer_image_route_key(
+                asset_type="creature",
+                prompt="Orthographic side view of Red Seabream fish",
+            )
+        )
+        fish_creds = resolve_image_credentials(cfg, "default", route_key=None)
+        self.assertEqual(fish_creds.model, "gpt-image-2.6-sunburst")
+        self.assertIsNone(fish_creds.route)
+
+        # Signage / Chinese plaque routes to Gemini Nano Banana 3
+        sign_key = infer_image_route_key(prompt="水族馆大白鲨科普展板设计")
+        self.assertEqual(sign_key, "signage")
+        sign_creds = resolve_image_credentials(cfg, "default", route_key=sign_key)
+        self.assertEqual(sign_creds.model, "gemini-nano-banana-3")
+        self.assertEqual(sign_creds.route, "signage")
+
+        # NPC turnaround routes to Gemini Nano Banana 3
+        char_key = infer_image_route_key(asset_type="character")
+        self.assertEqual(char_key, "character")
+        self.assertEqual(
+            resolve_image_model_for_tier(cfg, "default", route_key=char_key),
+            "gemini-nano-banana-3",
+        )
+
+        # UI badge / icon routes to Seedream v5.5
+        ui_key = infer_image_route_key(asset_type="ui_element")
+        self.assertEqual(ui_key, "ui")
+        self.assertEqual(
+            resolve_image_model_for_tier(cfg, "default", route_key=ui_key),
+            "seedream-v5.5",
+        )
+
+        # Explicit CLI --model still overrides dynamic route
+        self.assertEqual(
+            resolve_image_model_for_tier(
+                cfg, "default", explicit_model="gpt-image-2", route_key="signage"
+            ),
+            "gpt-image-2",
+        )
 
 
 if __name__ == "__main__":

@@ -17,7 +17,11 @@ from urllib.parse import urlparse
 
 import requests
 
-from image_model_route import effective_generate_tier, resolve_image_model_for_tier
+from image_model_route import (
+    effective_generate_tier,
+    infer_image_route_key,
+    resolve_image_model_for_tier,
+)
 from media_prompt_profile import (
     PromptCapabilityProfile,
     apply_video_prompt_profile,
@@ -769,7 +773,13 @@ def _resolve_still_image_binding(
         generate_tier=generate_tier,
         for_icon_kit_item=for_icon_kit,
     )
-    image_model = resolve_image_model_for_tier(config, tier)
+    route_key = infer_image_route_key(
+        asset_type=str(asset.get("type") or asset.get("asset_type") or "").strip() or None,
+        usage=str(asset.get("usage") or asset.get("usage_description") or "").strip() or None,
+        prompt=str(asset.get("description") or "").strip() or None,
+        explicit_route=str(asset.get("image_route") or "").strip() or None,
+    )
+    image_model = resolve_image_model_for_tier(config, tier, route_key=route_key)
     profile = resolve_media_prompt_profile(image_model or "", modality="image")
     return image_model, profile
 

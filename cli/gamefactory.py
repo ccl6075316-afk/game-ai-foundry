@@ -31,10 +31,15 @@ DEFAULT_API_BASE = "https://openrouter.ai/api/v1"
 DEFAULT_SIZE = "1024x1024"
 DEFAULT_STYLE_IMG2IMG_STRENGTH = 0.25
 
-# Dedicated image models (OpenRouter Images API / OpenAI images.generations).
-# NOT multimodal chat hybrids like openai/gpt-5.4-image-2.
+# Dedicated image models (OpenRouter Images API / OpenAI-compatible /images/generations & /images/edits).
+# NOT multimodal chat hybrids like openai/gpt-5.4-image-2 or google/gemini-3.1-flash-image.
 _DEDICATED_IMAGE_MODEL_RE = re.compile(
-    r"(^|/)gpt-image(?:-1(?:-mini)?|-2)?(?:$|/)",
+    r"(^|/)(?:"
+    r"gpt-image(?:-(?:1(?:-mini|\.5)?|2(?:\.[56](?:-(?:sunburst|flare))?)?(?:-[24]k)?))?"
+    r"|(?:gemini-)?nano-banana(?:-[a-z0-9.]+)*"
+    r"|(?:doubao-)?seedream(?:-[a-z0-9.]+)*"
+    r"|qwen-image(?:-[a-z0-9.]+)*"
+    r")(?:$|/)",
     re.IGNORECASE,
 )
 
@@ -391,7 +396,8 @@ def generate_image_via_images_api(
     if size_s:
         payload["size"] = size_s
 
-    if reference_image is not None:
+    use_edits_multipart = reference_image is not None and "openrouter.ai" not in api_base.lower()
+    if reference_image is not None and not use_edits_multipart:
         suffix = reference_image.suffix.lower()
         mime = {
             ".png": "image/png",
@@ -401,11 +407,7 @@ def generate_image_via_images_api(
         }.get(suffix, "image/png")
         encoded = base64.b64encode(reference_image.read_bytes()).decode("ascii")
         data_url = f"data:{mime};base64,{encoded}"
-        if "openrouter.ai" in api_base.lower():
-            payload["input_references"] = [data_url]
-        else:
-            # OpenAI images edits use a different endpoint; keep generation + note.
-            payload["image"] = data_url
+        payload["input_references"] = [data_url]
         apply_style_img2img_strength(
             payload,
             config if config is not None else load_config(),
@@ -413,13 +415,35 @@ def generate_image_via_images_api(
         )
 
     try:
-        response = http_post(
-            proxy,
-            endpoint,
-            headers=headers,
-            json=payload,
-            timeout=300,
-        )
+        if use_edits_multipart and reference_image is not None:
+            edits_endpoint = urljoin(api_base.rstrip("/") + "/", "images/edits")
+            suffix = reference_image.suffix.lower()
+            mime = {
+                ".png": "image/png",
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".webp": "image/webp",
+            }.get(suffix, "image/png")
+            form_data: dict[str, Any] = {"model": model, "prompt": prompt}
+            if size_s:
+                form_data["size"] = size_s
+            response = http_post(
+                proxy,
+                edits_endpoint,
+                headers={"Authorization": f"Bearer {api_key}"},
+                data=form_data,
+                files={"image": (reference_image.name, reference_image.read_bytes(), mime)},
+                timeout=300,
+            )
+            endpoint = edits_endpoint
+        else:
+            response = http_post(
+                proxy,
+                endpoint,
+                headers=headers,
+                json=payload,
+                timeout=300,
+            )
     except requests.RequestException as exc:
         hint = ""
         exc_s = str(exc).lower()
@@ -635,6 +659,12 @@ def image() -> None:
 @image.command("generate")
 @click.option("--model", default=None, help="Image model (default from config).")
 @click.option(
+    "--route",
+    "image_route",
+    default=None,
+    help="Optional scene route key (e.g. signage, character, ui, icon, clay_lock) mapped via image.routes.",
+)
+@click.option(
     "--tier",
     "generate_tier",
     type=click.Choice(["default", "bulk"], case_sensitive=False),
@@ -674,6 +704,7 @@ def image() -> None:
 def generate(
     ctx: click.Context,
     model: str | None,
+    image_route: str | None,
     generate_tier: str | None,
     prompt: str | None,
     plan_path: Path | None,
@@ -687,7 +718,11 @@ def generate(
 ) -> None:
     """Call the image API only; prompt crafting is handled separately."""
     from asset_pipeline import AssetType, validate_image
-    from image_model_route import effective_generate_tier, resolve_image_credentials
+    from image_model_route import (
+        effective_generate_tier,
+        infer_image_route_key,
+        resolve_image_credentials,
+    )
     from plan_io import (
         asset_type_from_handoff,
         image_size_from_handoff,
@@ -701,6 +736,8 @@ def generate(
     ref_image = reference_image
     validation_rules = None
     asset_type_name = None
+    plan_image_model: str | None = None
+    plan_image_route: str | None = None
 
     if plan_path is not None:
         if prompt:
@@ -712,6 +749,8 @@ def generate(
             resolved_prompt = prompt_from_handoff(handoff)
             validation_rules = validation_from_handoff(handoff)
             asset_type_name = asset_type_from_handoff(handoff)
+            plan_image_model = str(plan.get("image_model") or "").strip() or None
+            plan_image_route = str(plan.get("image_route") or "").strip() or None
             plan_size = image_size_from_handoff(handoff)
             if plan_size and not size:
                 size = plan_size
@@ -731,13 +770,19 @@ def generate(
         )
         sys.exit(1)
 
+    route_key = infer_image_route_key(
+        asset_type=asset_type_name,
+        prompt=resolved_prompt,
+        explicit_route=image_route or plan_image_route,
+    )
     tier = effective_generate_tier(generate_tier=generate_tier, for_icon_kit_item=False)
     creds = resolve_image_credentials(
         config if isinstance(config, dict) else {},
         tier,
-        explicit_model=model,
+        explicit_model=model or plan_image_model,
         explicit_key=api_key,
         explicit_base=api_base,
+        route_key=route_key,
     )
     resolved_model = creds.model or resolve_image_setting(
         config, model, "model", "GAMEFACTORY_IMAGE_MODEL"
