@@ -170,6 +170,11 @@ class ImageModelRouteTests(unittest.TestCase):
             "gpt-image-2",
         )
 
+        # Bulk tier honors bulk_model over generic icon route so bulk icon_kit stays fast/cheap
+        bulk_icon = resolve_image_credentials(cfg, "bulk", route_key="icon")
+        self.assertEqual(bulk_icon.model, "gpt-image-2.6-flare")
+        self.assertIsNone(bulk_icon.route)
+
 
 if __name__ == "__main__":
     unittest.main()

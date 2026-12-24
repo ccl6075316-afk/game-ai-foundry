@@ -10,6 +10,10 @@ from display_size import DisplaySize, display_size_from_viewport, parse_display_
 
 # Known model → size multiple (optional; unknown models rely on error-driven snap).
 MODEL_SIZE_MULTIPLES: dict[str, int] = {
+    "openai/gpt-image-2.6-sunburst": 16,
+    "openai/gpt-image-2.6-flare": 16,
+    "openai/gpt-image-2.5-sunburst": 16,
+    "openai/gpt-image-2.5-flare": 16,
     "openai/gpt-image-2": 16,
     "openai/gpt-image-1": 16,
 }

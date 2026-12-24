@@ -200,19 +200,25 @@ def resolve_image_model_for_tier(
     explicit_model: str | None = None,
     route_key: str | None = None,
 ) -> str:
-    """Pick model id for generate. ``explicit_model`` (CLI --model) wins, then ``image.routes``."""
+    """Pick model id for generate.
+
+    Priority: ``explicit_model`` (CLI --model) > ``bulk_model`` (when tier == 'bulk')
+    > ``image.routes[route_key]`` > ``image.model``.
+    Keeping ``bulk_model`` ahead of generic scene routes prevents bulk icon_kit
+    expansions from accidentally routing to slower/pricier hero UI models.
+    """
     if explicit_model and str(explicit_model).strip():
         return str(explicit_model).strip()
-    route_model, _ = resolve_image_route_override(config, route_key)
-    if route_model:
-        _LOG.info("image.routes[%s] matched model=%s", route_key, route_model)
-        return route_model
     image_cfg = _section(config, "image")
     default = str(image_cfg.get("model") or "").strip()
     if tier == "bulk":
         bulk = str(image_cfg.get("bulk_model") or "").strip()
         if bulk:
             return bulk
+        route_model, _ = resolve_image_route_override(config, route_key)
+        if route_model:
+            _LOG.info("image.routes[%s] matched model=%s (bulk fallback)", route_key, route_model)
+            return route_model
         if default:
             _LOG.info(
                 "image.bulk_model unset; falling back to image.model=%s",
@@ -220,6 +226,10 @@ def resolve_image_model_for_tier(
             )
             return default
         return ""
+    route_model, _ = resolve_image_route_override(config, route_key)
+    if route_model:
+        _LOG.info("image.routes[%s] matched model=%s", route_key, route_model)
+        return route_model
     return default
 
 
@@ -266,10 +276,13 @@ def resolve_image_credentials(
     legacy image.* (when same provider) > host.* > env.
     Missing ``bulk_provider`` uses ``image.provider``.
     """
-    route_model, route_provider = resolve_image_route_override(config, route_key)
-    provider = route_provider or resolve_image_provider_id(config, tier)
     image = _section(config, "image")
     host = _section(config, "host")
+    bulk_wins = tier == "bulk" and bool(str(image.get("bulk_model") or "").strip())
+    route_model, route_provider = (
+        (None, None) if bulk_wins else resolve_image_route_override(config, route_key)
+    )
+    provider = route_provider or resolve_image_provider_id(config, tier)
     acc = _provider_account(config, provider)
 
     model = resolve_image_model_for_tier(

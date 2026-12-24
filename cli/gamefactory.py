@@ -397,53 +397,56 @@ def generate_image_via_images_api(
         payload["size"] = size_s
 
     use_edits_multipart = reference_image is not None and "openrouter.ai" not in api_base.lower()
-    if reference_image is not None and not use_edits_multipart:
+    ref_bytes: bytes | None = None
+    ref_mime = "image/png"
+    if reference_image is not None:
         suffix = reference_image.suffix.lower()
-        mime = {
+        ref_mime = {
             ".png": "image/png",
             ".jpg": "image/jpeg",
             ".jpeg": "image/jpeg",
             ".webp": "image/webp",
         }.get(suffix, "image/png")
-        encoded = base64.b64encode(reference_image.read_bytes()).decode("ascii")
-        data_url = f"data:{mime};base64,{encoded}"
-        payload["input_references"] = [data_url]
-        apply_style_img2img_strength(
-            payload,
-            config if config is not None else load_config(),
-            has_reference=True,
+        ref_bytes = reference_image.read_bytes()
+        if not use_edits_multipart:
+            encoded = base64.b64encode(ref_bytes).decode("ascii")
+            data_url = f"data:{ref_mime};base64,{encoded}"
+            payload["input_references"] = [data_url]
+            apply_style_img2img_strength(
+                payload,
+                config if config is not None else load_config(),
+                has_reference=True,
+            )
+
+    if use_edits_multipart:
+        endpoint = urljoin(api_base.rstrip("/") + "/", "images/edits")
+
+    def _post_images_request(size_val: str) -> requests.Response:
+        if use_edits_multipart and reference_image is not None and ref_bytes is not None:
+            form_data: dict[str, Any] = {"model": model, "prompt": prompt}
+            if size_val:
+                form_data["size"] = size_val
+            return http_post(
+                proxy,
+                endpoint,
+                headers={"Authorization": f"Bearer {api_key}"},
+                data=form_data,
+                files={"image": (reference_image.name, ref_bytes, ref_mime)},
+                timeout=300,
+            )
+        req_payload = dict(payload)
+        if size_val:
+            req_payload["size"] = size_val
+        return http_post(
+            proxy,
+            endpoint,
+            headers=headers,
+            json=req_payload,
+            timeout=300,
         )
 
     try:
-        if use_edits_multipart and reference_image is not None:
-            edits_endpoint = urljoin(api_base.rstrip("/") + "/", "images/edits")
-            suffix = reference_image.suffix.lower()
-            mime = {
-                ".png": "image/png",
-                ".jpg": "image/jpeg",
-                ".jpeg": "image/jpeg",
-                ".webp": "image/webp",
-            }.get(suffix, "image/png")
-            form_data: dict[str, Any] = {"model": model, "prompt": prompt}
-            if size_s:
-                form_data["size"] = size_s
-            response = http_post(
-                proxy,
-                edits_endpoint,
-                headers={"Authorization": f"Bearer {api_key}"},
-                data=form_data,
-                files={"image": (reference_image.name, reference_image.read_bytes(), mime)},
-                timeout=300,
-            )
-            endpoint = edits_endpoint
-        else:
-            response = http_post(
-                proxy,
-                endpoint,
-                headers=headers,
-                json=payload,
-                timeout=300,
-            )
+        response = _post_images_request(size_s)
     except requests.RequestException as exc:
         hint = ""
         exc_s = str(exc).lower()
@@ -469,13 +472,7 @@ def generate_image_via_images_api(
             snapped = snap_api_image_size(size_now, multiple=multiple or 16)
             if snapped != size_now:
                 payload["size"] = snapped
-                retry = http_post(
-                    proxy,
-                    endpoint,
-                    headers=headers,
-                    json=payload,
-                    timeout=300,
-                )
+                retry = _post_images_request(snapped)
                 if retry.status_code == 200:
                     response = retry
                 else:
@@ -776,10 +773,12 @@ def generate(
         explicit_route=image_route or plan_image_route,
     )
     tier = effective_generate_tier(generate_tier=generate_tier, for_icon_kit_item=False)
+    # Priority: explicit CLI --model > explicit CLI --route > plan.image_model > inferred route > tier.
+    effective_explicit_model = model or (None if image_route else plan_image_model)
     creds = resolve_image_credentials(
         config if isinstance(config, dict) else {},
         tier,
-        explicit_model=model or plan_image_model,
+        explicit_model=effective_explicit_model,
         explicit_key=api_key,
         explicit_base=api_base,
         route_key=route_key,

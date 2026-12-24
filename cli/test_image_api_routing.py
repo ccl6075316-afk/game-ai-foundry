@@ -101,6 +101,44 @@ class ImageApiRoutingTests(unittest.TestCase):
             if out.exists():
                 out.unlink()
 
+    @patch("gamefactory.http_post")
+    def test_edits_multipart_size_retry_preserves_multipart(self, post: MagicMock) -> None:
+        png = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode("ascii")
+        resp_400 = MagicMock()
+        resp_400.status_code = 400
+        resp_400.text = '{"error":{"message":"size must be divisible by 16"}}'
+        resp_400.json.return_value = {"error": {"message": "size must be divisible by 16"}}
+        resp_200 = MagicMock()
+        resp_200.status_code = 200
+        resp_200.json.return_value = {"data": [{"b64_json": png}]}
+        post.side_effect = [resp_400, resp_200]
+
+        ref = Path("tmp-ref-test.png")
+        out = Path("tmp-edits-retry-test.png")
+        ref.write_bytes(b"\x89PNG\r\n\x1a\nref")
+        try:
+            generate_image(
+                model="gpt-image-2.6-sunburst",
+                prompt="retexture clay shark",
+                output=out,
+                size="1000x1000",
+                api_key="sk-test",
+                api_base="https://api.apilio.ai/v1",
+                reference_image=ref,
+            )
+            self.assertTrue(out.is_file())
+            self.assertEqual(post.call_count, 2)
+            for call in post.call_args_list:
+                self.assertTrue(call.args[1].endswith("/images/edits"))
+                self.assertIn("files", call.kwargs)
+                self.assertNotIn("json", call.kwargs)
+            self.assertEqual(post.call_args_list[1].kwargs["data"]["size"], "992x992")
+        finally:
+            if out.exists():
+                out.unlink()
+            if ref.exists():
+                ref.unlink()
+
 
 if __name__ == "__main__":
     unittest.main()
