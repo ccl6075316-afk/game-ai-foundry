@@ -643,139 +643,185 @@ def build_outfits():
         Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB").save(OUT_GAME / f"{name}.png")
         print("SAVED:", f"{name}.png")
 
-    # 1. Charcoal Open Blazer + Cream Tee + Slim Charcoal Trousers (enjoy_008 guy #1!)
+    # 1. Charcoal Open Blazer + Cream Tee + Crisp Tailored Trousers (ref_sw_01 char #1!)
     arr = np.full((size, size, 3), hex_rgb("#26272B"), dtype=np.float32)
-    c_jkt = hex_rgb("#292B30")
-    c_lap = hex_rgb("#1B1D21")
-    c_tee = hex_rgb("#F2EFE6")
-    c_pnt = hex_rgb("#222428")
-    c_seam = hex_rgb("#3C3F46")
-    arr[m_main & (z_m >= 0.37)] = c_jkt
-    # Open white tee center strip on front (u_loc ~ 0.41..0.59)
-    m_front_tee = m_main & (z_m >= 0.38) & (np.abs(u_loc - 0.50) < 0.085)
+    c_jkt = hex_rgb("#2B2D33")
+    c_lap = hex_rgb("#191B20")
+    c_hi  = hex_rgb("#3A3D45")
+    c_tee = hex_rgb("#F4F1E8")
+    c_tee_d = hex_rgb("#DCD6C8")
+    c_btn = hex_rgb("#B5763C")
+    c_pnt = hex_rgb("#23252A")
+    c_seam = hex_rgb("#3D404A")
+    m_top = m_main & (z_m >= 0.376)
+    m_bot = m_main & (z_m < 0.376)
+    arr[m_top] = c_jkt
+    # Tapered open blazer lapels revealing crisp cream tee (wider near chest, clean vertical below!)
+    tee_w = np.where(z_m > 0.62, 0.088 + 0.04 * (z_m - 0.62) / 0.16, 0.082)
+    m_front_tee = m_top & (np.abs(u_loc - 0.50) < tee_w)
     arr[m_front_tee] = c_tee
-    # Crisp jacket lapel borders & single wood button
-    arr[m_main & (z_m >= 0.37) & (np.abs(np.abs(u_loc - 0.50) - 0.090) < 0.010)] = c_lap
-    arr[m_main & (z_m < 0.37)] = c_pnt
-    arr[m_main & (z_m < 0.37) & (np.abs(u_loc - 0.50) < 0.008)] = c_seam
+    # Crewneck collar shadow on inner tee
+    arr[m_front_tee & (z_m > 0.725)] = c_tee_d
+    # Crisp dark blazer lapel edge + folded collar highlight
+    arr[m_top & (np.abs(np.abs(u_loc - 0.50) - tee_w - 0.008) < 0.011)] = c_lap
+    arr[m_top & (z_m > 0.56) & (np.abs(np.abs(u_loc - 0.50) - tee_w - 0.028) < 0.012)] = c_hi
+    # Signature warm wooden blazer button on right lapel (ref_sw_01 char #1!)
+    b_d = ((u_loc - 0.402) * 1.0) ** 2 + ((z_m - 0.505) * 1.4) ** 2
+    arr[m_top & (b_d < 0.00024)] = c_btn
+    # Subtle side welt pockets + crisp hem edge
+    for px0, px1 in ((0.30, 0.38), (0.62, 0.70)):
+        arr[m_top & (np.abs(z_m - 0.445) < 0.007) & (u_loc >= px0) & (u_loc <= px1)] = c_lap
+    arr[m_top & (z_m < 0.398)] = c_lap
+    arr[m_bot] = c_pnt
+    arr[m_bot & (np.abs(u_loc - 0.50) < 0.007)] = c_seam
+    arr[m_bot & (z_m < 0.075)] = c_lap
     arr[m_arm] = c_jkt
-    arr[m_arm & (v < 0.08)] = c_lap
+    arr[m_arm & (v < 0.10)] = c_lap
+    arr[m_arm & (v >= 0.10) & (v < 0.12)] = c_hi
     save_arr(arr, "outfit_blazer_charcoal")
 
-    # 2. Forest-Green Layered Tee + Khaki Straight Chinos (enjoy_008 bucket-hat guy #4!)
+    # 2. Forest-Green Layered Tee w/ Pocket & Red Hem Tag + Khaki Straight Chinos (ref_sw_01 char #4!)
     arr = np.full((size, size, 3), hex_rgb("#2F6445"), dtype=np.float32)
-    c_grn = hex_rgb("#2F6445")
-    c_grn_d = hex_rgb("#214B32")
-    c_slv_l = hex_rgb("#7E8264")
-    c_khk = hex_rgb("#CBB483")
-    c_khk_d = hex_rgb("#A38C5C")
-    arr[m_main & (z_m >= 0.38)] = c_grn
-    # Chest pocket on left chest
-    arr[m_main & (z_m >= 0.54) & (z_m <= 0.61) & (u_loc >= 0.53) & (u_loc <= 0.61)] = c_grn_d
-    arr[m_main & (z_m >= 0.38) & (z_m < 0.405)] = c_grn_d  # Hem shadow
-    arr[m_main & (z_m < 0.38)] = c_khk
-    arr[m_main & (z_m < 0.125)] = c_khk_d  # Pant hem fold
-    arr[m_main & (z_m < 0.38) & ((np.abs(u_loc - 0.25) < 0.008) | (np.abs(u_loc - 0.75) < 0.008))] = c_khk_d
-    # Layered long sleeve: short green sleeve upper + olive long under-sleeve lower!
+    c_grn = hex_rgb("#2F6847")
+    c_grn_d = hex_rgb("#204B32")
+    c_grn_l = hex_rgb("#3E7F58")
+    c_slv_l = hex_rgb("#828766")
+    c_slv_d = hex_rgb("#64694C")
+    c_khk = hex_rgb("#CEB784")
+    c_khk_d = hex_rgb("#A68F5E")
+    c_tag = hex_rgb("#D64B58")
+    m_top = m_main & (z_m >= 0.376)
+    m_bot = m_main & (z_m < 0.376)
+    arr[m_top] = c_grn
+    # Ribbed crewneck band
+    arr[m_top & (z_m >= 0.735)] = c_grn_d
+    # Crisp stitched chest pocket on left chest
+    m_pk = m_top & (z_m >= 0.545) & (z_m <= 0.620) & (u_loc >= 0.54) & (u_loc <= 0.62)
+    arr[m_pk] = c_grn_l
+    arr[m_top & (z_m >= 0.540) & (z_m <= 0.624) & (u_loc >= 0.535) & (u_loc <= 0.625) & (~m_pk)] = c_grn_d
+    # Cute woven red hem tag on lower left (ref_sw_01 char #4!)
+    arr[m_top & (z_m >= 0.395) & (z_m <= 0.432) & (u_loc >= 0.57) & (u_loc <= 0.61)] = c_tag
+    arr[m_top & (z_m < 0.398)] = c_grn_d
+    arr[m_bot] = c_khk
+    arr[m_bot & (z_m < 0.085)] = c_khk_d
+    arr[m_bot & ((np.abs(u_loc - 0.25) < 0.009) | (np.abs(u_loc - 0.75) < 0.009))] = c_khk_d
     arr[m_arm & (v >= 0.52)] = c_grn
     arr[m_arm & (v >= 0.49) & (v < 0.52)] = c_grn_d
     arr[m_arm & (v < 0.49)] = c_slv_l
+    arr[m_arm & (v < 0.09)] = c_slv_d
     save_arr(arr, "outfit_green_layer")
 
-    # 3. Cream Knit Sweater + Deep Indigo Botanical Skirt (enjoy_008 girl #3!)
+    # 3. Cream Knit Sweater w/ Tiny Pendant + Deep Forest Botanical Midi Skirt (ref_sw_01 char #3!)
     arr = np.full((size, size, 3), hex_rgb("#F4EBD2"), dtype=np.float32)
-    c_crm = hex_rgb("#F4EBD2")
-    c_rib = hex_rgb("#DFD2B0")
-    c_skt = hex_rgb("#2C3B34")
-    c_flr1 = hex_rgb("#D9624B")
+    c_crm = hex_rgb("#F5EDD6")
+    c_rib = hex_rgb("#DDD0AE")
+    c_pnd = hex_rgb("#48544B")
+    c_skt = hex_rgb("#27362F")
+    c_skt_d = hex_rgb("#1C2722")
+    c_flr1 = hex_rgb("#DF644C")
     c_flr2 = hex_rgb("#7FA86A")
-    arr[m_main & (z_m >= 0.41)] = c_crm
-    arr[m_main & (z_m >= 0.41) & (z_m < 0.44)] = c_rib
-    arr[m_main & (z_m >= 0.73)] = c_rib
-    # Botanical floral pattern on skirt (z: 0.14..0.41)
-    m_sk = m_main & (z_m < 0.41)
+    c_flr3 = hex_rgb("#F1CA6B")
+    m_top = m_main & (z_m >= 0.376)
+    m_sk  = m_main & (z_m < 0.376)
+    arr[m_top] = c_crm
+    # Ribbed hem & collar with subtle vertical knit grooves
+    rib_g = (((u_loc * 64.0).astype(np.int32) % 2) == 0)
+    arr[m_top & (z_m < 0.418)] = c_rib
+    arr[m_top & (z_m < 0.418) & rib_g] = c_crm * 0.96
+    arr[m_top & (z_m >= 0.732)] = c_rib
+    # Cute minimalist necklace cord + pendant (ref_sw_01 char #3!)
+    neck_v = np.abs(np.abs(u_loc - 0.50) - np.clip((z_m - 0.625) * 0.42, 0.0, 0.070)) < 0.0055
+    arr[m_top & (z_m >= 0.625) & (z_m <= 0.735) & neck_v] = c_pnd
+    pnd_d = ((u_loc - 0.50) * 1.0) ** 2 + ((z_m - 0.618) * 1.3) ** 2
+    arr[m_top & (pnd_d < 0.00022)] = c_pnd
+    # Rich botanical floral pattern on midi skirt
     arr[m_sk] = c_skt
     fx = (u_loc * 10.0) % 1.0 - 0.5
     fy = (z_m * 16.0) % 1.0 - 0.5
-    dot1 = (fx * fx + fy * fy) < 0.045
+    dot1 = (fx * fx + fy * fy) < 0.048
+    dot1_c = (fx * fx + fy * fy) < 0.012
     fx2 = ((u_loc * 10.0 + 0.5) % 1.0) - 0.5
     fy2 = ((z_m * 16.0 + 0.5) % 1.0) - 0.5
-    dot2 = (fx2 * fx2 + fy2 * fy2) < 0.040
+    dot2 = (fx2 * fx2 + fy2 * fy2) < 0.042
     arr[m_sk & dot1] = c_flr1
+    arr[m_sk & dot1_c] = c_flr3
     arr[m_sk & dot2] = c_flr2
+    arr[m_sk & (z_m < 0.065)] = c_skt_d
     arr[m_arm] = c_crm
     arr[m_arm & (v < 0.12)] = c_rib
     save_arr(arr, "outfit_cream_skirt")
 
-    # 4. Warm Terracotta-Cream Breton Stripes + Crisp Slate Jeans
+    # 4. Warm Terracotta-Cream Breton Stripes + Crisp Indigo Jeans w/ Stitched Cuffs
     arr = np.full((size, size, 3), hex_rgb("#F6F1E6"), dtype=np.float32)
-    c_st1 = hex_rgb("#F6F1E6")
-    c_st2 = hex_rgb("#D87255")
-    c_den = hex_rgb("#3C5675")
-    c_den_d = hex_rgb("#2C415C")
-    m_sh = m_main & (z_m >= 0.40)
-    st = (((z_m - 0.40) * 18.0).astype(np.int32) % 2) == 0
+    c_st1 = hex_rgb("#F7F2E8")
+    c_st2 = hex_rgb("#DA7356")
+    c_st_r = hex_rgb("#E5DDD0")
+    c_den = hex_rgb("#3B587A")
+    c_den_d = hex_rgb("#283E58")
+    c_den_s = hex_rgb("#C9A46A")
+    m_sh = m_main & (z_m >= 0.376)
+    m_bot = m_main & (z_m < 0.376)
+    st = (((z_m - 0.376) * 18.0).astype(np.int32) % 2) == 0
     arr[m_sh & st] = c_st1
     arr[m_sh & (~st)] = c_st2
-    arr[m_main & (z_m >= 0.73)] = c_st1
-    arr[m_main & (z_m < 0.40)] = c_den
-    arr[m_main & (z_m < 0.125)] = c_den_d
+    arr[m_sh & (z_m >= 0.735)] = c_st_r
+    arr[m_sh & (z_m < 0.398)] = c_st_r
+    arr[m_bot] = c_den
+    arr[m_bot & (z_m < 0.088)] = c_den_d
+    arr[m_bot & (np.abs(z_m - 0.090) < 0.005)] = c_den_s
+    arr[m_bot & ((np.abs(u_loc - 0.25) < 0.007) | (np.abs(u_loc - 0.75) < 0.007))] = c_den_d
     slv_st = (((v - 0.10) * 12.0).astype(np.int32) % 2) == 0
     arr[m_arm & slv_st] = c_st2
     arr[m_arm & (~slv_st)] = c_st1
-    arr[m_arm & (v < 0.10)] = c_st1
+    arr[m_arm & (v < 0.10)] = c_st_r
     save_arr(arr, "outfit_terracotta_stripes")
 
-    # 5. Cozy Quilted Olive Cardigan + Cream Shirt + Warm Chestnut Pants/Skirt (Senior tribute to nintendo_012!)
+    # 5. Cozy Quilted Olive Cardigan + Cream Shirt + Warm Chestnut Pants/Skirt
     arr = np.full((size, size, 3), hex_rgb("#687442"), dtype=np.float32)
     c_olv = hex_rgb("#687442")
-    c_olv_d = hex_rgb("#525C33")
-    c_olv_l = hex_rgb("#7A8750")
-    c_shr = hex_rgb("#F4EFE0")
-    c_btn = hex_rgb("#C9C09F")
+    c_olv_d = hex_rgb("#505A31")
+    c_olv_l = hex_rgb("#7C8A52")
+    c_shr = hex_rgb("#F5F0E2")
+    c_btn = hex_rgb("#D2C8A5")
     c_brn = hex_rgb("#7B4A34")
-    c_brn_d = hex_rgb("#5E3624")
-    m_top = m_main & (z_m >= 0.38)
+    c_brn_d = hex_rgb("#5A3322")
+    m_top = m_main & (z_m >= 0.376)
+    m_bot = m_main & (z_m < 0.376)
     arr[m_top] = c_olv
-    # Soft diagonal quilt lines on olive cardigan
     q1 = (((u_loc * 16.0 + z_m * 20.0) % 1.0) < 0.08)
     q2 = (((u_loc * 16.0 - z_m * 20.0) % 1.0) < 0.08)
     arr[m_top & (q1 | q2)] = c_olv_d
-    # Cream V-neck under-shirt + dark lapel trim
     v_half = np.clip((z_m - 0.50) * 0.36, 0.0, 0.095)
     arr[m_top & (z_m >= 0.50) & (np.abs(u_loc - 0.50) < v_half)] = c_shr
     arr[m_top & (np.abs(u_loc - 0.50) < 0.014) & (z_m < 0.52)] = c_olv_d
-    # Tiny cardigan buttons along front placket
     for bz in (0.43, 0.49, 0.55):
         arr[m_top & (np.abs(z_m - bz) < 0.011) & (np.abs(u_loc - 0.522) < 0.012)] = c_btn
-    # Warm chestnut trousers / corduroy skirt below waist
-    arr[m_main & (z_m < 0.38)] = c_brn
-    arr[m_main & (z_m < 0.125)] = c_brn_d
+    arr[m_top & (z_m < 0.402)] = c_olv_d
+    arr[m_bot] = c_brn
+    arr[m_bot & (z_m < 0.085)] = c_brn_d
     arr[m_arm] = c_olv
     arr[m_arm & (v < 0.10)] = c_olv_l
     save_arr(arr, "outfit_cardigan_olive")
 
-    # 6. Classic Grandpa Knit Sweater Vest (Burgundy-Heather) + White Collared Shirt + Warm Charcoal Slacks
+    # 6. Classic Grandpa Knit Sweater Vest (Burgundy-Heather) + White Collared Shirt + Charcoal Slacks
     arr = np.full((size, size, 3), hex_rgb("#7B343E"), dtype=np.float32)
     c_vst = hex_rgb("#7B343E")
-    c_vst_d = hex_rgb("#5E242D")
-    c_vst_a = hex_rgb("#C99E68")
+    c_vst_d = hex_rgb("#5B232B")
+    c_vst_a = hex_rgb("#CFA46C")
     c_wht = hex_rgb("#F7F5EE")
-    c_slk = hex_rgb("#464950")
-    c_slk_d = hex_rgb("#31343A")
-    m_top = m_main & (z_m >= 0.38)
+    c_slk = hex_rgb("#44474E")
+    c_slk_d = hex_rgb("#2E3036")
+    m_top = m_main & (z_m >= 0.376)
+    m_bot = m_main & (z_m < 0.376)
     arr[m_top] = c_vst
-    # Subtle argyle diamond accent across chest
     dx = np.abs(((u_loc * 10.0) % 1.0) - 0.5)
     dy = np.abs(((z_m * 14.0) % 1.0) - 0.5)
     arr[m_top & (np.abs(dx + dy - 0.38) < 0.04)] = c_vst_a
-    # Crisp white shirt V-collar
     v_half = np.clip((z_m - 0.56) * 0.44, 0.0, 0.090)
     arr[m_top & (z_m >= 0.56) & (np.abs(u_loc - 0.50) < v_half)] = c_wht
-    arr[m_top & (z_m < 0.415)] = c_vst_d
-    arr[m_main & (z_m < 0.38)] = c_slk
-    arr[m_main & (z_m < 0.125)] = c_slk_d
-    # Crisp white rolled shirt sleeves!
+    arr[m_top & (z_m < 0.412)] = c_vst_d
+    arr[m_bot] = c_slk
+    arr[m_bot & (z_m < 0.085)] = c_slk_d
     arr[m_arm] = c_wht
     arr[m_arm & (v < 0.10)] = hex_rgb("#E3DFD3")
     save_arr(arr, "outfit_vest_grandpa")
@@ -783,40 +829,44 @@ def build_outfits():
     # 7. Western Indigo Denim Jacket + White Tee + Warm Camel Chinos
     arr = np.full((size, size, 3), hex_rgb("#3D5F8A"), dtype=np.float32)
     c_dnm = hex_rgb("#3D5F8A")
-    c_dnm_d = hex_rgb("#2C476B")
-    c_dnm_s = hex_rgb("#C59A5B")  # Contrast denim top-stitching!
+    c_dnm_d = hex_rgb("#2B4668")
+    c_dnm_s = hex_rgb("#C99E5F")
     c_tee = hex_rgb("#F7F6F2")
-    c_cam = hex_rgb("#B99062")
+    c_cam = hex_rgb("#BE9566")
     c_cam_d = hex_rgb("#967148")
-    m_top = m_main & (z_m >= 0.38)
+    m_top = m_main & (z_m >= 0.376)
+    m_bot = m_main & (z_m < 0.376)
     arr[m_top] = c_dnm
     arr[m_top & (np.abs(u_loc - 0.50) < 0.075)] = c_tee
     arr[m_top & (np.abs(np.abs(u_loc - 0.50) - 0.080) < 0.008)] = c_dnm_d
-    # Classic denim chest pockets & gold stitch lines
-    for px0, px1 in ((0.33, 0.40), (0.60, 0.67)):
-        arr[m_top & (z_m >= 0.55) & (z_m <= 0.62) & (u_loc >= px0) & (u_loc <= px1)] = c_dnm_d
-        arr[m_top & (np.abs(z_m - 0.60) < 0.006) & (u_loc >= px0) & (u_loc <= px1)] = c_dnm_s
-    arr[m_top & (z_m < 0.405)] = c_dnm_d
-    arr[m_main & (z_m < 0.38)] = c_cam
-    arr[m_main & (z_m < 0.125)] = c_cam_d
+    for px0, px1 in ((0.32, 0.40), (0.60, 0.68)):
+        arr[m_top & (z_m >= 0.545) & (z_m <= 0.625) & (u_loc >= px0) & (u_loc <= px1)] = c_dnm_d
+        arr[m_top & (np.abs(z_m - 0.602) < 0.006) & (u_loc >= px0) & (u_loc <= px1)] = c_dnm_s
+    arr[m_top & (z_m < 0.402)] = c_dnm_d
+    arr[m_bot] = c_cam
+    arr[m_bot & (z_m < 0.085)] = c_cam_d
+    arr[m_bot & ((np.abs(u_loc - 0.25) < 0.008) | (np.abs(u_loc - 0.75) < 0.008))] = c_cam_d
     arr[m_arm] = c_dnm
-    arr[m_arm & (v < 0.09)] = c_dnm_d
+    arr[m_arm & (v < 0.10)] = c_dnm_d
     save_arr(arr, "outfit_denim_western")
 
-    # 8. Cheerful European Sky-Blue Blouse + Butter-Yellow Polka Skirt (enjoy_007 tribute!)
+    # 8. Cheerful European Sky-Blue Blouse + Butter-Yellow Polka Skirt
     arr = np.full((size, size, 3), hex_rgb("#6BA2D4"), dtype=np.float32)
     c_sky = hex_rgb("#6BA2D4")
+    c_sky_d = hex_rgb("#5489BC")
     c_col = hex_rgb("#FAF7EE")
     c_yel = hex_rgb("#EBC65E")
     c_yel_d = hex_rgb("#D2AA42")
-    arr[m_main & (z_m >= 0.41)] = c_sky
-    arr[m_main & (z_m >= 0.72)] = c_col  # Crisp Peter Pan collar!
-    m_sk = m_main & (z_m < 0.41)
+    m_top = m_main & (z_m >= 0.376)
+    m_sk  = m_main & (z_m < 0.376)
+    arr[m_top] = c_sky
+    arr[m_top & (z_m >= 0.725)] = c_col
+    arr[m_top & (z_m < 0.398)] = c_sky_d
     arr[m_sk] = c_yel
     fx = (u_loc * 12.0) % 1.0 - 0.5
     fy = (z_m * 18.0) % 1.0 - 0.5
     arr[m_sk & ((fx * fx + fy * fy) < 0.036)] = c_col
-    arr[m_sk & (z_m < 0.165)] = c_yel_d
+    arr[m_sk & (z_m < 0.075)] = c_yel_d
     arr[m_arm] = c_sky
     arr[m_arm & (v < 0.12)] = c_col
     save_arr(arr, "outfit_floral_dress")
@@ -893,6 +943,11 @@ def build_hats():
 
 
 def main():
+    import os
+    if os.environ.get("OUTFITS_ONLY", "0") == "1":
+        build_outfits()
+        print("MII_V4_OUTFITS_ONLY_DONE")
+        return
     build_face_layers()
     build_outfits()
     build_hats()
